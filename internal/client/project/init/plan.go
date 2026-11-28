@@ -128,7 +128,7 @@ func NewPlan(ctx context.Context, cwd string, actionForFailure func(error) strin
 }
 
 func initConfigSource(service string) []byte {
-	return []byte(fmt.Sprintf(`import { defineConfig } from "@tnldotdev/tnl/config";
+	return []byte(fmt.Sprintf(`import { defineConfig } from "@madebyentropy/tnl/config";
 
 export default defineConfig({
   feedback: true,
@@ -157,7 +157,7 @@ func frameworkConfigPaths(root, framework string) []string {
 func planFrameworkConfig(plan *Plan, root string) error {
 	paths := frameworkConfigPaths(root, plan.Framework)
 	if len(paths) > 1 {
-		plan.Actions = append(plan.Actions, fmt.Sprintf("Configure @tnldotdev/tnl/%s in the intended framework config; multiple files were found.", plan.Framework))
+		plan.Actions = append(plan.Actions, fmt.Sprintf("Configure @madebyentropy/tnl/%s in the intended framework config; multiple files were found.", plan.Framework))
 		return nil
 	}
 	if len(paths) == 0 {
@@ -180,16 +180,16 @@ func planFrameworkConfig(plan *Plan, root string) error {
 
 func frameworkConfigSource(framework string) []byte {
 	if framework == "next" {
-		return []byte("import { withTnl } from \"@tnldotdev/tnl/next\";\n\nexport default withTnl({});\n")
+		return []byte("import { withTnl } from \"@madebyentropy/tnl/next\";\n\nexport default withTnl({});\n")
 	}
-	return []byte("import { defineConfig } from \"vite\";\nimport tnl from \"@tnldotdev/tnl/vite\";\n\nexport default defineConfig({\n  plugins: [tnl()],\n});\n")
+	return []byte("import { defineConfig } from \"vite\";\nimport tnl from \"@madebyentropy/tnl/vite\";\n\nexport default defineConfig({\n  plugins: [tnl()],\n});\n")
 }
 
 func frameworkConfigAction(framework, path string) string {
 	if framework == "next" {
-		return fmt.Sprintf("Update %s: import { withTnl } from \"@tnldotdev/tnl/next\" and wrap the default export with withTnl(...).", path)
+		return fmt.Sprintf("Update %s: import { withTnl } from \"@madebyentropy/tnl/next\" and wrap the default export with withTnl(...).", path)
 	}
-	return fmt.Sprintf("Update %s: import tnl from \"@tnldotdev/tnl/vite\" and add tnl() to plugins.", path)
+	return fmt.Sprintf("Update %s: import tnl from \"@madebyentropy/tnl/vite\" and add tnl() to plugins.", path)
 }
 
 func packageInstallCommand(manager string, packages []string) []string {

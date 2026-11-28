@@ -566,7 +566,7 @@ func (s sdkControlTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 
 func installPublicationSDKs(t *testing.T, repo, directory, binary string) {
 	t.Helper()
-	packageRoot := filepath.Join(directory, "node_modules/@tnldotdev/tnl")
+	packageRoot := filepath.Join(directory, "node_modules/@madebyentropy/tnl")
 	if err := os.MkdirAll(packageRoot, 0700); err != nil {
 		t.Fatal(err)
 	}

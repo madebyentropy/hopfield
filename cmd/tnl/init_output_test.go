@@ -83,14 +83,14 @@ func TestInitJSONDryRunDoesNotEvaluateOrWrite(t *testing.T) {
 		plan.file(".gitignore") != "create" || plan.file("tsconfig.json") != "update" || plan.file(".tnl/generated/project.d.ts") != "" {
 		t.Fatalf("preview files = %+v", plan)
 	}
-	if status, argv := plan.step("install_node"); status != "planned" || !slices.Equal(argv, []string{"pnpm", "add", "--save-dev", "--reporter=silent", "@tnldotdev/tnl"}) {
+	if status, argv := plan.step("install_node"); status != "planned" || !slices.Equal(argv, []string{"pnpm", "add", "--save-dev", "--reporter=silent", "@madebyentropy/tnl"}) {
 		t.Fatalf("planned install = %s %v", status, argv)
 	}
 	if status, _ := plan.step("generate"); status != "conditional" {
 		t.Fatalf("planned generation = %q", status)
 	}
 	manual := runInitJSON(t, "--dry-run", "--no-install")
-	if status, argv := manual.step("install_node"); !manual.NoInstall || status != "outstanding" || !slices.Equal(argv, []string{"pnpm", "add", "--save-dev", "@tnldotdev/tnl"}) {
+	if status, argv := manual.step("install_node"); !manual.NoInstall || status != "outstanding" || !slices.Equal(argv, []string{"pnpm", "add", "--save-dev", "@madebyentropy/tnl"}) {
 		t.Fatalf("manual install = %s %v", status, argv)
 	}
 	entries, err := os.ReadDir(root)

@@ -637,7 +637,7 @@ wheels = [
 ]
 
 [[package]]
-name = "tnldotdev-tnl"
+name = "tnldev"
 version = "1.0.0.dev0"
 source = { editable = "." }
 dependencies = [

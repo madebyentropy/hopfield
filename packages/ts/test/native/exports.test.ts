@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { build } from "esbuild";
 import { build as viteBuild } from "vite";
 import { expect, test, vi } from "vitest";
-import tnlVite from "@tnldotdev/tnl/vite";
+import tnlVite from "@madebyentropy/tnl/vite";
 
 const directory = fileURLToPath(new URL("../../", import.meta.url));
 const compiler = join(
@@ -26,10 +26,10 @@ test("the package root has no runtime operations or legacy entry points", () => 
       "--eval",
       `
     import assert from 'node:assert/strict';
-    import * as root from '@tnldotdev/tnl';
+    import * as root from '@madebyentropy/tnl';
     assert.deepEqual(Object.keys(root).sort(), ['TnlError', 'response']);
     for (const legacy of ['http', 'durable-object']) {
-      await assert.rejects(import('@tnldotdev/tnl/' + legacy), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
+      await assert.rejects(import('@madebyentropy/tnl/' + legacy), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
     }
   `,
     ],
@@ -46,10 +46,10 @@ test("import and require share errors, workload configuration, and deployment cl
       `
     import assert from 'node:assert/strict';
     import {createRequire} from 'node:module';
-    import * as esm from '@tnldotdev/tnl/node';
-    import * as workload from '@tnldotdev/tnl/workload';
+    import * as esm from '@madebyentropy/tnl/node';
+    import * as workload from '@madebyentropy/tnl/workload';
     const require = createRequire(import.meta.url);
-    const cjs = require('@tnldotdev/tnl/node');
+    const cjs = require('@madebyentropy/tnl/node');
     assert.equal(cjs.tnl, esm.tnl);
     assert.equal(cjs.TnlError, esm.TnlError);
     assert.equal(esm.tnl.port, 3000);
@@ -62,7 +62,7 @@ test("import and require share errors, workload configuration, and deployment cl
     assert.equal('open' in esm.tnl, false);
     const token = async () => 'request-scoped-assertion';
     workload.configureWorkload({name:'worker', token});
-    require('@tnldotdev/tnl/workload').configureWorkload({name:'worker', token});
+    require('@madebyentropy/tnl/workload').configureWorkload({name:'worker', token});
     assert.throws(() => workload.configureWorkload({name:'worker', token:async()=> 'replacement'}), e => e instanceof esm.TnlError && e.code === 'sdk.workload_required');
   `,
     ],
@@ -109,8 +109,8 @@ test("browser exports construct portable clients without loading native or provi
       `
     import assert from 'node:assert/strict';
     import {createRequire} from 'node:module';
-    import * as esm from '@tnldotdev/tnl/browser';
-    const cjs = createRequire(import.meta.url)('@tnldotdev/tnl/browser');
+    import * as esm from '@madebyentropy/tnl/browser';
+    const cjs = createRequire(import.meta.url)('@madebyentropy/tnl/browser');
     assert.equal(cjs.tnl, esm.tnl);
     assert.equal('connect' in esm.tnl, false);
     assert.equal('client' in esm.tnl, false);
@@ -122,8 +122,8 @@ test("browser exports construct portable clients without loading native or provi
     { cwd: directory },
   );
   for (const contents of [
-    'import {tnl} from "@tnldotdev/tnl/browser"; globalThis.project = tnl;',
-    'globalThis.project = require("@tnldotdev/tnl/browser").tnl;',
+    'import {tnl} from "@madebyentropy/tnl/browser"; globalThis.project = tnl;',
+    'globalThis.project = require("@madebyentropy/tnl/browser").tnl;',
   ]) {
     const result = await build({
       stdin: { contents, resolveDir: directory },
@@ -166,7 +166,7 @@ test("browser exports construct portable clients without loading native or provi
   const portable = await build({
     stdin: {
       contents:
-        'import {deployment} from "@tnldotdev/tnl/browser"; globalThis.app = deployment("production", {project:"team/project", token:"private", services:{db:{protocol:"postgres"}}});',
+        'import {deployment} from "@madebyentropy/tnl/browser"; globalThis.app = deployment("production", {project:"team/project", token:"private", services:{db:{protocol:"postgres"}}});',
       resolveDir: directory,
     },
     bundle: true,
@@ -181,8 +181,8 @@ test("browser exports construct portable clients without loading native or provi
     [],
   );
   for (const contents of [
-    'import {configureWorkload} from "@tnldotdev/tnl/workload"; configureWorkload({name:"worker", token:async()=>"secret"});',
-    'globalThis.workload = require("@tnldotdev/tnl/workload");',
+    'import {configureWorkload} from "@madebyentropy/tnl/workload"; configureWorkload({name:"worker", token:async()=>"secret"});',
+    'globalThis.workload = require("@madebyentropy/tnl/workload");',
   ]) {
     await expect(
       build({
@@ -192,7 +192,7 @@ test("browser exports construct portable clients without loading native or provi
         platform: "browser",
         logLevel: "silent",
       }),
-    ).rejects.toThrow('Could not resolve "@tnldotdev/tnl/workload"');
+    ).rejects.toThrow('Could not resolve "@madebyentropy/tnl/workload"');
   }
 });
 
@@ -202,7 +202,7 @@ test("packed consumers only bundle their selected runtime and WASM capability", 
   const consumer = await mkdtemp(join(tmpdir(), "tnl-packed-entries-"));
   try {
     const dependencies = join(consumer, "node_modules");
-    const packageRoot = join(dependencies, "@tnldotdev/tnl");
+    const packageRoot = join(dependencies, "@madebyentropy/tnl");
     await mkdir(packageRoot, { recursive: true });
     execFileSync("npm", ["pack", "--ignore-scripts", "--pack-destination", consumer], {
       cwd: directory,
@@ -226,7 +226,7 @@ test("packed consumers only bundle their selected runtime and WASM capability", 
     ] as const) {
       const result = await build({
         stdin: {
-          contents: `import {${operation}} from "@tnldotdev/tnl/${path}"; globalThis.operation = ${operation};`,
+          contents: `import {${operation}} from "@madebyentropy/tnl/${path}"; globalThis.operation = ${operation};`,
           resolveDir: consumer,
         },
         nodePaths: [join(directory, "node_modules"), join(directory, "../../node_modules")],

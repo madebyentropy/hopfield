@@ -4,7 +4,7 @@ import {
   publish,
   publisher,
   TnlPublisher as PublisherObject,
-} from "@tnldotdev/tnl/cloudflare";
+} from "@madebyentropy/tnl/cloudflare";
 import {
   durablePublisher,
   type DurableObjectPublisherState,

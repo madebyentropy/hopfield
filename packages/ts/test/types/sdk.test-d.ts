@@ -1,4 +1,4 @@
-import { deployment, publish, tnl, type Publication } from "@tnldotdev/tnl/node";
+import { deployment, publish, tnl, type Publication } from "@madebyentropy/tnl/node";
 import { assertType, test } from "vitest";
 
 test("deployment publication keeps saved policy and captured authority separate", () => {

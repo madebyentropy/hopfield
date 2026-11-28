@@ -115,7 +115,7 @@ Browsers/HTTP clients can use sign-in, a share link, or a token. PostgreSQL and 
 First, install the package with pnpm and initialize your project:
 
 ```bash
-pnpm add -D @tnldotdev/tnl
+pnpm add -D @madebyentropy/tnl
 pnpm exec tnl init
 ```
 
@@ -124,7 +124,7 @@ For example, with Vite, `pnpm exec tnl init` adds `tnl()` alongside your existin
 ```ts
 // vite.config.ts
 import { defineConfig } from "vite";
-import tnl from "@tnldotdev/tnl/vite";
+import tnl from "@madebyentropy/tnl/vite";
 
 export default defineConfig({
   plugins: [tnl()],
@@ -135,7 +135,7 @@ It also creates a project configuration:
 
 ```ts
 // tnl.config.ts
-import { defineConfig } from "@tnldotdev/tnl/config";
+import { defineConfig } from "@madebyentropy/tnl/config";
 
 export default defineConfig({
   team: "hooli",
@@ -357,7 +357,7 @@ The action uses GitHub's OIDC with secure, short-lived tokens to connect to the 
 ```ts
 // drizzle.config.ts
 import { defineConfig } from "drizzle-kit";
-import { connect, deployment } from "@tnldotdev/tnl/node";
+import { connect, deployment } from "@madebyentropy/tnl/node";
 
 const production = deployment("production", {
   project: "hooli/nucleus",

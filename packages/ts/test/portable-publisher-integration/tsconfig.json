@@ -7,8 +7,8 @@
     "lib": ["DOM", "DOM.Iterable", "ESNext"],
     "skipLibCheck": true,
     "paths": {
-      "@tnldotdev/tnl/browser": ["../../src/browser.ts"],
-      "@tnldotdev/tnl/cloudflare": ["../../src/cloudflare.ts"]
+      "@madebyentropy/tnl/browser": ["../../src/browser.ts"],
+      "@madebyentropy/tnl/cloudflare": ["../../src/cloudflare.ts"]
     },
     "types": ["node"]
   },

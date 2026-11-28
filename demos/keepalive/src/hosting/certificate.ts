@@ -1,4 +1,4 @@
-import type { ExportedCertificate } from "@tnldotdev/tnl";
+import type { ExportedCertificate } from "@madebyentropy/tnl";
 import * as z from "zod";
 import { STARTUP_MS, turnLength } from "../policy.ts";
 import { digest, readJSON } from "../release.ts";

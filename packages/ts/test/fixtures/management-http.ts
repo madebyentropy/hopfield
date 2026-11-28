@@ -12,7 +12,7 @@ import {
   getPublisher,
   listPublishers,
   revokePublisher,
-} from "@tnldotdev/tnl/control";
+} from "@madebyentropy/tnl/control";
 
 const parts: Buffer[] = [];
 for await (const chunk of stdin) parts.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));

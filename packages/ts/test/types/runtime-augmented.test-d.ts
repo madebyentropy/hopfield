@@ -5,8 +5,8 @@ import {
   tnl,
   type TnlProjectFromConfig,
   type TnlConnectionRegistry,
-} from "@tnldotdev/tnl/node";
-import { defineConfig } from "@tnldotdev/tnl/config";
+} from "@madebyentropy/tnl/node";
+import { defineConfig } from "@madebyentropy/tnl/config";
 import { assert, assertType, expectTypeOf, test } from "vitest";
 import { Pool } from "pg";
 
@@ -36,7 +36,7 @@ const configuration = defineConfig(({ worktree }) => ({
   },
 }));
 
-declare module "@tnldotdev/tnl" {
+declare module "@madebyentropy/tnl" {
   interface TnlProjectConfig {
     config: typeof configuration;
   }

@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 
 const useBun = process.argv[3] === "bun";
 const { publisher, TnlError } = useBun
-  ? await import("@tnldotdev/tnl/bun")
-  : await import("@tnldotdev/tnl/node");
+  ? await import("@madebyentropy/tnl/bun")
+  : await import("@madebyentropy/tnl/node");
 
 const controlUrl = process.argv[2];
 const enrollment = readFileSync(0, "utf8").trim();
@@ -21,12 +21,12 @@ try {
   assert.equal(calls, 1);
   await assert.rejects(
     useBun
-      ? (await import("@tnldotdev/tnl/bun")).publish(
+      ? (await import("@madebyentropy/tnl/bun")).publish(
           first,
           "unapproved",
           () => new Response("unused"),
         )
-      : (await import("@tnldotdev/tnl/node")).publish(
+      : (await import("@madebyentropy/tnl/node")).publish(
           first,
           "unapproved",
           () => new Response("unused"),

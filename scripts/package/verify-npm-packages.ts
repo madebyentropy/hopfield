@@ -40,7 +40,7 @@ for (const manager of ["npm", "pnpm"]) {
       path.join(consumer, "package.json"),
       JSON.stringify({
         private: true,
-        dependencies: { "@tnldotdev/tnl": `file:${path.join(directory, launcher.tarball)}` },
+        dependencies: { "@madebyentropy/tnl": `file:${path.join(directory, launcher.tarball)}` },
         overrides,
       }),
     );
@@ -69,13 +69,13 @@ for (const manager of ["npm", "pnpm"]) {
         `
       import assert from 'node:assert/strict';
       import {createRequire} from 'node:module';
-       import {tnl, TnlError, deployment, client, publish} from '@tnldotdev/tnl/node';
-      import {defineConfig} from '@tnldotdev/tnl/config';
-      import {withTnl} from '@tnldotdev/tnl/next';
-      import vite from '@tnldotdev/tnl/vite';
-       import {configureWorkload} from '@tnldotdev/tnl/workload';
-       import * as control from '@tnldotdev/tnl/control';
-      const cjs = createRequire(import.meta.url)('@tnldotdev/tnl/node');
+       import {tnl, TnlError, deployment, client, publish} from '@madebyentropy/tnl/node';
+      import {defineConfig} from '@madebyentropy/tnl/config';
+      import {withTnl} from '@madebyentropy/tnl/next';
+      import vite from '@madebyentropy/tnl/vite';
+       import {configureWorkload} from '@madebyentropy/tnl/workload';
+       import * as control from '@madebyentropy/tnl/control';
+      const cjs = createRequire(import.meta.url)('@madebyentropy/tnl/node');
       assert.equal(cjs.tnl, tnl);
       assert.equal(typeof TnlError, 'function');
         for (const value of [tnl.prepare, deployment, defineConfig, withTnl, vite, configureWorkload]) assert.equal(typeof value, 'function');
@@ -119,8 +119,8 @@ for (const manager of ["npm", "pnpm"]) {
         `
       import assert from 'node:assert/strict';
        import {createRequire} from 'node:module';
-       const esm = await import('@tnldotdev/tnl/browser');
-       const cjs = createRequire(import.meta.url)('@tnldotdev/tnl/browser');
+       const esm = await import('@madebyentropy/tnl/browser');
+       const cjs = createRequire(import.meta.url)('@madebyentropy/tnl/browser');
        let transportAttempts = 0;
        const unexpectedTransport = () => {
          transportAttempts++;

@@ -3,7 +3,7 @@ import {
   connect,
   client,
   type TnlStreamConnectionRegistry,
-} from "@tnldotdev/tnl/browser";
+} from "@madebyentropy/tnl/browser";
 
 const selectedDeployment = deployment("production", {
   project: "acme/shop",

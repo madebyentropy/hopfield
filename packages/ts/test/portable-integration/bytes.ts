@@ -1,4 +1,4 @@
-import type { TnlStream } from "@tnldotdev/tnl";
+import type { TnlStream } from "@madebyentropy/tnl";
 
 export const text = new TextEncoder();
 export const utf8 = new TextDecoder("utf-8", { fatal: true });

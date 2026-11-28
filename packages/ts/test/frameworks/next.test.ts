@@ -20,7 +20,7 @@ import {
 import { startTestBootstrap } from "../helpers/bootstrap.js";
 import { withProcessEnvironment } from "../helpers/environment.js";
 import { startFrameworkFixture } from "../helpers/framework.js";
-import { withTnl, type NextConfigContext } from "@tnldotdev/tnl/next";
+import { withTnl, type NextConfigContext } from "@madebyentropy/tnl/next";
 import { testAliasAssignment } from "../helpers/project.js";
 
 vi.mock("../../dist/internal/publisher/app.js", async (importOriginal) => {

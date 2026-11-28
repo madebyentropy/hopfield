@@ -20,7 +20,7 @@ GitHub workload named `deploy`. Before running it:
   with read access to that repository. The action uses the saved policy.
 - Pin pnpm 11 or newer in `package.json`, for example
   `"packageManager": "pnpm@12.18.0"`, with a matching committed `pnpm-lock.yaml`.
-- Use an existing PostgreSQL Drizzle migration setup with `@tnldotdev/tnl`,
+- Use an existing PostgreSQL Drizzle migration setup with `@madebyentropy/tnl`,
   `drizzle-kit`, `drizzle-orm`, and `pg` in the committed manifest and lockfile.
   Keep the native platform optional dependency enabled.
 - Add `DB_USER`, `DB_PASSWORD`, and `DB_NAME` as repository secrets. tnl grants
@@ -69,7 +69,7 @@ workload policy. Use a Linux GitHub-hosted runner on x64 or arm64.
 In your existing Drizzle configuration, read the prepared connection settings:
 
 ```ts
-import { connect, deployment } from "@tnldotdev/tnl/node";
+import { connect, deployment } from "@madebyentropy/tnl/node";
 import { defineConfig } from "drizzle-kit";
 
 const production = deployment("production", {
@@ -104,7 +104,7 @@ Keep your existing migration directory and schema settings in the Drizzle config
 | `cli-path`          | Native executable path, absolute or relative to `working-directory`; for locally built binaries |
 
 Choose at most one of `version` and `cli-path`. By default, the action uses the
-installed `@tnldotdev/tnl` package in the selected project and checks its native
+installed `@madebyentropy/tnl` package in the selected project and checks its native
 binary's version and digest. Install dependencies before this step. `timeout`
 does not extend the workload's fixed deadline.
 

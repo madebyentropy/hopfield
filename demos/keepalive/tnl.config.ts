@@ -1,4 +1,4 @@
-import { defineConfig } from "@tnldotdev/tnl/config";
+import { defineConfig } from "@madebyentropy/tnl/config";
 import { fleets } from "./src/fleets.ts";
 
 function deployment(parent: string) {

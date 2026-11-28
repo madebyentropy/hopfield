@@ -1,7 +1,7 @@
-import { deployment, connect, tnl, type TnlConnectionRegistry } from "@tnldotdev/tnl/node";
+import { deployment, connect, tnl, type TnlConnectionRegistry } from "@madebyentropy/tnl/node";
 import { assert, assertType, expectTypeOf, test } from "vitest";
 // @ts-expect-error there is no separate server entrypoint.
-import type * as RemovedServer from "@tnldotdev/tnl/server";
+import type * as RemovedServer from "@madebyentropy/tnl/server";
 
 declare const database: TnlConnectionRegistry["postgres"];
 declare const mysql: TnlConnectionRegistry["mysql"];

@@ -1,4 +1,4 @@
-import { publish, publisher, type ServiceCertificateSource } from "@tnldotdev/tnl/browser";
+import { publish, publisher, type ServiceCertificateSource } from "@madebyentropy/tnl/browser";
 import type * as z from "zod";
 import { parseHost } from "../peers/gossip.ts";
 import { fleetName } from "../fleets.ts";

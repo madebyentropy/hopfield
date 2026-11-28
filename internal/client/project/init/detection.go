@@ -178,7 +178,7 @@ func hasPackageDependency(config packageDocument, name string) bool {
 }
 
 func initDependencies() []string {
-	return []string{"@tnldotdev/tnl"}
+	return []string{"@madebyentropy/tnl"}
 }
 
 func packageTypeConfigExists(root string) bool {

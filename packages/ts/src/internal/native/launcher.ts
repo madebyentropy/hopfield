@@ -57,7 +57,7 @@ export function resolveNativeBinary(options: NativeBinaryOptions = {}): string {
     throw new TnlError("sdk.native_invalid", { cause: error });
   }
 
-  const mainManifest = readManifest(launcherManifest, "@tnldotdev/tnl");
+  const mainManifest = readManifest(launcherManifest, "@madebyentropy/tnl");
   const nativeManifest = readManifest(nativeManifestPath, packageName);
   if (nativeManifest.version !== mainManifest.version) {
     throw new TnlError("sdk.native_invalid");

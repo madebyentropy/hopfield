@@ -35,7 +35,7 @@ func TestGenerateTypesWithoutGitOriginOrRuntimeValues(t *testing.T) {
 			root := t.TempDir()
 			source := "version: 1\ntnl:\n  services:\n    api: {}\n"
 			if name == "tnl.config.ts" {
-				source = `import { defineConfig } from "@tnldotdev/tnl/config"; export default defineConfig({ services: { api: {} } });`
+				source = `import { defineConfig } from "@madebyentropy/tnl/config"; export default defineConfig({ services: { api: {} } });`
 			}
 			if err := os.WriteFile(filepath.Join(root, name), []byte(source), 0600); err != nil {
 				t.Fatal(err)

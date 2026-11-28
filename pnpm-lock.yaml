@@ -302,12 +302,12 @@ importers:
 
   demos/keepalive:
     dependencies:
+      '@madebyentropy/tnl':
+        specifier: workspace:*
+        version: link:../../packages/ts
       '@tanstack/react-query':
         specifier: 5.106.1
         version: 5.106.1(@types/react@19.3.0)(react@19.3.1)
-      '@tnldotdev/tnl':
-        specifier: workspace:*
-        version: link:../../packages/ts
       hono:
         specifier: 4.13.16
         version: 4.13.16

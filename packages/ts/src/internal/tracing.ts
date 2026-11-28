@@ -14,7 +14,7 @@ import {
 // use the host's OTel provider without installing globals or exporters. local
 // async scope also carries native launch parents when the host has no manager.
 const local = new AsyncLocalStorage<Context>();
-const tracer = trace.getTracer("@tnldotdev/tnl");
+const tracer = trace.getTracer("@madebyentropy/tnl");
 const schedulingLinks = createContextKey("tnl scheduling links");
 type Operation =
   | "sdk.prepare"

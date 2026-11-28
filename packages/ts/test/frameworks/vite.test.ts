@@ -26,7 +26,7 @@ import { startTestBootstrap, type BootstrapOptions } from "../helpers/bootstrap.
 import { withProcessEnvironment } from "../helpers/environment.js";
 import { startFrameworkFixture } from "../helpers/framework.js";
 import { viteClientConnection } from "../helpers/vite-client.js";
-import tnl from "@tnldotdev/tnl/vite";
+import tnl from "@madebyentropy/tnl/vite";
 import { testAliasAssignment } from "../helpers/project.js";
 
 vi.mock("../../dist/internal/publisher/app.js", async (importOriginal) => {

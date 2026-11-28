@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@madebyentropy/tnl": "workspace:*",
     "@tanstack/react-query": "5.106.1",
-    "@tnldotdev/tnl": "workspace:*",
     "hono": "4.13.16",
     "react": "19.3.1",
     "react-dom": "19.3.1",

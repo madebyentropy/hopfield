@@ -1,7 +1,7 @@
 import { NOTFOUND } from "node:dns";
 import { Resolver } from "node:dns/promises";
 import { defineConfig } from "vite";
-import tnl from "@tnldotdev/tnl/vite";
+import tnl from "@madebyentropy/tnl/vite";
 
 // keep the hosted preview fixture off live dns, including after config reloads.
 const resolve = Resolver.prototype.resolve;

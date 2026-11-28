@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import type { TnlTLSStream } from "@tnldotdev/tnl";
+import type { TnlTLSStream } from "@madebyentropy/tnl";
 import { concat, MAX_PACKET, text, uint32, utf8, Wire } from "./bytes.ts";
 import { MySQLFixtureClient } from "./mysql.ts";
 import { PostgresFixtureClient } from "./postgres.ts";

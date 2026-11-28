@@ -3,8 +3,8 @@
 // real SDK subprocess; control authority and native registration are not mocked.
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
-import { deployment, publish, tnl, TnlError } from "@tnldotdev/tnl/node";
-import { publish as publishBun } from "@tnldotdev/tnl/bun";
+import { deployment, publish, tnl, TnlError } from "@madebyentropy/tnl/node";
+import { publish as publishBun } from "@madebyentropy/tnl/bun";
 
 assert.equal("open" in tnl, false);
 const production = deployment("production", { project: "acme/sdk-publication" });

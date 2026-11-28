@@ -1,4 +1,4 @@
-import { connect, deployment, publish } from "@tnldotdev/tnl/browser";
+import { connect, deployment, publish } from "@madebyentropy/tnl/browser";
 import * as z from "zod";
 import { check, fixtureCall, fixtureSchema, publisherFailures } from "./fixture.ts";
 import { publisherHandler } from "./handler.ts";

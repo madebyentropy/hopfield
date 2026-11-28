@@ -20,7 +20,7 @@ test("real Bun deployment publication preserves its listener and restores stop",
     file,
     `
     import assert from "node:assert/strict";
-    import { deployment, publish, tnl } from "@tnldotdev/tnl/bun";
+    import { deployment, publish, tnl } from "@madebyentropy/tnl/bun";
     assert.equal("open" in tnl, false);
     const server = Bun.serve({ port: 0, hostname: "127.0.0.1", fetch() { return new Response("Bun publication"); } });
     const stop = server.stop;

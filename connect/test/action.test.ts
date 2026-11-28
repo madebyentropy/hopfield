@@ -762,8 +762,8 @@ describe("safe failure boundaries", () => {
 
 async function installFixture(version = "1.2.3") {
   const store = path.join(project, "node_modules/.pnpm/tnl-test/node_modules");
-  const launcher = path.join(store, "@tnldotdev/tnl");
-  const nativeName = `@tnldotdev/tnl-${process.platform}-${process.arch}`;
+  const launcher = path.join(store, "@madebyentropy/tnl");
+  const nativeName = `@madebyentropy/tnl-${process.platform}-${process.arch}`;
   const platform = path.join(store, nativeName);
   await mkdir(path.join(launcher, "dist"), { recursive: true });
   await mkdir(path.join(platform, "bin"), { recursive: true });
@@ -771,7 +771,7 @@ async function installFixture(version = "1.2.3") {
   await writeFile(
     path.join(launcher, "package.json"),
     JSON.stringify({
-      name: "@tnldotdev/tnl",
+      name: "@madebyentropy/tnl",
       version,
       exports: { ".": "./dist/index.js" },
       optionalDependencies: { [nativeName]: version },
@@ -792,8 +792,8 @@ async function installFixture(version = "1.2.3") {
   await writeFile(path.join(platform, "bin/tnl"), native, { mode: 0o700 });
   for (const file of ["LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.txt"])
     await writeFile(path.join(platform, file), `fixture ${file}`);
-  await mkdir(path.join(project, "node_modules/@tnldotdev"), { recursive: true });
-  await symlink(launcher, path.join(project, "node_modules/@tnldotdev/tnl"));
+  await mkdir(path.join(project, "node_modules/@madebyentropy"), { recursive: true });
+  await symlink(launcher, path.join(project, "node_modules/@madebyentropy/tnl"));
   return platform;
 }
 
@@ -822,7 +822,7 @@ describe("installed exact package resolution", () => {
     const args = JSON.parse(
       await readFile(path.join(project, "npm-args.json"), "utf8"),
     ) as string[];
-    expect(args).toContain("@tnldotdev/tnl@1.2.3-rc.4");
+    expect(args).toContain("@madebyentropy/tnl@1.2.3-rc.4");
     expect(args).toContain("--ignore-scripts");
     expect(args).toContain("--include=optional");
     expect(args).not.toContain("latest");
@@ -901,14 +901,14 @@ describe("installed exact package resolution", () => {
         await writeFile(file, JSON.stringify({ ...manifest, version: "1.2.4" }));
       }
       if (kind === "optional") {
-        const file = path.join(project, "node_modules/@tnldotdev/tnl/package.json");
+        const file = path.join(project, "node_modules/@madebyentropy/tnl/package.json");
         const manifest = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
         await writeFile(
           file,
           JSON.stringify({
             ...manifest,
             optionalDependencies: {
-              [`@tnldotdev/tnl-${process.platform}-${process.arch}`]: "^1.2.3",
+              [`@madebyentropy/tnl-${process.platform}-${process.arch}`]: "^1.2.3",
             },
           }),
         );

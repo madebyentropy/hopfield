@@ -1,9 +1,9 @@
-import { deployment, connect, client, type Deployment } from "@tnldotdev/tnl/browser";
+import { deployment, connect, client, type Deployment } from "@madebyentropy/tnl/browser";
 import {
   type TnlConnectionRegistry,
   type TnlStream,
   type TnlStreamConnectionRegistry,
-} from "@tnldotdev/tnl";
+} from "@madebyentropy/tnl";
 import { assertType, expectTypeOf, test } from "vitest";
 
 test("portable connections preserve logical names without claiming native driver settings", async () => {

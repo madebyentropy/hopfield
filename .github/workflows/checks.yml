@@ -147,10 +147,10 @@ jobs:
         env:
           FRAMEWORK: ${{ matrix.framework }}
           VERSION: ${{ matrix.version }}
-        run: pnpm --filter @tnldotdev/tnl add --save-dev --save-exact --ignore-scripts "$FRAMEWORK@$VERSION" # zizmor: ignore[adhoc-packages] compatibility matrix
+        run: pnpm --filter @madebyentropy/tnl add --save-dev --save-exact --ignore-scripts "$FRAMEWORK@$VERSION" # zizmor: ignore[adhoc-packages] compatibility matrix
 
       - name: Build integrations
-        run: pnpm --filter @tnldotdev/tnl build
+        run: pnpm --filter @madebyentropy/tnl build
 
       - name: Test integration
         env:

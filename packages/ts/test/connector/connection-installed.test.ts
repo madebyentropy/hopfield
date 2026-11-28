@@ -90,7 +90,7 @@ test("installed deployment clients use verified HTTP transport on Node and Bun",
         private: true,
         type: "module",
         packageManager: `pnpm@${managerVersion.trim()}`,
-        dependencies: { "@tnldotdev/tnl": `file:${path.join(directory, tarball)}` },
+        dependencies: { "@madebyentropy/tnl": `file:${path.join(directory, tarball)}` },
       }),
     );
     await writeFile(
@@ -128,10 +128,10 @@ test("installed deployment clients use verified HTTP transport on Node and Bun",
     const script = `
       import assert from 'node:assert/strict';
       import {createRequire} from 'node:module';
-       const entry = 'Bun' in globalThis ? '@tnldotdev/tnl/bun' : '@tnldotdev/tnl/node';
+       const entry = 'Bun' in globalThis ? '@madebyentropy/tnl/bun' : '@madebyentropy/tnl/node';
        const esm = await import(entry);
        const cjs = createRequire(import.meta.url)(entry);
-      const sdkRequire = createRequire(createRequire(import.meta.url).resolve('@tnldotdev/tnl'));
+      const sdkRequire = createRequire(createRequire(import.meta.url).resolve('@madebyentropy/tnl'));
       const {Agent} = sdkRequire('undici/index.js');
       let probes = 0;
       const dispatcher = new Agent({connect(_options, callback){ probes++; callback(new Error('dispatcher probe'), null); }});

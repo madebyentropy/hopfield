@@ -40,7 +40,7 @@ export async function installedBinary(
 ): Promise<string> {
   try {
     const consumer = createRequire(path.join(directory, "__tnl_action_resolve__.cjs"));
-    const entry = await realpath(consumer.resolve("@tnldotdev/tnl"));
+    const entry = await realpath(consumer.resolve("@madebyentropy/tnl"));
     let root = path.dirname(entry);
     for (;;) {
       let value: unknown;
@@ -51,7 +51,7 @@ export async function installedBinary(
         if (!(cause instanceof Error && "code" in cause && cause.code === "ENOENT")) throw cause;
       }
       const parsed = manifestSchema.safeParse(value);
-      const identity = z.object({ name: z.literal("@tnldotdev/tnl") }).safeParse(value);
+      const identity = z.object({ name: z.literal("@madebyentropy/tnl") }).safeParse(value);
       if (identity.success) {
         if (!parsed.success)
           throw new ActionError("TNL_ACTION_BINARY_UNAVAILABLE", { cause: parsed.error });
@@ -67,7 +67,7 @@ export async function installedBinary(
       throw new ActionError("TNL_ACTION_BINARY_UNAVAILABLE");
     if (!["linux", "darwin"].includes(process.platform) || !["arm64", "x64"].includes(process.arch))
       throw new ActionError("TNL_ACTION_BINARY_UNAVAILABLE");
-    const name = `@tnldotdev/tnl-${process.platform}-${process.arch}`;
+    const name = `@madebyentropy/tnl-${process.platform}-${process.arch}`;
     if (main.optionalDependencies?.[name] !== main.version)
       throw new ActionError("TNL_ACTION_BINARY_UNAVAILABLE");
     const nativePath = createRequire(mainPath).resolve(`${name}/package.json`);
@@ -163,7 +163,7 @@ export async function selectBinary(options: {
           "--include=optional",
           "--save-exact",
           "--registry=https://registry.npmjs.org",
-          `@tnldotdev/tnl@${options.version}`,
+          `@madebyentropy/tnl@${options.version}`,
         ],
         {
           cwd: directory,

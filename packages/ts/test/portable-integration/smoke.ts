@@ -1,4 +1,7 @@
-type Runtime = Pick<typeof import("@tnldotdev/tnl/browser"), "deployment" | "connect" | "client">;
+type Runtime = Pick<
+  typeof import("@madebyentropy/tnl/browser"),
+  "deployment" | "connect" | "client"
+>;
 import * as z from "zod";
 import {
   check,

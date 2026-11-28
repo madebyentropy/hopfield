@@ -1,4 +1,4 @@
-import type { TnlTLSStream } from "@tnldotdev/tnl";
+import type { TnlTLSStream } from "@madebyentropy/tnl";
 import { check, type Credentials } from "./fixture.ts";
 import { concat, MAX_PACKET, text, uint32, utf8, Wire } from "./bytes.ts";
 

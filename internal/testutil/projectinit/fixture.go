@@ -35,7 +35,7 @@ func GenericFixture(t testing.TB, script, manager string) string {
 	if script != "" {
 		scripts = fmt.Sprintf(`"scripts":{"dev":%q},`, script)
 	}
-	data := fmt.Sprintf(`{"packageManager":%q,%s"devDependencies":{"@tnldotdev/tnl":"1.0.0"}}`, manager+"@1", scripts)
+	data := fmt.Sprintf(`{"packageManager":%q,%s"devDependencies":{"@madebyentropy/tnl":"1.0.0"}}`, manager+"@1", scripts)
 	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(data), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func APIFixture(t testing.TB, dependency, script, moduleType, source string) str
 	if err := os.WriteFile(entry, []byte(source), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	packageJSON := fmt.Sprintf(`{"packageManager":"pnpm@11.25.0","type":%q,"scripts":{"dev":%q},"dependencies":{%q:"1.0.0","@tnldotdev/tnl":"1.0.0"}}`, moduleType, script, dependency)
+	packageJSON := fmt.Sprintf(`{"packageManager":"pnpm@11.25.0","type":%q,"scripts":{"dev":%q},"dependencies":{%q:"1.0.0","@madebyentropy/tnl":"1.0.0"}}`, moduleType, script, dependency)
 	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(packageJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}
