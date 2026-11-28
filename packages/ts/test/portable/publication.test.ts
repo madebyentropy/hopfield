@@ -357,7 +357,13 @@ test("private temporary publication forwards exposure and omits a URL", async ()
 
 test("publishing and connecting load separate modules without requesting publish-only connect grants", async () => {
   const f = fixture();
-  const remote = deployment();
+  const remote = createClient({
+    project: "acme/shop",
+    token: "private-credential",
+    services: { app: { protocol: "http" }, db: { protocol: "postgres" } },
+    connectorResources: { streams: 512, receiveBytes: 128 << 20 },
+    publisherResources: { streams: 8192, httpPending: 2048 },
+  }).deployment("production");
   await Promise.all([remote.publish("app", () => new Response("app")), remote.connect("db")]);
   expect(mocks.load.mock.calls).toEqual(
     expect.arrayContaining([
@@ -367,9 +373,19 @@ test("publishing and connecting load separate modules without requesting publish
   );
   expect(mocks.load).toHaveBeenCalledTimes(2);
   expect(f.bridge.createDeployment).toHaveBeenCalledWith(
-    { project: "acme/shop", name: "production", credential: "private-credential", services: [] },
+    {
+      project: "acme/shop",
+      name: "production",
+      credential: "private-credential",
+      services: [],
+      resources: { streams: 512, receive_bytes: 128 << 20 },
+    },
     expect.any(Object),
     expect.any(AbortSignal),
+  );
+  expect(f.bridge.publish).toHaveBeenCalledWith(
+    expect.stringContaining('"resources":{"streams":8192,"http_pending":2048}'),
+    expect.anything(),
   );
   await remote.close();
   expect(f.connection.close).toHaveBeenCalledOnce();

@@ -1,0 +1,85 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"testing"
+
+	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+)
+
+func TestPublisherResourcesConcurrentPeerAdmissionAndJoinedReuse(t *testing.T) {
+	b, original, _, _, _ := connectorPeerFixture(t, "127.0.0.1:1")
+	b.resources.ConnectorPeers = 7
+	binding := original.bindingSnapshot()
+	var workers sync.WaitGroup
+	start := make(chan struct{})
+	accepted := make(chan *PeerSession, 30)
+	for index := range 30 {
+		workers.Go(func() {
+			<-start
+			next := binding
+			next.pairID = fmt.Sprintf("cpp_%022d", index)
+			if p, err := b.BindPeer(t.Context(), next); err == nil {
+				accepted <- p
+			}
+		})
+	}
+	close(start)
+	workers.Wait()
+	close(accepted)
+	if len(accepted) != 6 {
+		t.Error("concurrent admission bypassed the configured live limit", len(accepted))
+	}
+	for p := range accepted {
+		p.Close()
+	}
+	b.mu.Lock()
+	live, current := b.livePeerCountLocked(), original.currentLocked()
+	b.mu.Unlock()
+	if live != 1 || !current {
+		t.Fatal("excess admission or sibling cleanup interrupted existing work", live, current)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	next := binding
+	next.pairID = "cpp_zzzzzzzzzzzzzzzzzzzzzz"
+	replacement, err := b.BindPeer(ctx, next)
+	if err != nil {
+		cancel()
+		t.Fatal("joined peers did not release capacity", err)
+	}
+	cancel()
+	replacement.Close()
+}
+
+func TestPublisherResourcesSelection(t *testing.T) {
+	env := map[string]string{
+		"TNL_PUBLISHER_STREAMS":                 "16384",
+		"TNL_PUBLISHER_CONNECTOR_PEERS":         "1024",
+		"TNL_PUBLISHER_HTTP_PENDING":            "2048",
+		"TNL_PUBLISHER_CONNECTOR_STREAMS":       "512",
+		"TNL_PUBLISHER_CONNECTOR_RECEIVE_BYTES": "67108864",
+	}
+	lookup := func(key string) (string, bool) { value, ok := env[key]; return value, ok }
+	resources, err := (ResourceLimits{HTTPPending: 3072}).Resolve(lookup)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resources.Streams != 16384 || resources.ConnectorPeers != 1024 || resources.HTTPPending != 3072 ||
+		resources.Connector.Streams != 512 || resources.Connector.ReceiveBytes != 64<<20 {
+		t.Fatal("explicit fields, process settings, and defaults were not resolved together", resources)
+	}
+	for _, value := range []string{"0", "-1", "1.5", "overflow", "1048577"} {
+		env["TNL_PUBLISHER_STREAMS"] = value
+		if _, err := (ResourceLimits{}).Resolve(lookup); err == nil {
+			t.Fatal("accepted invalid stream capacity", value)
+		}
+	}
+	if _, err := (ResourceLimits{Streams: 8192}).Resolve(lookup); err != nil {
+		t.Fatal("explicit capacity did not override the environment", err)
+	}
+	if _, err := (ResourceLimits{Connector: tunnel.ConnectorResources{Streams: 4096, ReceiveBytes: 1024}}).Resolve(nil); err == nil {
+		t.Fatal("accepted a connector count without enough control credit")
+	}
+}

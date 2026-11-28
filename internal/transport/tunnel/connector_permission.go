@@ -40,12 +40,20 @@ type ConnectorPermissionWriter struct {
 	terminals    map[uint64]*pendingConnectorTerminal
 	err          error
 	uses         sync.WaitGroup
+	maxStreams   int
 	suspension   ConnectorPermissionGate
 }
 
-func OpenConnectorPermissionControl(lifetime, setup context.Context, session muxsession.Session, scope tunnelv1.ConnectorControlScope) (*ConnectorPermissionWriter, error) {
+func OpenConnectorPermissionControl(lifetime, setup context.Context, session muxsession.Session, scope tunnelv1.ConnectorControlScope, streams ...int) (*ConnectorPermissionWriter, error) {
 	if lifetime == nil || setup == nil || session == nil || scope.Validate() != nil {
 		return nil, tunnelv1.ErrConnectorPermissionUpdate
+	}
+	limit := DefaultConnectorApplicationStreams
+	if len(streams) > 1 || len(streams) == 1 && streams[0] <= 0 {
+		return nil, tunnelv1.ErrConnectorPermissionUpdate
+	}
+	if len(streams) == 1 {
+		limit = streams[0]
 	}
 	if cause := context.Cause(lifetime); cause != nil {
 		return nil, cause
@@ -60,6 +68,7 @@ func OpenConnectorPermissionControl(lifetime, setup context.Context, session mux
 	}
 	ctx, cancel := context.WithCancelCause(lifetime)
 	w := &ConnectorPermissionWriter{stream: stream, gate: make(chan struct{}, 1), ctx: ctx, cancel: cancel, done: make(chan struct{}), pending: make(map[uint64]*pendingConnectorPermission), scope: scope, terminals: make(map[uint64]*pendingConnectorTerminal)}
+	w.maxStreams = limit
 	w.suspension.failed = func(err error) { w.fail(ConnectorControlWriterFailure, err) }
 	go w.receive()
 	if cause := context.Cause(lifetime); cause != nil {
@@ -185,7 +194,7 @@ func (w *ConnectorPermissionWriter) Renew(ctx context.Context, update tunnelv1.C
 		return context.DeadlineExceeded
 	}
 	w.mu.Lock()
-	if w.closed || w.ctx.Err() != nil || len(w.pending) >= MaxConnectorApplicationStreams || w.next == math.MaxUint64 {
+	if w.closed || w.ctx.Err() != nil || len(w.pending) >= w.applicationLimit() || w.next == math.MaxUint64 {
 		w.mu.Unlock()
 		return errors.Join(tunnelv1.ErrConnectorPermissionUpdate, context.Cause(w.ctx))
 	}
@@ -222,6 +231,13 @@ func (w *ConnectorPermissionWriter) Renew(ctx context.Context, update tunnelv1.C
 		w.fail(ConnectorControlWriterFailure, err)
 	}
 	return err
+}
+
+func (w *ConnectorPermissionWriter) applicationLimit() int {
+	if w.maxStreams == 0 {
+		return DefaultConnectorApplicationStreams
+	}
+	return w.maxStreams
 }
 
 func minTime(a, b time.Time) time.Time {

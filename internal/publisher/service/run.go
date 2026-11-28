@@ -134,6 +134,7 @@ type Bound struct {
 	prepared  *Prepared
 	*boundState
 	streamCapacity      int
+	resources           ResourceLimits
 	audit               serviceaudit.Sink
 	peerSocket          *peer.Socket
 	connectivityOptions peer.ConnectivityOptions
@@ -189,7 +190,11 @@ func (p *Prepared) Activate(setup controlv1.ServiceRunSetup) (*Bound, error) {
 		// connection slots are exactly 0 and 1; the credential stays local.
 		connections[assignment.ConnectionSlot] = assignment
 	}
-	return &Bound{prepared: p, boundState: &boundState{connections: connections, active: make(map[net.Conn]*boundVisitor)}}, nil
+	resources, err := (ResourceLimits{}).Resolve(nil)
+	if err != nil {
+		return nil, err
+	}
+	return &Bound{prepared: p, resources: resources, boundState: &boundState{connections: connections, active: make(map[net.Conn]*boundVisitor)}}, nil
 }
 
 func (p *Prepared) connectionRef(assignment controlv1.ConnectionAssignment) tunnelv1.ServicePublisherConnectionRef {

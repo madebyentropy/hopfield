@@ -39,7 +39,7 @@ type BackgroundSettings struct {
 }
 
 func ValidateBackground(flags BackgroundOptions, selection EnrolledSelection, background BackgroundSettings) error {
-	if flags.StreamCapacity < 0 || flags.StreamCapacity > 4096 {
+	if flags.StreamCapacity < 0 || flags.StreamCapacity > 1<<20 {
 		return installedjobs.ErrScope
 	}
 	if flags.Traffic != nil {

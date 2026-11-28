@@ -118,7 +118,7 @@ func (c *JoinedControl) Terminal(request tunnelv1.ConnectorVisitorTerminalReques
 		}
 		return tunnel.ErrConnectorTerminalRejected
 	}
-	if c.closed || len(c.pending) >= tunnel.MaxConnectorApplicationStreams {
+	if c.closed || len(c.pending) >= tunnel.DefaultConnectorApplicationStreams {
 		c.mu.Unlock()
 		return tunnel.ErrConnectorTerminalRejected
 	}

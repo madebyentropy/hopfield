@@ -20,7 +20,7 @@ func connectorPermissionFixture() tunnelv1.ConnectorPermissionUpdate {
 	return tunnelv1.ConnectorPermissionUpdate{VisitorConnectionID: "vc_aaaaaaaaaaaaaaaaaaaaaa", UpdateNumber: 1, DeliveryGeneration: 7, Permission: tunnelv1.ConnectorVisitorPermission{Token: "signed-visitor-token", PublicKey: strings.Repeat("A", 43), Signature: strings.Repeat("A", 86)}}
 }
 
-func permissionControlPair(t *testing.T, client, server muxsession.Session) (*ConnectorPermissionWriter, muxsession.Stream) {
+func permissionControlPair(t *testing.T, client, server muxsession.Session, streams ...int) (*ConnectorPermissionWriter, muxsession.Stream) {
 	t.Helper()
 	ctx := tunnelContext(t)
 	accepted := tunnelWorker(t, func() { _ = server.Close() }, func() muxsession.Stream {
@@ -30,7 +30,7 @@ func permissionControlPair(t *testing.T, client, server muxsession.Session) (*Co
 		}
 		return stream
 	})
-	writer, err := OpenConnectorPermissionControl(ctx, ctx, client, permissionControlScope())
+	writer, err := OpenConnectorPermissionControl(ctx, ctx, client, permissionControlScope(), streams...)
 	if err != nil {
 		t.Fatal(err)
 	}

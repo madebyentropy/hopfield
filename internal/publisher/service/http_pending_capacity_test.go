@@ -166,6 +166,10 @@ func newPendingHTTPFixture(t *testing.T, capacity int, handler http.Handler, wra
 		handler.ServeHTTP(w, r)
 	})
 	f.source.bound.streamCapacity = capacity
+	f.source.bound.resources, _ = (ResourceLimits{
+		HTTPPending:      2 * pendingHTTPRelayAllowance,
+		HTTPPendingRelay: pendingHTTPRelayAllowance, HTTPPendingSource: pendingHTTPSourceAllowance,
+	}).Resolve(nil)
 	for slot := range uint8(2) {
 		f.current[slot] = f.connect(t, slot)
 	}
