@@ -13,21 +13,30 @@ func TestIntegrationConnectorRebindCannotCommitAfterAuthorityWait(t *testing.T) 
 		for _, boundary := range []string{"pair", "write", "deferred"} {
 			t.Run(phase+"/"+boundary, func(t *testing.T) {
 				f := newConnectorPairFixture(t)
+				setupStarted := time.Now()
+				current := func() time.Time { return f.now.Add(time.Since(setupStarted)) }
 				pair := f.create(t)
-				request := connectorRebindRequest(t, f, pair, "prepare", f.now)
-				deadline := f.now.Add(time.Second)
+				at := current()
+				request := connectorRebindRequest(t, f, pair, "prepare", at)
 				if phase == "activate" {
-					state, err := f.d.RebindConnectorPeerPair(f.visitor, pair.ServiceID, pair.ID, request, f.now)
+					state, err := f.d.RebindConnectorPeerPair(f.visitor, pair.ServiceID, pair.ID, request, at)
 					if err != nil || state.Pending == nil {
 						t.Fatal(err)
 					}
 					pending := *state.Pending
-					connectorRebindClaimBoth(t, f, pending, connectorPairCompanySource, f.now)
-					connectorRebindReport(t, f, pending, "installed", f.now)
-					connectorRebindReport(t, f, pending, "proved", f.now)
+					// each operation must follow the claims' elapsed authorization
+					// time; restarting at f.now can put a report before its claims.
+					connectorRebindClaimBoth(t, f, pending, connectorPairCompanySource, current())
+					connectorRebindReport(t, f, pending, "installed", current())
+					connectorRebindReport(t, f, pending, "proved", current())
 					request.Proof.Phase, request.Proof.ExpectedGeneration, request.Proof.ExpectedRelays = phase, pending.DeliveryGeneration, nil
 					request.Proof.BindingChallenge, request.Proof.PathProofs = pending.BindingChallenge, connectorRebindProofs(t, pending, 0)
-					request = signConnectorRebind(t, f, request.Proof)
+				}
+				at = current()
+				request.Proof.RequestedAt = at
+				request = signConnectorRebind(t, f, request.Proof)
+				deadline := at.Add(time.Second)
+				if phase == "activate" {
 					if _, err := f.d.pool.Exec(t.Context(), `UPDATE control.connector_peer_pending_bindings SET pending_until=$2 WHERE pair_id=$1`, pair.ID, deadline); err != nil {
 						t.Fatal(err)
 					}
@@ -62,7 +71,7 @@ func TestIntegrationConnectorRebindCannotCommitAfterAuthorityWait(t *testing.T) 
 				entered := make(chan time.Time, 1)
 				done, join := connectorPairWorker(t, f.visitor, func(ctx context.Context) error {
 					entered <- time.Now()
-					_, err := f.d.RebindConnectorPeerPair(ctx, pair.ServiceID, pair.ID, request, f.now)
+					_, err := f.d.RebindConnectorPeerPair(ctx, pair.ServiceID, pair.ID, request, at)
 					return err
 				})
 				defer join()

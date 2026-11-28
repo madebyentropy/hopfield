@@ -473,6 +473,7 @@ func TestHTTPAdmissionSetupFenceDoesNotRestartAndLateIngressCannotPromote(t *tes
 func TestHTTPAdmissionRunAndRelayAllowancesUseCapturedAssignment(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		bound := newHTTPAdmissionTestRun(t, 1)
+		bound.resources, _ = (ResourceLimits{HTTPPending: 8, HTTPPendingRelay: 4, HTTPPendingSource: 2}).Resolve(nil)
 		var owned []*httpAdmission
 		defer func() {
 			for _, a := range owned {
@@ -480,7 +481,7 @@ func TestHTTPAdmissionRunAndRelayAllowancesUseCapturedAssignment(t *testing.T) {
 			}
 		}()
 		for slot := range uint8(2) {
-			for range maxHTTPPendingRelay {
+			for range bound.resourceLimits().HTTPPendingRelay {
 				a, client := openHTTPAdmissionTest(t, bound, slot, nil)
 				defer client.Close()
 				owned = append(owned, a)
@@ -489,7 +490,7 @@ func TestHTTPAdmissionRunAndRelayAllowancesUseCapturedAssignment(t *testing.T) {
 		bound.mu.Lock()
 		pending, final, visitors := bound.httpPending, bound.reservedStreams, len(bound.active)
 		bound.mu.Unlock()
-		if pending != maxHTTPPendingRun || final != 0 || visitors != maxHTTPPendingRun {
+		if pending != bound.resourceLimits().HTTPPending || final != 0 || visitors != bound.resourceLimits().HTTPPending {
 			t.Fatal("pending HTTP setups spent final capacity or lost the run allowance", pending, final, visitors)
 		}
 		ref := owned[0].ref
@@ -499,14 +500,14 @@ func TestHTTPAdmissionRunAndRelayAllowancesUseCapturedAssignment(t *testing.T) {
 		defer client.Close()
 		defer server.Close()
 		if visitor, code := bound.reserveHTTP(t.Context(), ref, server, header); visitor != nil || code != tunnelv1.CapacityExceeded {
-			t.Fatal("thirty-third pending setup bypassed the run allowance", visitor, code)
+			t.Fatal("pending setup bypassed the configured run allowance", visitor, code)
 		}
 		header.ConnectionAssignmentRevision++
 		if visitor, code := bound.reserveHTTP(t.Context(), ref, server, header); visitor != nil || code != tunnelv1.StaleConnectionAssignment {
 			t.Fatal("full capacity hid stale exact assignment", visitor, code)
 		}
 		// a current claim cannot borrow a full sibling relay's setup slots.
-		_ = owned[maxHTTPPendingRelay].retire()
+		_ = owned[bound.resourceLimits().HTTPPendingRelay].retire()
 		header = privateHeader(t, ref)
 		header.PublicService.DestinationPort = 443
 		if visitor, code := bound.reserveHTTP(t.Context(), ref, server, header); visitor != nil || code != tunnelv1.CapacityExceeded {

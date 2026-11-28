@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/tnldotdev/tnl/internal/policy/applicationlimits"
 	"github.com/tnldotdev/tnl/internal/publisher/adhoc"
 	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
@@ -30,6 +32,12 @@ type Limits struct {
 	Rate        RateLimit
 	Concurrency int
 }
+
+// PublisherResources bounds live work in one service run; zero fields use defaults.
+type PublisherResources = publisherservice.ResourceLimits
+
+// ConnectorResources selects per-pair stream and receive-credit budgets.
+type ConnectorResources = tunnel.ConnectorResources
 
 type Options struct {
 	// Certificate supplies visitor TLS material; nil selects managed issuance.
@@ -48,6 +56,7 @@ type Options struct {
 	AccessMode              controlv1.VisitorAccessMode
 	IP                      []string
 	Limits                  Limits
+	Resources               PublisherResources
 	StateProtection         StateProtection
 	// expiresat is an optional fixed service deadline, not a renewable duration.
 	ExpiresAt *time.Time
@@ -77,6 +86,11 @@ func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, 
 	if err := limits.Validate(); err != nil {
 		return nil, err
 	}
+	resources, err := options.Resources.Resolve(os.LookupEnv)
+	if err != nil {
+		return nil, err
+	}
+	options.Resources = resources
 	public := options.Public == nil || *options.Public
 	state, profile, serverURL, native, err := preparePublisher(ctx, options)
 	if err != nil {
@@ -111,6 +125,7 @@ func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, 
 				RequirePostQuantum:  options.RequirePostQuantum,
 				SuppliedCertificate: suppliedCertificateSource(options.Certificate),
 				CertificateExport:   tunnel.certificate,
+				Resources:           options.Resources,
 				ControlURL:          serverURL, HTTPClient: options.HTTPClient, State: profile,
 				Publisher: native, InvocationID: invocationID, ExpiresAt: options.ExpiresAt, Public: &public,
 				Target: "http://" + listener.Addr().String(), AccessMode: options.AccessMode, IP: slices.Clone(options.IP), Limits: limits,

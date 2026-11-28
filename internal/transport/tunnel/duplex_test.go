@@ -73,7 +73,7 @@ func realTunnelPairWithHello(t *testing.T, transport string, hello tunnelv1.Mess
 	return client, server.session
 }
 
-func realTunnelTransportPair(t *testing.T, ctx context.Context, transport string) (muxsession.Session, muxsession.Session) {
+func realTunnelTransportPair(t *testing.T, ctx context.Context, transport string, configs ...*quic.Config) (muxsession.Session, muxsession.Session) {
 	t.Helper()
 	serverTLS, clientTLS := realTunnelTLS(t)
 	var accept func() (muxsession.Session, error)
@@ -81,14 +81,18 @@ func realTunnelTransportPair(t *testing.T, ctx context.Context, transport string
 	var connector muxsession.Connector
 	var address string
 	if transport == "quic" {
-		listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{})
+		var config *quic.Config
+		if len(configs) > 0 {
+			config = configs[0]
+		}
+		listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{Config: config})
 		if err != nil {
 			t.Fatal(err)
 		}
 		closeListener = func() { _ = listener.Close() }
 		address = listener.Addr().String()
 		accept = func() (muxsession.Session, error) { return listener.Accept(ctx) }
-		connector = muxsession.QUICConnector{TLSConfig: clientTLS, Dialer: transporttest.QUICTransport(t)}
+		connector = muxsession.QUICConnector{TLSConfig: clientTLS, Config: muxsession.QUICConfig{Config: config}, Dialer: transporttest.QUICTransport(t)}
 	} else {
 		listener, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {

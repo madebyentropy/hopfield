@@ -10,6 +10,11 @@ import {
   type PublisherEnrollment,
 } from "../enrollment_source.js";
 import { serviceNameSchema } from "../values.js";
+import {
+  publisherResourcesSchema,
+  publisherResourceSelection,
+  type PublisherResources,
+} from "../runtime_resources.js";
 import { createBrowserPublisherStorage } from "./storage-browser.js";
 import { createPublisherStorageHost } from "./storage-host.js";
 import type { PublisherStorage } from "./storage.js";
@@ -23,6 +28,7 @@ import {
 export type { PublisherEnrollment } from "../enrollment_source.js";
 
 export interface PublisherOptions {
+  readonly resources?: PublisherResources;
   readonly controlUrl?: string;
   /** stable origin-local identity slot; defaults to "default". */
   readonly instance?: string;
@@ -76,6 +82,7 @@ function isEnrolledPublisher(value: unknown): value is RawEnrolledPublisher {
 }
 
 const enrollmentSchema = z.strictObject({
+  resources: publisherResourcesSchema.exactOptional(),
   controlUrl: z.url().max(2048).exactOptional(),
   instance: serviceNameSchema.exactOptional(),
   enrollment: enrollmentSourceSchema.exactOptional(),
@@ -233,7 +240,12 @@ export async function enrollPortablePublisher(
         const parsed = portablePublicationOptions(options, true);
         const work = publishPortable({
           bridge: owner,
-          selection: { service: name },
+          selection: {
+            service: name,
+            ...(selected.resources === undefined
+              ? {}
+              : { resources: publisherResourceSelection(selected.resources) }),
+          },
           handler,
           storage,
           signal: parsed.signal === undefined ? signal : AbortSignal.any([signal, parsed.signal]),

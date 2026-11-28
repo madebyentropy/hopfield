@@ -376,7 +376,8 @@ func splitTestConfig(role daemonconfig.Role, metricsAddress string) daemonconfig
 
 func splitTestRelayConfig(t *testing.T, controlHostname, relayServiceID, relayID, certificateFile, privateKeyFile string, owner *runtimeTopology) (daemonconfig.Config, runtimeListeners) {
 	t.Helper()
-	listeners := runtimeListeners{metrics: serviceRuntimeListener(t, owner), relayTCP: serviceRuntimeListener(t, owner), relayUDP: integrationPacketListener(t, owner), relayInternal: serviceRuntimeListener(t, owner)}
+	internal, forwarding := fixtureRelaySockets(t, owner)
+	listeners := runtimeListeners{metrics: serviceRuntimeListener(t, owner), relayTCP: serviceRuntimeListener(t, owner), relayUDP: integrationPacketListener(t, owner), relayInternal: internal, relayForwarding: forwarding}
 	cfg := splitTestConfig(daemonconfig.RoleRelay, listeners.metrics.Addr().String())
 	cfg.ControlHostname = controlHostname
 	cfg.RelaySlotCredential, cfg.ForwardingCredential = relayslots.Token(relayID), relayslots.Forwarding

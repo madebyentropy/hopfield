@@ -25,9 +25,6 @@ import (
 	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
-const maxConnectorPeerOwners = 64
-const maxConnectorPeerStreams = tunnel.MaxConnectorApplicationStreams
-
 // PeerSession retains one exact control-delivered pair and its inner session.
 // neither a carrier change nor a sibling connector changes this owner. a new
 // pair/run needs a new owner; it cannot transfer the old owner's admissions.
@@ -92,7 +89,7 @@ func (b *Bound) BindPeer(ctx context.Context, binding PeerBinding) (*PeerSession
 			return nil, ErrPrivateStream
 		}
 	} else {
-		if len(b.connectorPeers) >= maxConnectorPeerOwners {
+		if b.livePeerCountLocked() >= b.resourceLimits().ConnectorPeers {
 			return nil, ErrPrivateStream
 		}
 		p = b.newPeerOwnerLocked(ctx, binding.pairID)
@@ -293,7 +290,7 @@ func (p *PeerSession) serveSession(session muxsession.Session) (result error) {
 	control, cancelControl := context.WithCancel(p.ctx)
 	controlDone := make(chan error, 1)
 	go func() {
-		controlDone <- tunnel.ServeConnectorPermissionControl(control, permissions, p.controlScope(), p, &p.permissionGate)
+		controlDone <- tunnel.ServeConnectorPermissionControl(control, permissions, p.controlScope(), p, &p.permissionGate, p.bound.resourceLimits().Connector.Streams)
 	}()
 	defer func() {
 		p.observeSessionEnd(session)
@@ -459,7 +456,8 @@ func (p *PeerSession) reserve(caller context.Context, stream net.Conn) (*connect
 		limit = defaultStreamCapacity
 	}
 	p.pruneAdmissionsLocked()
-	if caller.Err() != nil || !b.drainUntil.IsZero() || !p.deliveryCurrentLocked() || b.connectorPending >= min(limit, 4096) || len(p.streams) >= maxConnectorPeerStreams {
+	resources := b.resourceLimits()
+	if caller.Err() != nil || !b.drainUntil.IsZero() || !p.deliveryCurrentLocked() || b.connectorPending >= min(limit, resources.ConnectorPending) || len(p.streams) >= resources.Connector.Streams {
 		return nil, ErrPrivateStream
 	}
 	life, abort := context.WithCancelCause(p.ctx)

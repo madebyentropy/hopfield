@@ -28,6 +28,14 @@ import {
 import { createPublisherStorageHost, type PublisherStorageHost } from "../portable/storage-host.js";
 import { createBrowserPublisherStorage } from "../portable/storage-browser.js";
 import type { PublisherStorage } from "../portable/storage.js";
+import {
+  connectorResourcesSchema,
+  publisherResourcesSchema,
+  connectorResourceSelection,
+  publisherResourceSelection,
+  type ConnectorResources,
+  type PublisherResources,
+} from "../runtime_resources.js";
 
 interface Closable {
   close(): Promise<unknown>;
@@ -87,6 +95,8 @@ export interface StreamDeployment<Services extends ServiceFacts> {
 }
 
 export type StreamClientOptions<Services extends ServiceFacts> = {
+  readonly connectorResources?: ConnectorResources;
+  readonly publisherResources?: PublisherResources;
   readonly controlUrl?: string;
   /** application-owned private storage; browsers otherwise use indexeddb. */
   readonly publisherStorage?: PublisherStorage;
@@ -131,6 +141,8 @@ const optionsSchema = z
       .record(serviceNameSchema, z.strictObject({ protocol: protocolSchema }))
       .exactOptional(),
     publisherStorage: z.custom<PublisherStorage>(isPublisherStorage).exactOptional(),
+    connectorResources: connectorResourcesSchema.exactOptional(),
+    publisherResources: publisherResourcesSchema.exactOptional(),
     controlUrl: z.string().min(1).max(1024).exactOptional(),
     workload: z
       .strictObject({
@@ -222,7 +234,15 @@ export function createStreamClient<const Services extends ServiceFacts = Record<
 ) {
   const parsed = optionsSchema.safeParse(options);
   if (!parsed.success) throw new TnlError("sdk.configuration_invalid");
-  const { project, token, publisherStorage, workload, controlUrl } = parsed.data;
+  const {
+    project,
+    token,
+    publisherStorage,
+    workload,
+    controlUrl,
+    connectorResources,
+    publisherResources,
+  } = parsed.data;
   const protocols = new Map(
     Object.entries(parsed.data.services ?? {}).map(([name, service]) => [name, service.protocol]),
   );
@@ -301,6 +321,9 @@ export function createStreamClient<const Services extends ServiceFacts = Record<
             // exchange instead requests the exact set of selected names.
             {
               project: selectedProject,
+              ...(connectorResources === undefined
+                ? {}
+                : { resources: connectorResourceSelection(connectorResources) }),
               name,
               ...(controlUrl === undefined ? {} : { controlUrl }),
               ...(credential === undefined ? {} : { credential }),
@@ -526,6 +549,9 @@ export function createStreamClient<const Services extends ServiceFacts = Record<
                 project: selectedProject,
                 deployment: name,
                 credential,
+                ...(publisherResources === undefined
+                  ? {}
+                  : { resources: publisherResourceSelection(publisherResources) }),
                 ...(service === undefined ? { temporary: parsed.temporary } : { service }),
               },
               handler,

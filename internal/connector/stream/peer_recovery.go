@@ -671,5 +671,5 @@ func (p *connectorConnection) installActiveBinding(op *connectorRebindOperation,
 	p.notifyLocked()
 	p.mu.Unlock()
 	p.renewActive(uses, permission, bound)
-	return p.fillOpenings()
+	return p.fillOpenings(p.ctx)
 }

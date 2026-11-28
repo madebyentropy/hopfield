@@ -83,6 +83,7 @@ test("enrollment exposes named publication only and joins the run before releasi
     controlUrl,
     publisherStorage: f.publisherStorage,
     enrollment,
+    resources: { connectorPeers: 512, connector: { streams: 512, receiveBytes: 64 << 20 } },
   });
   expect(enrolled.publisherIdentityID).toBe(publisherIdentityID);
   expect(enrolled).not.toHaveProperty("connect");
@@ -94,7 +95,10 @@ test("enrollment exposes named publication only and joins the run before releasi
   expect(await host.enrollment?.()).toBe("private-bootstrap");
   expect(enrollment).toHaveBeenCalledOnce();
   await publishService(enrolled, "web", () => new Response("application"));
-  expect(JSON.parse(f.publish.mock.calls[0]?.[0] ?? "")).toEqual({ service: "web" });
+  expect(JSON.parse(f.publish.mock.calls[0]?.[0] ?? "")).toEqual({
+    service: "web",
+    resources: { connector_peers: 512, connector: { streams: 512, receive_bytes: 64 << 20 } },
+  });
   const closing = enrolled.close();
   expect(enrolled.close()).toBe(closing);
   await vi.waitFor(() => expect(f.events).toEqual(["run:closing"]));

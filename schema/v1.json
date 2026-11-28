@@ -3098,7 +3098,7 @@
         },
         "service_certificate_workers": {
           "type": "integer",
-          "description": "Concurrent service certificate workers per control process (1-8).",
+          "description": "Concurrent service certificate workers per control process (positive integer).",
           "default": 8
         },
         "oidc_issuer": {

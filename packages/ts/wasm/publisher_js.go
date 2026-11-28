@@ -25,10 +25,11 @@ import (
 )
 
 type publisherOptions struct {
-	Credential string `json:"credential"`
-	Project    string `json:"project"`
-	Deployment string `json:"deployment"`
-	Service    string `json:"service,omitempty"`
+	Resources  publisherservice.ResourceLimits `json:"resources,omitempty"`
+	Credential string                          `json:"credential"`
+	Project    string                          `json:"project"`
+	Deployment string                          `json:"deployment"`
+	Service    string                          `json:"service,omitempty"`
 	Temporary  *struct {
 		Public             *bool                                   `json:"public,omitempty"`
 		RequirePostQuantum bool                                    `json:"require_post_quantum,omitempty"`
@@ -119,6 +120,14 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 	}
 	var options publisherOptions
 	if len(encoded) > 64<<10 || json.Unmarshal([]byte(encoded), &options, json.RejectUnknownMembers(true)) != nil {
+		return js.Undefined(), errArguments
+	}
+	resources, resourceErr := options.Resources.Resolve(nil)
+	if resourceErr != nil {
+		return js.Undefined(), errArguments
+	}
+	relayStreams, resourceErr := resources.RelayStreamCapacity()
+	if resourceErr != nil {
 		return js.Undefined(), errArguments
 	}
 	if enrolled == nil && options.Deployment == "" || options.Service != "" && options.Temporary != nil ||
@@ -230,12 +239,13 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 	runtimeMu.Unlock()
 	ready, closed := newPublisherDeferred(), newPublisherDeferred()
 	prepared.Config.CertificateStore = storage
+	prepared.Config.Resources = resources
 	prepared.Config.SuppliedCertificate = certificateSource
 	certificateExport := new(publisherservice.CertificateExport)
 	prepared.Config.CertificateExport = certificateExport
 	prepared.Config.WebSocketOnly = true
 	// the host owns relay TLS; native TLS options cannot cross this boundary.
-	prepared.Config.RelayWebSocket = muxsession.WebSocketConnector{}
+	prepared.Config.RelayWebSocket = muxsession.WebSocketConnector{Config: muxsession.WebSocketConfig{MaxIncomingStreams: relayStreams}}
 	prepared.Config.Ready = func() error { ready.finish(nil); return nil }
 	handle := js.Global().Get("Object").New()
 	handle.Set("public", prepared.Service.Endpoint.Public)

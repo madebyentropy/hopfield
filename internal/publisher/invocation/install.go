@@ -30,7 +30,7 @@ type InstallationOptions struct {
 }
 
 func InstallHTTP(ctx context.Context, flags InstallationOptions, presentation setup.Presentation) error {
-	if flags.Ephemeral || flags.Demo || flags.StreamCapacity < 0 || flags.StreamCapacity > 4096 {
+	if flags.Ephemeral || flags.Demo || flags.StreamCapacity < 0 || flags.StreamCapacity > 1<<20 {
 		return installedjobs.ErrScope
 	}
 	if flags.Service != "" {
