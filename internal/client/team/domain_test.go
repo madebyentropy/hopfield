@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
@@ -117,25 +118,33 @@ func TestDomainClaimWaitTimeoutAndReadErrors(t *testing.T) {
 		}, wantError: context.Canceled, wantReads: 1},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			api := &claimTestAPI{claim: pending, reads: test.reads, readErr: test.readErr, onRead: test.onRead}
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			if test.name == "canceled" {
-				apiPoll := test.poll
-				test.poll = func(ctx context.Context) error { cancel(); return apiPoll(ctx) }
-			}
-			if test.name == "canceled_read" {
-				read := api.onRead
-				api.onRead = func(ctx context.Context) error { cancel(); return read(ctx) }
-			}
-			timeout := time.Second
-			if test.timedOut {
-				timeout = 5 * time.Millisecond
-			}
-			got, timedOut, err := ClaimAndWaitForDomainRecords(ctx, api, "team_1", "claimed.example", "key_1", true, DomainClaimWait{Timeout: timeout, Poll: test.poll})
-			if test.wantError != nil && !errors.Is(err, test.wantError) || test.wantError == nil && err != nil || timedOut != test.timedOut || api.claimCalls != 1 || api.readCalls != test.wantReads {
-				t.Fatalf("claim result = %#v, timeout %t, error %v; claims %d, reads %d", got, timedOut, err, api.claimCalls, api.readCalls)
-			}
+			// advance the deadline only when polling blocks, not while a busy
+			// runner delays the first domain read.
+			synctest.Test(t, func(t *testing.T) {
+				api := &claimTestAPI{claim: pending, reads: test.reads, readErr: test.readErr, onRead: test.onRead}
+				ctx, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				if test.name == "canceled" {
+					apiPoll := test.poll
+					test.poll = func(ctx context.Context) error { cancel(); return apiPoll(ctx) }
+				}
+				if test.name == "canceled_read" {
+					read := api.onRead
+					api.onRead = func(ctx context.Context) error { cancel(); return read(ctx) }
+				}
+				timeout := time.Second
+				if test.timedOut {
+					timeout = 5 * time.Millisecond
+				}
+				started := time.Now()
+				got, timedOut, err := ClaimAndWaitForDomainRecords(ctx, api, "team_1", "claimed.example", "key_1", true, DomainClaimWait{Timeout: timeout, Poll: test.poll})
+				if test.wantError != nil && !errors.Is(err, test.wantError) || test.wantError == nil && err != nil || timedOut != test.timedOut || api.claimCalls != 1 || api.readCalls != test.wantReads {
+					t.Fatalf("claim result = %#v, timeout %t, error %v; claims %d, reads %d", got, timedOut, err, api.claimCalls, api.readCalls)
+				}
+				if test.timedOut && time.Since(started) != timeout {
+					t.Fatalf("claim wait elapsed %s, want exactly %s", time.Since(started), timeout)
+				}
+			})
 		})
 	}
 }

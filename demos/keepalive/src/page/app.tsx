@@ -103,6 +103,7 @@ function App(props: { bootstrap: boolean }) {
     retry: false,
     refetchInterval: ({ state }) => {
       if (state.status === "error") return 8_000 + Math.random() * 4_000;
+      // keep looking for a new host at the old pace while nobody is serving.
       return state.data === null ? 40_000 : HEARTBEAT_MS;
     },
     refetchIntervalInBackground: true,
