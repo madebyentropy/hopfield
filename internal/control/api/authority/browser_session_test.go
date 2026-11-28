@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 type browserSessionStoreStub struct {

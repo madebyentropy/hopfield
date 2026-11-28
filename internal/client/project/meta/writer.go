@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
 )
 
 const (

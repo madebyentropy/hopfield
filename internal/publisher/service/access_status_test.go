@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	publisherv1 "github.com/tnldotdev/tnl/pkg/api/publisher/browser/v1"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	publisherv1 "github.com/madebyentropy/tnl/pkg/api/publisher/browser/v1"
 )
 
 func TestBrowserAccessStatusSharesTheForwardingDecision(t *testing.T) {

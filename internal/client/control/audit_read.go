@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // ListServiceAudit reads one manager-authorized page using the person's session.

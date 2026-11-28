@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
 )
 
 type completionAdmission struct{ stopped atomic.Int32 }

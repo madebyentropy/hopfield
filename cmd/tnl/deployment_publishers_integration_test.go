@@ -16,12 +16,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // this invokes the real CLI once for both identities in one process, against

@@ -13,10 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func runAliasSnapshot(t *testing.T, count int) (Config, ingressv1.IngressLease, ingressv1.IngressServices) {

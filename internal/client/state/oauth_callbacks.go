@@ -8,8 +8,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // OAuthCallback identifies the exact local service run that started a login.

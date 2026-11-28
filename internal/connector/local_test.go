@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
 )
 
 type localResolverFunc func(context.Context, clientproject.Project, string) (string, string, error)

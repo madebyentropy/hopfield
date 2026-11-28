@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 type AuthPhase string

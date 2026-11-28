@@ -7,12 +7,12 @@ import (
 	"maps"
 	"slices"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // Declaration sends shared service policy and required target trust. local target

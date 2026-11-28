@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	"github.com/pion/ice/v4"
 	"github.com/pion/stun/v4"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 const directPacketOverhead = tunnelv1.ConnectorPeerDirectHeaderBytes + tunnelv1.ConnectorPeerDirectTagBytes

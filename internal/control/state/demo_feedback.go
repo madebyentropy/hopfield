@@ -4,8 +4,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func (d *Database) CreateServiceRunPreview(ctx context.Context, auth ServiceHTTPRun, now time.Time) (result Preview, retErr error) {

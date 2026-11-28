@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/region"
+	"github.com/madebyentropy/tnl/internal/region"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 var (

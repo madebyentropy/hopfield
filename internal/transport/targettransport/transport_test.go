@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestPreflightNegotiatesOnceWithoutApplicationBytes(t *testing.T) {

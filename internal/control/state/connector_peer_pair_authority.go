@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // connectorPeerPairSubjectKey restores only the subject and exact parent saved by

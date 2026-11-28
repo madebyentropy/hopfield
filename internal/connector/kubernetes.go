@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/connector/kubeconfig"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/connector/kubeconfig"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // this hidden exec entry point writes only the Kubernetes wire credential on

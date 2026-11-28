@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestOAuthCallbackNamedBoundariesAndExactStateDigest(t *testing.T) {

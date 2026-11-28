@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestReadyRequiresLocal204(t *testing.T) {

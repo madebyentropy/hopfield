@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"testing"
 
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 func TestRelayCertificateSourceValidatesAndReloads(t *testing.T) {

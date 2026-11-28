@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"net/netip"
 
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // ErrSourceDenied retains the policy fence while identifying an actual source

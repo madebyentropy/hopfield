@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 // DefaultControlURL is the hosted control origin shared by native and portable

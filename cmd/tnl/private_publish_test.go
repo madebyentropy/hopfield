@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
 )
 
 func TestServicePublishPresentationSeparatesExposureAndIdentity(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 func TestIntegrationShareHandoffKeepsRunCaptureOnlyUntilRedemption(t *testing.T) {

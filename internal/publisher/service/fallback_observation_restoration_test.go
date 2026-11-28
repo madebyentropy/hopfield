@@ -8,11 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/testutil/transporttest"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/testutil/transporttest"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // this relay fixture accepts actual verified QUIC/TLS and publisher hellos.

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func TestIntegrationPublisherPolicyRestoredSharedReadAndQueuedRevocation(t *testing.T) {

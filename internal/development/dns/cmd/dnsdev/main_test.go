@@ -8,7 +8,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
-	"github.com/tnldotdev/tnl/internal/control/dns"
+	"github.com/madebyentropy/tnl/internal/control/dns"
 )
 
 func TestLocalProviderMatchesRoute53WireAndOwnedCleanup(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 )
 
 type preparationBackend struct {

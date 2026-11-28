@@ -5,9 +5,9 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 func (c Config) validateRelayQUICListen() error {

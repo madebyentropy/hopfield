@@ -6,7 +6,7 @@ import (
 	"slices"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 var ErrServicePortsInUse = errors.New("service port inventory excludes a held or quarantined port")

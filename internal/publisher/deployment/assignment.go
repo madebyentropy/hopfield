@@ -7,17 +7,17 @@ import (
 	"crypto/ed25519"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // AssignmentPublisher publishes an authenticated deployment service assignment using

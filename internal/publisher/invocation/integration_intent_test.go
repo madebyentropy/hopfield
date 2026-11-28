@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var integrationIntentCases = []struct {

@@ -3,7 +3,7 @@ package runtime
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func temporaryOwnerRenewal(err error) bool {

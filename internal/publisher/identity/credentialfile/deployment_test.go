@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func deploymentFixture(t *testing.T) DeploymentFile {

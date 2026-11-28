@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 )

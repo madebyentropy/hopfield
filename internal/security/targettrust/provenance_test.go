@@ -3,7 +3,7 @@ package targettrust
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestSystemTrustCapturePreservesHostnameProvenance(t *testing.T) {

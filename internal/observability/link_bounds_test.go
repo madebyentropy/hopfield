@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/baggage"
 	"go.opentelemetry.io/otel/trace"

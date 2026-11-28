@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 var ErrRequired = errors.New("select one saved workload")

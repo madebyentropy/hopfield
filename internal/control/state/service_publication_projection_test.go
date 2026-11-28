@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 )
 
 func TestAppliedPublicationProjectionSeparatesEndpoints(t *testing.T) {

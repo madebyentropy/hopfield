@@ -10,12 +10,12 @@ import (
 	"sync"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	"github.com/tnldotdev/tnl/internal/policy/tcptarget"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
 )
 
 const LeaseDuration = 20 * time.Second

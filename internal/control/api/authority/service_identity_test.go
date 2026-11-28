@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 type websiteStoreStub struct {

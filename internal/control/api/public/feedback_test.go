@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type feedbackStoreStub struct {

@@ -22,9 +22,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/connector/kubeconfig"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/connector/kubeconfig"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/testutil"
 
 	kubev1 "k8s.io/client-go/tools/clientcmd/api/v1"
 )

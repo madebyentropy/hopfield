@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/controloutage"
+	"github.com/madebyentropy/tnl/internal/policy/controloutage"
 )
 
 const (

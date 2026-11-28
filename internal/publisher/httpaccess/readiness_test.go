@@ -11,8 +11,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func readinessTestRun() ReadinessRun {

@@ -3,8 +3,8 @@ package main
 import (
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // local CLI workflows must record an unknown address from the socket peer, not

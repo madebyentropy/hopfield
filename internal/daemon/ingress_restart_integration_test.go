@@ -8,9 +8,9 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/serverhttp"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/serverhttp"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 func TestIntegrationExpiredIngressRestartsAndRecoversVisitors(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"encoding/hex"
 	json "encoding/json/v2"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type deploymentReference struct {

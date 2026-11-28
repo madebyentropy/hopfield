@@ -6,10 +6,10 @@ import (
 	"sync"
 	"time"
 
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const publisherStartupHistoryLimit = 8

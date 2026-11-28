@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/observability"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/observability"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type restoredCertificateMetricStore struct {

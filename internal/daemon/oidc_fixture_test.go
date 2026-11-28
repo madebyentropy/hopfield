@@ -4,10 +4,10 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/testutil/controltest"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 )
 
 func saveRuntimeOIDCSession(t *testing.T, state *clientstate.Database, origin, databaseURL, domain string) {

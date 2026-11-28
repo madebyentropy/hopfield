@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 const connectorPermissionSuspensionLimit = 30 * time.Second

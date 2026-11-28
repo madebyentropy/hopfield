@@ -12,9 +12,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/observability"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestNativeProcessFinalFlushesShareCommandCleanupBudget(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // only positive permission and DNS observations survive a read. signing input,

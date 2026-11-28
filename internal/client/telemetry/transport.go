@@ -4,9 +4,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 func Path(transport tunnel.Transport) api.Path {

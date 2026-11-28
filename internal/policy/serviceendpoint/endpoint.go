@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // valid binds the protocol to its transport endpoint. HTTP always uses 443,

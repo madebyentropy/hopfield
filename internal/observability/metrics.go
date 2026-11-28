@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/readiness"
+	"github.com/madebyentropy/tnl/internal/policy/readiness"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )

@@ -6,9 +6,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 // optional execution metadata must be absent for other providers, including an

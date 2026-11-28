@@ -6,8 +6,8 @@ import (
 	"io"
 	"testing"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 func TestTelemetryCommandsUseOnlyParsedCommandNodes(t *testing.T) {

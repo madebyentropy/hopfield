@@ -16,17 +16,17 @@ import (
 	"time"
 
 	"github.com/libp2p/go-yamux/v5"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
-	"github.com/tnldotdev/tnl/internal/transport/proxyproto"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/proxyproto"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type separatedHTTPControl struct {

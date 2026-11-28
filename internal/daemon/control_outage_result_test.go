@@ -8,14 +8,14 @@ import (
 	"net/http"
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/policy/controloutage"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/relay"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/policy/controloutage"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/relay"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 func TestOutageTerminalOnlyPreservesEveryJoinedCause(t *testing.T) {

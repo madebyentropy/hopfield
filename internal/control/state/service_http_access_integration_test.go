@@ -8,9 +8,9 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func TestIntegrationServiceHTTPAccessIsIndependentOfPlacementAndExposure(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"sort"
 
-	"github.com/tnldotdev/tnl/internal/region"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 // region preferences are part of the retry identity and are stored with the run

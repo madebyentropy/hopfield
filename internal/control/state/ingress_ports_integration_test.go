@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func TestIntegrationIngressPortInventory(t *testing.T) {

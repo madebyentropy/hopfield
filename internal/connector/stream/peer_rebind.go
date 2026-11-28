@@ -7,9 +7,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/policy/visitorsubject"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/visitorsubject"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func connectorRebindRequest(signer Signer, run Run, pair controlv1.ConnectorPeerPair, owner string, phase controlv1.ConnectorPeerPairRebindPhase, operation string, generation int64, relays []controlv1.ConnectorPeerPairRelay, challenge string, proofs []controlv1.ConnectorPeerPairPathProof) (controlv1.ConnectorPeerPairRebindRequest, error) {

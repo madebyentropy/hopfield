@@ -11,7 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 var ErrConnectorPeerPairRetireProof = errors.New("tunnelv1: invalid connector peer pair retirement proof")

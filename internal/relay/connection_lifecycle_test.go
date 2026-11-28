@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func relayAwait[T any](t *testing.T, ch <-chan T) T {

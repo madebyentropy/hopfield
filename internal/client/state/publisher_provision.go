@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 func provisionContext(kind, binding string, revision int64) string {

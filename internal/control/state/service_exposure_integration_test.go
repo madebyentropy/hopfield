@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func TestIntegrationPerServiceExposureKeepsPrivateRunsAndCapacity(t *testing.T) {

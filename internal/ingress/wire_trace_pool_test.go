@@ -5,8 +5,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"go.opentelemetry.io/otel/trace"
 )
 

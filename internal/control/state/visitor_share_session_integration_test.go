@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 func TestIntegrationVisitorShareSessionTokenUsesCapturedHostAndCurrentAuthority(t *testing.T) {

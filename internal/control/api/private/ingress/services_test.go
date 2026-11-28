@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestReadIngressServicesHTTPAndDirectReturnTheSameSnapshot(t *testing.T) {

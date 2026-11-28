@@ -13,8 +13,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/browserfonts"
-	"github.com/tnldotdev/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/browserfonts"
+	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
 //go:embed page.html

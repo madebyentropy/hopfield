@@ -1,4 +1,4 @@
-module github.com/tnldotdev/tnl/tools/testharness
+module github.com/madebyentropy/tnl/tools/testharness
 
 go 1.27.4
 

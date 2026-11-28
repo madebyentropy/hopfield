@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/policy/applicationlimits"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 func TestBufferedRequestRetainsTrailers(t *testing.T) {

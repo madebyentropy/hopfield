@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 func (d *Database) IssueControlBrowserHandoff(ctx context.Context, access credentials.AccessToken, refresh credentials.RefreshToken, serviceID string, accessLifetime, refreshLifetime time.Duration, now time.Time) (handoff BrowserHandoff, retErr error) {

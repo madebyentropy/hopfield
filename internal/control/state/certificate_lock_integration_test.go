@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/certificatetest"
+	"github.com/madebyentropy/tnl/internal/testutil/certificatetest"
 )
 
 // hold the parent locks of a sibling heartbeat through the operation. then

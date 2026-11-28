@@ -8,13 +8,13 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestPublicationClientsPrepareVisitorsWithoutManagementAuthentication(t *testing.T) {

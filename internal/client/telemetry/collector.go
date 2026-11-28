@@ -13,9 +13,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/buildinfo"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	"github.com/madebyentropy/tnl/internal/buildinfo"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 const RequestTimeout = 500 * time.Millisecond

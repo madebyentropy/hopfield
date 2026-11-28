@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/observability"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/tnldotdev/tnl/internal/observability"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
 )
 
 func observedProxyAddress(t *testing.T, kind, backend string, m *observability.Metrics) (string, *tls.Config) {

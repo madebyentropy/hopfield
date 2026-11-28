@@ -11,13 +11,13 @@ import (
 	"testing/synctest"
 	"time"
 
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // the local client has already half-closed its request, but has not consumed

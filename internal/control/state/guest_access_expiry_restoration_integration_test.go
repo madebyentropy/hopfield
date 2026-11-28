@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
 
 func TestIntegrationGuestAccessRestoredTrialExpiryOverridesOverlongStoredBearer(t *testing.T) {

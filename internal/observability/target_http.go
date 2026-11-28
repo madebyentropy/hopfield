@@ -7,7 +7,7 @@ import (
 	"net/http/httptrace"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // classify known target trust failures at the TLS leg even when net/http calls

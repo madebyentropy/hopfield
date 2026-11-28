@@ -1,6 +1,6 @@
 package workloadmanifest
 
-import "github.com/tnldotdev/tnl/internal/config"
+import "github.com/madebyentropy/tnl/internal/config"
 
 // acquisition hints are shared by generated manifests and config-based startup.
 // callers resolve relative files and read the current environment.

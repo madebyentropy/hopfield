@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestIntegrationPublisherRenewalConfirmsOnlyCurrentPolicy(t *testing.T) {

@@ -3,9 +3,9 @@ package main
 import (
 	"errors"
 
+	"github.com/madebyentropy/tnl/internal/client/background"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/tnldotdev/tnl/internal/client/background"
 )
 
 // registerBackgroundFlag binds an alternate spelling to the same bool value.

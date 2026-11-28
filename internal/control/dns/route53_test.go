@@ -10,7 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/route53/types"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestRoute53ProviderCreatesTagsAndReleasesOwnedZone(t *testing.T) {

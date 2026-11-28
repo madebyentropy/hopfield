@@ -11,10 +11,10 @@ import (
 	"net/http"
 	"slices"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // DeploymentClient uses the same selected control trust as native service clients.

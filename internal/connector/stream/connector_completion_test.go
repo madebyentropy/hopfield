@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/connectorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/testutil/connectorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func TestConnectorCompletionFollowsReturnDeliveryNotRequestFIN(t *testing.T) {

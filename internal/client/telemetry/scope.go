@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 // each publication owns its scope and closes it after its transport workers.

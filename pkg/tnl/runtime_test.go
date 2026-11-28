@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/publishingtest"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/publishingtest"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func preparedSDKOptions(t *testing.T, fixture *publishingtest.Fixture) Options {

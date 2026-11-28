@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/failure"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestConnectionSDKCloseFencesWaitersAndRetainsPeers(t *testing.T) {

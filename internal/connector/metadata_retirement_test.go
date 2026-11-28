@@ -15,14 +15,14 @@ import (
 	"testing"
 	"time"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/testutil/connectorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/testutil/connectorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type metadataRetirementListener struct {

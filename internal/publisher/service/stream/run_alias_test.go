@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
 )
 
 func TestConnectorHTTPDoesNotAcquirePublicRunAliasSNI(t *testing.T) {

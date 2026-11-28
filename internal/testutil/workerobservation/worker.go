@@ -17,7 +17,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 	collectortrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
 	tracepb "go.opentelemetry.io/proto/otlp/trace/v1"
 	"google.golang.org/protobuf/proto"

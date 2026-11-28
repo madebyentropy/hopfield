@@ -3,7 +3,7 @@ package state
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // connection configuration, connection lifecycle, admission history, and owner

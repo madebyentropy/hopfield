@@ -5,9 +5,9 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/state/certificatestore"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/state/certificatestore"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type certificateStoreFunc func(string, string, controlv1.CertificatePlan) (*certificatestore.CertificateCache, error)

@@ -7,12 +7,12 @@ import (
 	"errors"
 	"reflect"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // reserveConfiguredService uses management authority for one exact saved HTTP

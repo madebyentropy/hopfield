@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestDeviceProviderFailureIsOwnedAndSafe(t *testing.T) {

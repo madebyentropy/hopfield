@@ -4,8 +4,8 @@ import (
 	"io"
 	"net"
 
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 // serviceDrainCloseOnly accepts a normal close, not a join that also contains

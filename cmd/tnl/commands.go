@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
+	"github.com/madebyentropy/tnl/internal/buildinfo"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/buildinfo"
 )
 
 func (a *commandApp) newCheckCommand() *cobra.Command {

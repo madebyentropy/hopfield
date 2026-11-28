@@ -6,7 +6,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestApplicationHeadersPreservedThroughResponseObservers(t *testing.T) {

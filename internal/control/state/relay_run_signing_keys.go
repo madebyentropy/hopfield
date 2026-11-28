@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // superseded bindings outlive the signed connector peer pair and leg proof windows.

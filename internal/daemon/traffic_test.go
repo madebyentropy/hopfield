@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 )
 
 func TestTrafficRuntimePlumbing(t *testing.T) {

@@ -15,15 +15,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	quic "github.com/quic-go/quic-go"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
 type rebindingControl struct {

@@ -1,8 +1,8 @@
 package app
 
 import (
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
 )
 
 // SummaryObservation records body-free summaries using the saved inspection shape.

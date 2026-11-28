@@ -9,12 +9,12 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/publisher/requestlimit"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func TestServiceHTTPPhysicalCapacityDiagnostic(t *testing.T) {

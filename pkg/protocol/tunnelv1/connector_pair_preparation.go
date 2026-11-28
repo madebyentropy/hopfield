@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 var ErrConnectorPeerPairProof = errors.New("tunnelv1: invalid connector peer pair proof")

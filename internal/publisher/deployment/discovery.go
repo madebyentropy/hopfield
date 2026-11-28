@@ -5,9 +5,9 @@ package deployment
 import (
 	"context"
 
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // AssignmentDiscovery projects only the control-owned descriptor. there is no

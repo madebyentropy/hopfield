@@ -3,8 +3,8 @@ package problem
 import (
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/httpjson"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/httpjson"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // Problem is the shared HTTP error envelope. an API owns its allowed codes,

@@ -21,13 +21,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 const separatedDirectory = "/load"

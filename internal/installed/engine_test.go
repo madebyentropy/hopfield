@@ -13,16 +13,16 @@ import (
 	"testing"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type jobAuthority struct {

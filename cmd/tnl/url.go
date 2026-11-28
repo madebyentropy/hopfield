@@ -12,14 +12,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	clientteam "github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientteam "github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type publicURLCommand struct {

@@ -13,13 +13,13 @@ import (
 	"path/filepath"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	"github.com/tnldotdev/tnl/internal/publisher/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	"github.com/madebyentropy/tnl/internal/publisher/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // publicationInstallation is the entire privilege boundary. it cannot carry an

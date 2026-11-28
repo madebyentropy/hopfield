@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 func TestIntegrationAppliedProjectRootIntegrationsAndRemoteDeployments(t *testing.T) {

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 var ErrLocked = errors.New("clientstate: state is locked by another process")

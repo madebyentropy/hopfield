@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
 )
 
 func TestKubernetesWorkloadTrustPinsAccountAndSetupSelectors(t *testing.T) {

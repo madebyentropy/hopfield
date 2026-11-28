@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/benchworkload"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
 )
 
 func activateSeparatedPublishers(t *testing.T, database *sql.DB, routes int) separatedPublishers {

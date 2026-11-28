@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestVisitorTokenSourceDoesNotInheritManagementBearer(t *testing.T) {

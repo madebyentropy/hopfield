@@ -5,10 +5,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	"github.com/tnldotdev/tnl/internal/policy/tcptarget"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
+	"github.com/madebyentropy/tnl/internal/config"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 )
 
 // ServiceTarget selects the dial address. PrivateTransport independently selects

@@ -20,10 +20,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 	"github.com/miekg/dns"
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
 )
 
 func TestRuntimeTopologyRetainsRelayUDPThroughPublisherDrain(t *testing.T) {

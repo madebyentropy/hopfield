@@ -5,11 +5,11 @@ import (
 	"errors"
 	"os"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientserver "github.com/tnldotdev/tnl/internal/client/server"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientserver "github.com/madebyentropy/tnl/internal/client/server"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
 )
 
 // PublisherIdentity holds one signing identity and selected namespace grant.

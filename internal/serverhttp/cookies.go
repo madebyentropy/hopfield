@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // ControlCookieName keeps production host-prefix guarantees separate from local HTTP.

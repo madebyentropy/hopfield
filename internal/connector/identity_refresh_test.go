@@ -18,13 +18,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/security/workloadproof"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/security/workloadproof"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type identityRefreshFixture struct {

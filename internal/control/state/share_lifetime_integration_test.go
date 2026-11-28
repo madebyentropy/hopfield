@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func ordinaryShareFixture(t *testing.T, kind string) serviceHTTPFixture {

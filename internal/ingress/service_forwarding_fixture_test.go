@@ -12,12 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/internal/transport/proxyproto"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/transport/proxyproto"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type serviceRelayOpening func(context.Context, tunnelv1.ServiceForwardingHeader, func(context.Context) error) (net.Conn, error)

@@ -5,9 +5,9 @@ import (
 	"io"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/policy/applicationlimits"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 func authenticatePublisher(ctx context.Context, state *clientstate.Database, serverURL, accessToken, command string, stdin io.Reader, diagnostics io.Writer) (*auth.Client, error) {

@@ -12,10 +12,10 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
+	"github.com/madebyentropy/tnl/internal/testutil/transporttest"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/testutil/transporttest"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
 )
 
 func stdioTransportSessions(t *testing.T, transport string) (muxsession.Session, muxsession.Session) {

@@ -8,13 +8,13 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientteam "github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientteam "github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestManagedPublisherServiceReadsExactTrustWithoutVisitorInventory(t *testing.T) {

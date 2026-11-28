@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 )
 
 // PrepareSnapshot is the explicit assertion -> service preparation -> atomic

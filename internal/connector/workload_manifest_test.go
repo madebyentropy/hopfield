@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
 )
 
 func TestWorkloadManifestWithoutGitOrRuntimeConfig(t *testing.T) {

@@ -6,12 +6,12 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var errIntegrationIntent = errors.New("saved service requires explicit integration handler and anonymous access configuration")

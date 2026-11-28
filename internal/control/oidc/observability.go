@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func observe(ctx context.Context, operation observability.ServerOperation) (context.Context, func(error)) {

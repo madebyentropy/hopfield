@@ -10,11 +10,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	projectinit "github.com/tnldotdev/tnl/internal/client/project/init"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/client/project/resolve"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
+	projectinit "github.com/madebyentropy/tnl/internal/client/project/init"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/resolve"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"golang.org/x/term"
 )
 

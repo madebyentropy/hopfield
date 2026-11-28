@@ -6,7 +6,7 @@ import (
 	"net"
 	"strconv"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func Host(target string) (string, error) {

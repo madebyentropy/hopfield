@@ -19,7 +19,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 )
 
 func TestProxyForwardsOnlyExactTrustedRequests(t *testing.T) {

@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	"github.com/pion/stun/v4"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 func unitICEMux(t *testing.T) (*socketICEMux, *agentICEMux) {

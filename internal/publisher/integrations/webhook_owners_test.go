@@ -9,8 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestExclusiveWebhookOwnerCannotBeStolenDuringReprovisioning(t *testing.T) {

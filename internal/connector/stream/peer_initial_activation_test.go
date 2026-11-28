@@ -5,7 +5,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func TestConnectorInitialActivationRetriesKeepOperationAndFreshHelloSeparate(t *testing.T) {

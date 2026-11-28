@@ -3,8 +3,8 @@ package daemon
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/ingress"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 // the generated client also reports the ingress-owned service audit queue.

@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func sourceProofFixture(t *testing.T) ([32]byte, tunnelv1.VisitorSourceProof, tunnelv1.VisitorSourceBinding, time.Time) {

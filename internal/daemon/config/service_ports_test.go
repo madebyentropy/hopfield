@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func TestServicePortInventoryDefaultsAndEmpty(t *testing.T) {

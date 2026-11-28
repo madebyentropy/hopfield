@@ -7,14 +7,14 @@ import (
 	"io"
 	"os"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	"github.com/tnldotdev/tnl/internal/publisher/setup"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	"github.com/madebyentropy/tnl/internal/publisher/setup"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type deploymentIdentityProvisionOptions struct {

@@ -9,20 +9,20 @@ import (
 	"sync"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	telemetryv1 "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	telemetryv1 "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // PeerSession retains one exact control-delivered pair and its inner session.

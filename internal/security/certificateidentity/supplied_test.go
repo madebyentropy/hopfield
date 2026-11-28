@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/certificatetest"
+	"github.com/madebyentropy/tnl/internal/testutil/certificatetest"
 )
 
 func TestSuppliedCertificateTrustNamesValidityAndKeys(t *testing.T) {

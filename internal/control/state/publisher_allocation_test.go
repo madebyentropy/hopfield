@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestServiceAllocationInlineHandler(t *testing.T) {

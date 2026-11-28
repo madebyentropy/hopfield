@@ -3,7 +3,7 @@ package config
 import (
 	"net"
 
-	controlProxy "github.com/tnldotdev/tnl/internal/control/proxy"
+	controlProxy "github.com/madebyentropy/tnl/internal/control/proxy"
 )
 
 func (c Config) ACMEEnabled() bool { return c.Role.RunsControl() }

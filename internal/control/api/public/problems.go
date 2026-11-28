@@ -6,13 +6,13 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/control/api/serviceaccess"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	failureproblem "github.com/tnldotdev/tnl/internal/failure/problem"
-	"github.com/tnldotdev/tnl/internal/httpjson"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/control/api/serviceaccess"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
+	"github.com/madebyentropy/tnl/internal/httpjson"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func writeControlStateProblem(ctx context.Context, response http.ResponseWriter, operation string, err error) {

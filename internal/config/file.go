@@ -9,8 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/naming"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
 )
 
 func ValidateDocument(document Document) error {

@@ -4,10 +4,10 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func PublishHostname(exactHostname, name, selectedDomain string, current team.Context) (string, authorityv1.Domain, error) {

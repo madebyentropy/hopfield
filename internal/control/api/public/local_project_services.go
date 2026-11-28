@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) GetLocalProjectService(w http.ResponseWriter, r *http.Request, project, service string, params controlv1.GetLocalProjectServiceParams) {

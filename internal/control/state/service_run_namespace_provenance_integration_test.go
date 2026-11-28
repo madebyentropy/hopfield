@@ -3,7 +3,7 @@ package state
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func TestIntegrationServiceRunNamespaceProvenanceAfterEndpointRelease(t *testing.T) {

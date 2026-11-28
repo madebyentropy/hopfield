@@ -8,7 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // each ICE attempt gets a separate envelope key. a delayed frame from an old

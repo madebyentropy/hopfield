@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/cliflags"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/cliflags"
 )
 
 func TestRootHelpStartsWithThreeEntryPointsAndGuide(t *testing.T) {

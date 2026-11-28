@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 // this fixture launches the system OpenSSH daemon as an ordinary target. tnl

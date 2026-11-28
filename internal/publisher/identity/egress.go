@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
 )
 
 // RemoteRuntime is called only by an actual deployed runtime owner, never while

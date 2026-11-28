@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
 )
 
 func TestInstalledShutdownNarrowsWhenParentStartsLater(t *testing.T) {

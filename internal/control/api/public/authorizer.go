@@ -8,13 +8,13 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type localAuthorizer struct {

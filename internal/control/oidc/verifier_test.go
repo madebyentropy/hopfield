@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/oidctest"
+	"github.com/madebyentropy/tnl/internal/testutil/oidctest"
 )
 
 func TestVerifierAuthenticatesBoundedAuth0Identity(t *testing.T) {

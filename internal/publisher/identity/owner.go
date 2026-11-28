@@ -3,7 +3,7 @@ package identity
 import (
 	"context"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // OwnerControl uses a current control session only to issue enrollment. the

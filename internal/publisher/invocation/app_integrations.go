@@ -6,15 +6,15 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/integrations"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/integrations"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // integration workers share the entry tunnel's lifetime and namespace; each

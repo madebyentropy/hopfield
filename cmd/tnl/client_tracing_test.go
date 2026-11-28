@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/observability"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestClientTracingRuntimeInitializesOwnerBeforeDispatch(t *testing.T) {

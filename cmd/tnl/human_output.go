@@ -5,9 +5,9 @@ import (
 	"io"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func writeResult(output io.Writer, blocks ...clioutput.Block) error {

@@ -15,10 +15,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/naming"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/pelletier/go-toml/v2"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/naming"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 	"golang.org/x/sys/unix"
 )
 

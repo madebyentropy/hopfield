@@ -8,12 +8,12 @@ import (
 	"io"
 	"slices"
 
+	"github.com/madebyentropy/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/client/background"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
 )
 
 type stopCommand struct {

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestServiceTCPDrainKeepsHalfClosedVisitorThroughFinalTargetBytes(t *testing.T) {

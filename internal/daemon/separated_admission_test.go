@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 // only admission settings belong in this evidence; never serialize the full

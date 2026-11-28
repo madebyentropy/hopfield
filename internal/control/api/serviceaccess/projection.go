@@ -3,9 +3,9 @@
 package serviceaccess
 
 import (
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
 func Service(record controlstate.ServiceRecord) controlv1.Service {

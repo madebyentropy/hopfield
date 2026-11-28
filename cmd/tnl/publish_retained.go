@@ -5,7 +5,7 @@ import (
 	"os"
 	"regexp"
 
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
 )
 
 var pinnedPublisherImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/:-]*@sha256:[a-f0-9]{64}$`)

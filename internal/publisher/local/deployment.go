@@ -6,17 +6,17 @@ import (
 	"encoding/base64"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	publisheradhoc "github.com/tnldotdev/tnl/internal/publisher/adhoc"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	publisheradhoc "github.com/madebyentropy/tnl/internal/publisher/adhoc"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type deploymentInvocation struct {

@@ -13,16 +13,16 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	controlingress "github.com/tnldotdev/tnl/internal/control/api/private/ingress"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/testutil/controltest"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil/controltest"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestIntegrationServiceAuditBatchAPI(t *testing.T) {

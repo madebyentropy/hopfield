@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/oidctest"
+	"github.com/madebyentropy/tnl/internal/testutil/oidctest"
 )
 
 type testProvider struct {

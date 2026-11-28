@@ -6,7 +6,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 )
 
 var ErrDraining = errors.New("relay: draining")

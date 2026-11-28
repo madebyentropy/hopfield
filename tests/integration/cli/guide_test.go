@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationCLIGuideExamples(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestControlHandlersRecordMatchedOperations(t *testing.T) {

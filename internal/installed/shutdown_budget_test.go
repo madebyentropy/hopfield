@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/observability"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestInstalledShutdownSharesDeadlineAcrossJobsAndJoinsFailures(t *testing.T) {

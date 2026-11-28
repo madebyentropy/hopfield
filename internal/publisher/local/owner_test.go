@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
 )
 
 func TestAppWorkflowRejectsStaleOwnerAfterOneAppRestart(t *testing.T) {

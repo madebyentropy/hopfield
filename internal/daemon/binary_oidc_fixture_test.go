@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/development/oidc"
-	"github.com/tnldotdev/tnl/internal/testutil/oidctest"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/development/oidc"
+	"github.com/madebyentropy/tnl/internal/testutil/oidctest"
 )
 
 func binaryOIDCProvider(t *testing.T, certificate integrationCertificate, control string) string {

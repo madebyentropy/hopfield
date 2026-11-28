@@ -4,8 +4,8 @@ import (
 	"io"
 	"testing"
 
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestPrivatePublishTargetAndPublicBoundary(t *testing.T) {

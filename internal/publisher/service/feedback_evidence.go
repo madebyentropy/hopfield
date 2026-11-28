@@ -11,12 +11,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 
-	"github.com/tnldotdev/tnl/internal/client/project/sourcestate"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	publisherv1 "github.com/tnldotdev/tnl/pkg/api/publisher/browser/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/sourcestate"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	publisherv1 "github.com/madebyentropy/tnl/pkg/api/publisher/browser/v1"
 )
 
 type feedbackRequestContextKey struct{}

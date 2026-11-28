@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/observability"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
 )
 
 // startDeployedPublisher belongs to the foreground publication, after preflight.

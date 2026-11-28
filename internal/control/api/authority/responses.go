@@ -1,9 +1,9 @@
 package authority
 
 import (
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
 )
 
 func controlSessionResponse(session controlstate.ControlSession) authorityv1.ControlSessionResponse {

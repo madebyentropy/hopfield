@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestOpenExistingDoesNotInitializeOrHideUnsafeRegistry(t *testing.T) {

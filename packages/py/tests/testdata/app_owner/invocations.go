@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	"github.com/tnldotdev/tnl/internal/publisher/localapi"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	"github.com/madebyentropy/tnl/internal/publisher/localapi"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
 )
 
 func gate(ctx context.Context, root, name string) error {

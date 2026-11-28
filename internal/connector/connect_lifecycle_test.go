@@ -8,11 +8,11 @@ import (
 	"net"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type connectServiceReaderFunc func(context.Context) ([]controlv1.ServiceSummary, error)

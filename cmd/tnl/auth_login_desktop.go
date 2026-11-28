@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/clioutput"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 )
 
 type loginDesktopActions struct {

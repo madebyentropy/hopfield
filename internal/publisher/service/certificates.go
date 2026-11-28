@@ -12,18 +12,18 @@ import (
 	"net"
 	"time"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 
-	"github.com/tnldotdev/tnl/internal/client/state/certificatestore"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/client/state/certificatestore"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type CertificateControl interface {

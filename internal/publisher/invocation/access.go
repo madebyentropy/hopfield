@@ -5,8 +5,8 @@ import (
 	"errors"
 	"net/netip"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
 )
 
 func AccessIPPrefixes(ctx context.Context, control clientIPLookup, values []string) ([]string, error) {

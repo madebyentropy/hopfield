@@ -3,9 +3,9 @@ package target
 import (
 	"context"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
 )
 
 func RuntimeTargetBinding(project clientproject.Project, name, reported string, changed func(), resolver TargetResolver) *TargetBinding {

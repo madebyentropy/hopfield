@@ -8,10 +8,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func newConnectorDeliveryAdmission(t *testing.T, protocol config.ProtocolName, lifetime time.Duration, wrap ...func(muxsession.Stream) muxsession.Stream) (*Bound, *PeerSession, *connectorAdmission, tunnelv1.ConnectorPeerVisitorEntry, *modeledConnectorTerminal) {

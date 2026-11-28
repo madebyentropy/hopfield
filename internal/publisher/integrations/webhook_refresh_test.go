@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/webhooksource"
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/webhooksource"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestRunningWebhookPolicyRefreshTightensAndExpiresWithoutChangingAdmittedWork(t *testing.T) {

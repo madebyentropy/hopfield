@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
 )
 
 type RetainedOptions struct{ StateDir, Server, Target, EnrollmentKey string }

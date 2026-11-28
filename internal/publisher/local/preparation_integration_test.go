@@ -14,15 +14,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/config"
-	controlauthority "github.com/tnldotdev/tnl/internal/control/api/authority"
-	controlpublic "github.com/tnldotdev/tnl/internal/control/api/public"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/testutil/controltest"
+	"github.com/madebyentropy/tnl/internal/config"
+	controlauthority "github.com/madebyentropy/tnl/internal/control/api/authority"
+	controlpublic "github.com/madebyentropy/tnl/internal/control/api/public"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 )
 
 func TestIntegrationAppPreparationReturnsSelectedEndpointWithoutPublication(t *testing.T) {

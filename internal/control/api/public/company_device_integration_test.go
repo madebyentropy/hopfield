@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/testutil/oidctest"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/testutil/oidctest"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func TestIntegrationCompanyDevicePublicServiceAdmissionAndReauthentication(t *testing.T) {

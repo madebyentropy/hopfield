@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 const forwardingClusterSecret = "forwarding-cluster-secret-012345678901"

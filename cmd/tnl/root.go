@@ -6,10 +6,10 @@ import (
 	"io"
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/cliflags"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/cliflags"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
 )
 
 type commandApp struct {

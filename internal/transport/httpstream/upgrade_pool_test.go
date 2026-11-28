@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestTargetPoolReleasesClosedUpgradeWithoutReplayingIt(t *testing.T) {

@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
 )
 
 func TestWaitDoesNotTreatOldSnapshotAsFreshOwnerCheck(t *testing.T) {

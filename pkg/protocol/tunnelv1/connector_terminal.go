@@ -5,7 +5,7 @@ import (
 	"io"
 	"math"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 const MaxConnectorTerminalBytes = 256

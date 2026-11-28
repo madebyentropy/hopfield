@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // IntegrationURLHostname preserves the first selected hostname for each scope.

@@ -9,8 +9,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/visitorcert"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/security/visitorcert"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // IssueBoundCredential certifies the proven CSR key and a control-signed credential.

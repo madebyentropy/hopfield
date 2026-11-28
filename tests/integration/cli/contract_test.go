@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 var cliBinary = flag.String("tnl-cli-binary", "", "absolute path to the built tnl executable")

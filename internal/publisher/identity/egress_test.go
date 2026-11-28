@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
 )
 
 type runtimeEndpointControl struct{ processidentity.Control }

@@ -5,7 +5,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestObservabilityRoleFollowsOwningCommand(t *testing.T) {

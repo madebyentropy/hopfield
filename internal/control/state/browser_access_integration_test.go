@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func TestIntegrationBrowserLoginHandoffAndRevocation(t *testing.T) {

@@ -14,8 +14,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/webhooksource"
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/webhooksource"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestWebhookFanoutRequiresAllReceiversAndPreservesSignatureInputs(t *testing.T) {

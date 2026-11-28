@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 )
 
 func serviceHTTPAwait[T any](t *testing.T, events <-chan T) T {

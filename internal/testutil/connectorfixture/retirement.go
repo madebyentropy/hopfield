@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // Retirement retains only one fixture pair's immutable existing material.

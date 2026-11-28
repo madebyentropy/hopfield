@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // refreshSource selects only independently readable native sources. static

@@ -6,8 +6,8 @@ import (
 	"math"
 	"net/netip"
 
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func (c *Controller) claimServiceConnection(ctx context.Context, ref tunnelv1.ServicePublisherConnectionRef, credential string, source netip.Addr) (relayv1.RelayLease, error) {

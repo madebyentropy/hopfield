@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/security/workloadproof"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/security/workloadproof"
 )
 
 func retentionWorkload(t *testing.T, d *Database, r ApplyProjectConfigurationRequest, at time.Time, n int) (WorkloadSession, ExchangeWorkloadRequest, ed25519.PrivateKey) {

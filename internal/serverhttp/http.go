@@ -9,8 +9,8 @@ import (
 	"net/http"
 	"strings"
 
-	failureproblem "github.com/tnldotdev/tnl/internal/failure/problem"
-	"github.com/tnldotdev/tnl/internal/httpjson"
+	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
+	"github.com/madebyentropy/tnl/internal/httpjson"
 )
 
 const MaximumRequestBytes = 64 << 10

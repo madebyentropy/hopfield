@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // the admitted-session double tests only this adapter's request transport.

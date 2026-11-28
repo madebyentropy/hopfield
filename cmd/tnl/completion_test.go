@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
 )
 
 func TestServiceCompletionUsesProjectNamesOnlyForNameSelectors(t *testing.T) {

@@ -10,12 +10,12 @@ import (
 	"net/netip"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type connectorPeerLegStore interface {

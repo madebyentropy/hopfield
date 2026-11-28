@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestAdmittedHTTPPreservesConnectorHostAndResponseHooks(t *testing.T) {

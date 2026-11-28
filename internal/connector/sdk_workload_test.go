@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func sdkWorkloadFixture(t *testing.T, provider string, acquisition workloadmanifest.Acquisition) (*sdkFixture, func(workloadmanifest.Workload)) {

@@ -14,8 +14,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/pressly/goose/v3"
-	"github.com/tnldotdev/tnl/internal/naming"
 )
 
 func TestIntegrationPostgresRollingMigration(t *testing.T) {

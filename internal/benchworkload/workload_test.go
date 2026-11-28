@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/failure"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 )
 
 func TestPacedOffersDoNotBackpressureOrExtendWindow(t *testing.T) {

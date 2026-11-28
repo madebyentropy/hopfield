@@ -9,10 +9,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	controlvisitor "github.com/tnldotdev/tnl/internal/control/certificates/visitor"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	controlvisitor "github.com/madebyentropy/tnl/internal/control/certificates/visitor"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // IssueVisitorClientCertificate checks the same current source as token preparation.

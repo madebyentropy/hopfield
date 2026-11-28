@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	failureproblem "github.com/tnldotdev/tnl/internal/failure/problem"
-	"github.com/tnldotdev/tnl/internal/httpjson"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
+	"github.com/madebyentropy/tnl/internal/httpjson"
 )
 
 // write the secretless result of an exact retry.

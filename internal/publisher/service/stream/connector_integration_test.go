@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationManagedPostgresConnectorCredentialLifetime(t *testing.T) {

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func (work RelayCertificateOrderWork) Finalization() (ACMEFinalization, error) {

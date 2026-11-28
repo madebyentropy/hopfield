@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 var cliWorkflowBinary = flag.String("tnl-cli-binary", "", "CLI built by the workflow Task before child lifecycle deadlines")

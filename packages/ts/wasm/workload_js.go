@@ -6,7 +6,7 @@ import (
 	"context"
 	"syscall/js"
 
-	"github.com/tnldotdev/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
 )
 
 func assertionCallback(callback js.Value) (func(context.Context) (string, error), error) {

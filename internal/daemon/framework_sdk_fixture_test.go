@@ -16,14 +16,14 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherlocal "github.com/tnldotdev/tnl/internal/publisher/local"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherlocal "github.com/madebyentropy/tnl/internal/publisher/local"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 type frameworkNativeSetup struct {

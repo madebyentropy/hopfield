@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 // KnownProjectServices returns IDs previously published by this

@@ -3,8 +3,8 @@ package invocation
 import (
 	"context"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
 )
 
 func configuredTargetOptions(ctx context.Context, project clientproject.Project, service, address string) (publisherproxy.TargetOptions, error) {

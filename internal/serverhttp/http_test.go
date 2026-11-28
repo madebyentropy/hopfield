@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	failureproblem "github.com/tnldotdev/tnl/internal/failure/problem"
+	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
 )
 
 func TestDecodeJSONPolicy(t *testing.T) {

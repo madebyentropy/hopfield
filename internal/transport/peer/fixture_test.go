@@ -12,8 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 type streamConn struct{ *quic.Stream }

@@ -5,8 +5,8 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 func (c Config) EffectiveOIDCScopes() []string {

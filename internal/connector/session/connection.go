@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const MaxStreams = 64

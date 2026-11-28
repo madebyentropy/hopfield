@@ -8,10 +8,10 @@ import (
 	"net/http"
 	"slices"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // Webhook declares one exact endpoint on the project's stable webhook hostname.

@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"testing"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 func TestRelayStoreProblemsUseDeclaredCodes(t *testing.T) {

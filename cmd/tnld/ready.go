@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func checkReady(ctx context.Context, port int) error {

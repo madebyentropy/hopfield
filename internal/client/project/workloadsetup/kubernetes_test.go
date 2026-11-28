@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 const kubeContextJSON = `{"contexts":[{"name":"eks-development","context":{"namespace":"production","cluster":"eks"}}],"clusters":[{"name":"eks","cluster":{"server":"https://cluster.example.test"}}]}`

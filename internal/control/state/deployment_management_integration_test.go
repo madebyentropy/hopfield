@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
 
 func managementRegistration(t *testing.T, scope DeploymentScope, now time.Time) (RegisterDeploymentCredentialRequest, ed25519.PrivateKey) {

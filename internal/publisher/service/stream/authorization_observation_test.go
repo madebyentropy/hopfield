@@ -8,9 +8,9 @@ import (
 	"net"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/observability"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/observability"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 )
 
 func TestManagedAuthorizationTimingDistinguishesDenialAndInfrastructure(t *testing.T) {

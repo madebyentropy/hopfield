@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
 )
 
 type googleTransport func(*http.Request) (*http.Response, error)

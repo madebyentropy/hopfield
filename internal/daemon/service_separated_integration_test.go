@@ -10,18 +10,18 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type privateObservation struct {

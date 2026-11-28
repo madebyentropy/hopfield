@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"go.opentelemetry.io/otel/attribute"
 	"golang.org/x/net/http/httpguts"
 )

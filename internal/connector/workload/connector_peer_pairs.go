@@ -5,9 +5,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorsubject"
+	"github.com/madebyentropy/tnl/internal/policy/visitorsubject"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // PrepareConnectorPeerPair keeps the current credential inside the adapter. the

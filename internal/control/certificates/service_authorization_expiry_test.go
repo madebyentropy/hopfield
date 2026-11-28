@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/certificates/acme"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/control/certificates/acme"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestServiceWorkerCleansExpiredDNSChallengeWhenOrderFetchIsUnavailable(t *testing.T) {

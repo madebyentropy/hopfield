@@ -6,9 +6,9 @@ import (
 	"errors"
 	"sync"
 
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	api "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	api "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 // invocation material remains in the private local owner, never app snapshots.

@@ -6,7 +6,7 @@ import (
 	"io"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
 )
 
 func (b *connectorConnectionBackend) Close(ctx context.Context) error {

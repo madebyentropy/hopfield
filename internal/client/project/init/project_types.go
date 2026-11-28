@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 	"github.com/tailscale/hujson"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
 )
 
 type projectTypeIncludeResult struct {

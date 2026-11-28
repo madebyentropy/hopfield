@@ -8,11 +8,11 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/control/storagekey"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/control/storagekey"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 func (c Config) validateControl() error {

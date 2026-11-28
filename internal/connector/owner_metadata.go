@@ -1,10 +1,10 @@
 package connector
 
 import (
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func workloadInventoryServices(inventory controlv1.WorkloadServices, team string) (map[string]controlv1.ServiceSummary, error) {

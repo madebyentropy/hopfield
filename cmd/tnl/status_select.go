@@ -4,11 +4,11 @@ import (
 	"slices"
 	"strings"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func statusTunnelMatches(t clientstate.TunnelInfo, selector naming.ServiceSelector) bool {

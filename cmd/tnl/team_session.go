@@ -5,8 +5,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func openTeamSession(ctx context.Context, flags remoteFlags, command string, diagnostics io.Writer) (*team.Session, error) {

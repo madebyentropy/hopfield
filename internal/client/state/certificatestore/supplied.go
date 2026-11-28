@@ -11,7 +11,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func (r *CertificateCache) CurrentSupplied(ctx context.Context, hostname string) (Material, bool, error) {

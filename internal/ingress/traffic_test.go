@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 func trafficFixture(t *testing.T) *trafficAdmission {

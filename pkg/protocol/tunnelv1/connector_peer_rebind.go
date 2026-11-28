@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 var ErrConnectorPeerPairRebindProof = errors.New("tunnelv1: invalid connector peer rebind proof")

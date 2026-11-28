@@ -22,12 +22,12 @@ import (
 	"testing"
 	"time"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherlocal "github.com/tnldotdev/tnl/internal/publisher/local"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherlocal "github.com/madebyentropy/tnl/internal/publisher/local"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var nativePublisherRelayChild = flag.String("tnl-native-publisher-relay-child", "", "private native publisher test topology descriptor")

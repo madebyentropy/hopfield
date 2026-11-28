@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/background"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/connector"
-	"github.com/tnldotdev/tnl/internal/connector/kubeconfig"
+	"github.com/madebyentropy/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/connector"
+	"github.com/madebyentropy/tnl/internal/connector/kubeconfig"
 )
 
 func TestConnectNamesAndRemovedChoices(t *testing.T) {

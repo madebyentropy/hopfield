@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 )
 
 func TestServiceHTTPGuardRevocationAbortsActiveResponse(t *testing.T) {

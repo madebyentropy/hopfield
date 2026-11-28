@@ -9,8 +9,8 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 var ErrWebhookPolicyConflict = errors.New("another worktree declares a conflicting webhook path or policy")

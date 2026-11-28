@@ -9,10 +9,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/failure"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/failure"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestConnectionPreparationRetirementCleanupOrder(t *testing.T) {

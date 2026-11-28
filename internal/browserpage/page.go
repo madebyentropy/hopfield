@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/browserfonts"
+	"github.com/madebyentropy/tnl/internal/browserfonts"
 )
 
 // the bundled font and favicon need no asset endpoint, third-party request, or live app.

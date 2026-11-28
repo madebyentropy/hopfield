@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestServiceHTTPAuthorizationObservesLocalDecisionAndPreservesFailure(t *testing.T) {

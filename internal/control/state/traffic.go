@@ -9,7 +9,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 )
 
 var ErrTrafficSelection = errors.New("controlstate: invalid traffic selection")

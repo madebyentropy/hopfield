@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
 )
 
 // one admitted request owns its guard, including after an HTTP/1 upgrade.

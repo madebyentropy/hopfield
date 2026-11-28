@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/pion/ice/v4"
 	"github.com/pion/logging"
 	"github.com/pion/stun/v4"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 const (

@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/pion/ice/v4"
 	"github.com/pion/stun/v4"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 // this fixture supplies mapping replies only. relay discovery policy stays with

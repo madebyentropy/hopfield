@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"time"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // HTTPAuthorization snapshots the accepted permission and its binding under the

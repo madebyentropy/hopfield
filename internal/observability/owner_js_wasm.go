@@ -3,7 +3,7 @@ package observability
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"go.opentelemetry.io/otel/trace"
 )
 

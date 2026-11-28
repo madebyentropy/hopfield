@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	controlpublic "github.com/tnldotdev/tnl/internal/control/api/public"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	controlpublic "github.com/madebyentropy/tnl/internal/control/api/public"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 type corsPublisherExchangeStore struct {

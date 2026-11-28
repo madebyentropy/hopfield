@@ -4,8 +4,8 @@ import (
 	"context"
 	"net"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // local assignments belong to this machine, identity, and immutable service.

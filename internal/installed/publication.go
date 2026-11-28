@@ -6,14 +6,14 @@ import (
 	"slices"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/processidentity"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/processidentity"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
 )
 
 // publishJob uses the job's original signing key and exact service grant. the

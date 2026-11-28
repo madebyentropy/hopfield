@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestExporterRawSettingsReportTheirSource(t *testing.T) {

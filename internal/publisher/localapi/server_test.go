@@ -10,15 +10,15 @@ import (
 	"sync/atomic"
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	api "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	api "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 func TestLostStoppedUnregisterReplyReplaysOnlyItsExactScopedBinding(t *testing.T) {

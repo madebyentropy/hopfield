@@ -9,7 +9,7 @@ import (
 
 	"encoding/json/v2"
 
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
 	"go.yaml.in/yaml/v3"
 )
 

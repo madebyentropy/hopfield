@@ -16,8 +16,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 const ServiceLabel = "dev.tnl.publisher"

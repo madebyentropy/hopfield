@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestHTTPInstallationKeepsFileTrustAfterOverwriteAndDeletion(t *testing.T) {

@@ -3,7 +3,7 @@ package state
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestIntegrationTargetRequiresExplicitAnonymousHandlerIntent(t *testing.T) {

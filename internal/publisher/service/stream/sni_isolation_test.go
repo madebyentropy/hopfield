@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/config"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 )
 
 func TestServiceTLSWildcardSNIIsServiceBound(t *testing.T) {

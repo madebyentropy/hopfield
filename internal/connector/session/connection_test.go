@@ -16,11 +16,11 @@ import (
 	"testing"
 	"time"
 
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	quic "github.com/quic-go/quic-go"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
 func sessionCertificate(t *testing.T) (tls.Certificate, *x509.CertPool) {

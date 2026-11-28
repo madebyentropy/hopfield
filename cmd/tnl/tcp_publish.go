@@ -4,9 +4,9 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func publishProtocol(value string) (controlv1.ServiceProtocol, error) {

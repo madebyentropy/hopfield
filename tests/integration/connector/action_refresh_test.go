@@ -20,11 +20,11 @@ import (
 	"testing"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	connectorworkload "github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	connectorworkload "github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 // the action returns after startup. only its explicit private job-runtime source

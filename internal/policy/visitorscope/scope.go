@@ -1,7 +1,7 @@
 // package visitorscope names the exact resource authorized by a visitor permission.
 package visitorscope
 
-import "github.com/tnldotdev/tnl/internal/naming/opaqueid"
+import "github.com/madebyentropy/tnl/internal/naming/opaqueid"
 
 type Kind string
 

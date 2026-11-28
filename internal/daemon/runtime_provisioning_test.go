@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {

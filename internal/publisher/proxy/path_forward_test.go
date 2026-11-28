@@ -7,7 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
 )
 
 func TestPublicURLForwardingPreservesApplicationPaths(t *testing.T) {

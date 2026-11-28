@@ -6,8 +6,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
 )
 
 func TestFixedDeploymentsRejectDuplicateOwnershipBeforeStateOrControl(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/testutil/controltest"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 )
 
 // serviceCertificateRun creates a real service, enrolled publisher, and run so

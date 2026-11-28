@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 const creationTestDirectory = "https://acme.example.test/directory"

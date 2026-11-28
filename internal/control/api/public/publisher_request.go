@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"net/netip"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func publisherRequestSource(r *http.Request) string {

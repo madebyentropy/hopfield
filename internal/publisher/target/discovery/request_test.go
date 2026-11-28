@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
+	"github.com/madebyentropy/tnl/internal/config"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
 )
 
 func TestCloudSelectorBoundaryParity(t *testing.T) {

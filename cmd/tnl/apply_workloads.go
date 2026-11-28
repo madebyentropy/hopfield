@@ -3,8 +3,8 @@ package main
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadsetup"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadsetup"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func bindProjectWorkloads(ctx context.Context, project projectConfiguration, server string, declaration *controlv1.ProjectConfiguration, saved controlv1.ProjectConfiguration) error {

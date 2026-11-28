@@ -3,8 +3,8 @@ package service
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/controloutage"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/controloutage"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // acceptServingConfirmation converts control's serving facts before the run or

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
 )
 
 func TestForegroundClientStartsOnceAndJoinsConnector(t *testing.T) {

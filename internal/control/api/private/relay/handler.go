@@ -9,11 +9,11 @@ import (
 	"net/netip"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 type Store interface {

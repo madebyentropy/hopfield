@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 type claimTestAPI struct {

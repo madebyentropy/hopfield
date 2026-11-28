@@ -6,8 +6,8 @@ import (
 	"context"
 	"errors"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func RequireSignInOutsideDemo(ctx context.Context, state *clientstate.Database, serverURL, accessToken string) error {

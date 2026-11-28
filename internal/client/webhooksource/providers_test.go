@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 )
 
 type memoryCache map[string]CacheEntry

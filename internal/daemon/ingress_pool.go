@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 // ApplyIngressPool changes durable allocation policy without starting listeners

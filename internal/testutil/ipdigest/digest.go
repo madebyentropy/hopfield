@@ -4,7 +4,7 @@ package ipdigest
 import (
 	"net/netip"
 
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 )
 
 func Key() []byte {

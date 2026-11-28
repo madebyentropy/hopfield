@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func Install(t *testing.T, d *controlstate.Database, prep controlstate.ServiceRunPreparation, run controlstate.ServiceRunState, now time.Time) {

@@ -45,7 +45,7 @@ async function buildModule(file: string, tag: string) {
     "AllocateGuestDemoService",
     "EnrollGuestPublisher",
   ].filter((operation) =>
-    bytes.includes(`github.com/tnldotdev/tnl/pkg/api/control/public/v1.(*Client).${operation}`),
+    bytes.includes(`github.com/madebyentropy/tnl/pkg/api/control/public/v1.(*Client).${operation}`),
   );
   if (nativeControl.length > 0)
     throw new Error(`${file} links native-only control calls: ${nativeControl.join(", ")}`);

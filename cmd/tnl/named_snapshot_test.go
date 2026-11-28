@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
 )
 
 func TestNamedAndAppSelectionShareTheSameSnapshot(t *testing.T) {

@@ -9,12 +9,12 @@ import (
 	"os"
 	"time"
 
-	controlingress "github.com/tnldotdev/tnl/internal/control/api/private/ingress"
-	controlrelay "github.com/tnldotdev/tnl/internal/control/api/private/relay"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
+	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 type privateControlSettings struct {

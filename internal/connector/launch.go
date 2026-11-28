@@ -15,11 +15,11 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func StartOwner(ctx context.Context, options OwnerStartOptions, input io.Reader, output io.Writer) error {

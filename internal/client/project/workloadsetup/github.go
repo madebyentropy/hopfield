@@ -3,9 +3,9 @@ package workloadsetup
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (r resolver) bindGitHub(ctx context.Context, o Options, g *config.WorkloadGitHub, previous controlv1.ProjectWorkload, repositories map[string]controlv1.ProjectWorkloadGitHub) (*controlv1.ProjectWorkloadGitHub, error) {

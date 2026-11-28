@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 )
 
 type integrationLockClose func() error

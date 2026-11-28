@@ -7,7 +7,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 var ErrVisitorSource = errors.New("visitor source proof is unavailable or stale")

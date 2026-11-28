@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // Carrier moves bounded frames. Close must interrupt Send and Receive. a carrier

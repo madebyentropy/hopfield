@@ -5,7 +5,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // serviceFacts contains application-build facts, never deployment selections,

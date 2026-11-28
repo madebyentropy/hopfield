@@ -13,9 +13,9 @@ import (
 	"testing"
 	"testing/synctest"
 
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
 )
 
 type diagnosticCopyConn struct {

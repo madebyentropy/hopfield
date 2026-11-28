@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/publisher/adhoc"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/publisher/adhoc"
 )
 
 // the sdk owns its optional collector around the existing publication operation.

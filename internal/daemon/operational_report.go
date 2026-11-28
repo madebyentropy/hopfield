@@ -7,11 +7,11 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/relay"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
-	"github.com/tnldotdev/tnl/internal/relay"
 )
 
 // operationalReport is an observation-only value. it contains no error handles,

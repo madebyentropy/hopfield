@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 func TestTelemetryScopeKeepsPublicationFactsOnceAndImmutable(t *testing.T) {

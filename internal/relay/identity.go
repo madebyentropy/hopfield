@@ -1,8 +1,8 @@
 package relay
 
 import (
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func serviceClaimRef(c relayv1.ServicePublisherConnection, slot uint8) tunnelv1.ServicePublisherConnectionRef {

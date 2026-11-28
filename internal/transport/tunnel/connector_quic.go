@@ -5,9 +5,9 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/quicvarint"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 const DefaultConnectorApplicationStreams = 256

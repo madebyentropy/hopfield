@@ -4,8 +4,8 @@
 package telemetry
 
 import (
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 func eventID() string { id, _ := opaqueid.New(opaqueid.TelemetryEventPrefix); return id }

@@ -13,7 +13,7 @@ import (
 	"sync"
 	"syscall/js"
 
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
 )
 
 // fetchTransport uses a request-owned Fetch function. it is independent of

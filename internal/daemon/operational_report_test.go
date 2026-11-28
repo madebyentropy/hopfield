@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/failure"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/failure"
 )
 
 // Error must never be invoked by the observation projection.

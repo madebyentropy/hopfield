@@ -16,7 +16,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // the explicit wire fixture is intentionally not the old signed-permission

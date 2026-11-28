@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisheradhoc "github.com/tnldotdev/tnl/internal/publisher/adhoc"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisheradhoc "github.com/madebyentropy/tnl/internal/publisher/adhoc"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestForegroundServingClientCannotSupplyManagementAuthority(t *testing.T) {

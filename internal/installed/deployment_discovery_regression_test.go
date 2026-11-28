@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type deploymentAWSRoundTrip func(*http.Request) (*http.Response, error)

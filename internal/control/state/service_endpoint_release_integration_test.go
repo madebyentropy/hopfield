@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func serviceReleaseProject(t *testing.T, protocol string, automation bool) (*Database, time.Time, ApplyProjectConfigurationRequest, AppliedProjectConfiguration, ServiceRecord) {

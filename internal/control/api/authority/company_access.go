@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 type companyAccessStore interface {

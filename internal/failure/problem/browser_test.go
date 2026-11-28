@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestBrowserProblemsRequireOptInAndExplicitHTML(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 	"net"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/config"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 // CaptureServiceTrust captures trust for a service's resolved target.

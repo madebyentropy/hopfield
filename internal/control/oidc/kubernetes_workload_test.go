@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/testutil/githubtest"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/testutil/githubtest"
 )
 
 func TestKubernetesWorkloadPinsAccountUIDAndPodExecution(t *testing.T) {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	api "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	api "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestApplyDiffReviewsPublicAccessAndWorkloadRemoval(t *testing.T) {

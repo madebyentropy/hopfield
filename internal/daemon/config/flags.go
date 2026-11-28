@@ -5,9 +5,9 @@ package config
 import (
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/cliflags"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/tnldotdev/tnl/internal/cliflags"
 )
 
 func Parse(args []string) (Config, error) {

@@ -3,7 +3,7 @@ package state
 import (
 	"slices"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // publisherProtocols is a validated set of the existing protocol domain values,

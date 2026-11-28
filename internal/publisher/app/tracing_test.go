@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/observability"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"go.opentelemetry.io/otel/trace"
 )
 

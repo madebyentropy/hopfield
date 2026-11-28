@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
 type browserResponse struct {

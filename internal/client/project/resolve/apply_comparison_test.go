@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	api "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	api "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type applyDeploymentLookup func(context.Context, string, string, string) (api.Deployment, error)

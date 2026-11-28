@@ -22,7 +22,7 @@ COPY pkg ./pkg
 RUN --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     go build -mod=readonly -trimpath \
-    -ldflags="-s -w -X github.com/tnldotdev/tnl/internal/buildinfo.Version=${VERSION} -X github.com/tnldotdev/tnl/internal/buildinfo.Commit=${COMMIT}" \
+    -ldflags="-s -w -X github.com/madebyentropy/tnl/internal/buildinfo.Version=${VERSION} -X github.com/madebyentropy/tnl/internal/buildinfo.Commit=${COMMIT}" \
     -o /out/ ./cmd/tnl ./cmd/tnld && \
     setcap cap_net_bind_service=+ep /out/tnld
 RUN install -d -m 0700 /out/client-state

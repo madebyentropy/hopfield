@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestFixedDeploymentListUpgradesPopulatedPrivateRegistry(t *testing.T) {

@@ -12,11 +12,11 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientserver "github.com/tnldotdev/tnl/internal/client/server"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/naming"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientserver "github.com/madebyentropy/tnl/internal/client/server"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"golang.org/x/sys/unix"
 )
 

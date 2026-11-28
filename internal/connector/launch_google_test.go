@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
 )
 
 func TestConnectionStartOwnerGoogleMetadataFromConfig(t *testing.T) {

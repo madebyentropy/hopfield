@@ -6,8 +6,8 @@ import (
 	"net/netip"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 )
 
 func serviceIPKeyContext(id string) string { return "service-ip-key/" + id }

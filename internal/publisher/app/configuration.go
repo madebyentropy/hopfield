@@ -4,8 +4,8 @@ import (
 	"slices"
 	"strings"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func ConfiguredServices(project clientproject.Project) []Service {

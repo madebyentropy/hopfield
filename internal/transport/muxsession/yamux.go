@@ -11,7 +11,7 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
-	"github.com/tnldotdev/tnl/internal/security/tlspolicy"
+	"github.com/madebyentropy/tnl/internal/security/tlspolicy"
 )
 
 const defaultMaxIncomingStreams = 4096

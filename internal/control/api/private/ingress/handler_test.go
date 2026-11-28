@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	failureproblem "github.com/tnldotdev/tnl/internal/failure/problem"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 const testIngressClusterSecret = "test-ingress-cluster-secret-0123456789"

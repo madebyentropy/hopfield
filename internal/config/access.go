@@ -6,7 +6,7 @@ import (
 
 	"encoding/json/v2"
 
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
 )
 
 // Access is the complete visitor policy. an IP list narrows its mode; it

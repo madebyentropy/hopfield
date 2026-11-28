@@ -5,9 +5,9 @@ import (
 	"errors"
 	"path/filepath"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	"github.com/tnldotdev/tnl/internal/failure"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // Generate writes portable artifacts, or compares them without writing when

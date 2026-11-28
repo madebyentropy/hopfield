@@ -24,14 +24,14 @@ import (
 	"testing"
 	"time"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 
 	mysql "github.com/go-sql-driver/mysql"
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 )
 
 var managedPostgresAddress = flag.String("tnl-test-postgres-address", "", "disposable TLS PostgreSQL target address")

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestIntegrationDeploymentHTTPAssignmentIgnoresRunLifecycle(t *testing.T) {

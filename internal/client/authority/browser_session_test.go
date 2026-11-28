@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 func TestBrowserHandoffUsesExactServiceAndParentRefreshCredential(t *testing.T) {

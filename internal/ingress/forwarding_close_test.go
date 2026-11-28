@@ -5,7 +5,7 @@ import (
 	"testing"
 	"testing/synctest"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 type closingRelayConnector struct{ started, stopping, release chan struct{} }

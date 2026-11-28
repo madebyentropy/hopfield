@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/observability"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func assertRelayOperation(t *testing.T, metrics *observability.Metrics, operation, outcome string, want uint64) {

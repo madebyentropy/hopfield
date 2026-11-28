@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/controloutage"
+	"github.com/madebyentropy/tnl/internal/policy/controloutage"
 )
 
 // ConfigureControlOutageTolerance changes future confirmations, never an

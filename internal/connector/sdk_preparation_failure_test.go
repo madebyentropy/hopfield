@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
 )
 
 func TestConnectionSDKPreparationFailureRetainsOwnerReference(t *testing.T) {

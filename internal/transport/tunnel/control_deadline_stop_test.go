@@ -10,8 +10,8 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 type deadlineMatchingError struct{}

@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // the endpoint is fixed; neither project configuration nor environment may send

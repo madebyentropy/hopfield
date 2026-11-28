@@ -3,7 +3,7 @@ package project
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestPrivateTrustCaptureUsesTargetOrExplicitCertificateHostname(t *testing.T) {

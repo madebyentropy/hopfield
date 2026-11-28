@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func connectorRetireRequest(t *testing.T, f connectorPairFixture, pair ConnectorPeerPair, at time.Time) ConnectorPeerPairRetireRequest {

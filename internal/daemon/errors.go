@@ -3,8 +3,8 @@ package daemon
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 )
 
 // logOperationalError emits only authored, bounded error content. raw network,

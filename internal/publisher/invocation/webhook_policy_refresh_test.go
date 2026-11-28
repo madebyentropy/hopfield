@@ -7,10 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/publisher/integrations"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/publisher/integrations"
 )
 
 type webhookRefreshFixture struct {

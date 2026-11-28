@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/observability"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/tnldotdev/tnl/internal/observability"
 	"google.golang.org/protobuf/proto"
 )
 

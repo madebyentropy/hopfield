@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
 )
 
 func TestGoogleWorkloadTrustIsFixedAndNumericallyBound(t *testing.T) {

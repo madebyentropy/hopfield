@@ -3,8 +3,8 @@ package main
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func domainReleaseConfirmed(domain authorityv1.Domain) bool {

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/webhooksource"
+	"github.com/madebyentropy/tnl/internal/client/webhooksource"
 )
 
 func TestWebhookPolicyCacheSurvivesRestartAndRejectsUnboundedData(t *testing.T) {

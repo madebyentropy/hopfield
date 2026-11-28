@@ -1,4 +1,4 @@
-module github.com/tnldotdev/tnl
+module github.com/madebyentropy/tnl
 
 go 1.27.4
 

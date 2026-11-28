@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var errConnectorPeerRetirement = errors.New("connector peer retirement observation is inconsistent")

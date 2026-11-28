@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/publisher/target/kubernetes"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/publisher/target/kubernetes"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 	"go.opentelemetry.io/otel/trace"
 )
 

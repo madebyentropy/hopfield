@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 )
 
 func TestResolveServerPrefersExplicitValue(t *testing.T) {

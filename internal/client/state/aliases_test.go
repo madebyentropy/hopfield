@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func aliasTestScope(t *testing.T) AliasScope {

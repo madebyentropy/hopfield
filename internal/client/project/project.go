@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // Project is a selected and resolved project configuration.

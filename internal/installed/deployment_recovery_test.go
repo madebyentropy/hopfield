@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestInstalledDeploymentRecoveryChecksControlPlansAgainstEntireOlderSnapshot(t *testing.T) {

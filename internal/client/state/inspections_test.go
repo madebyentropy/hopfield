@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
 )
 
 func TestInspectionProtocolStorageAndFilterContracts(t *testing.T) {

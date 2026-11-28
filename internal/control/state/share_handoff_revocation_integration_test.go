@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 func TestIntegrationShareHandoffRevocationRequiresCurrentOwner(t *testing.T) {

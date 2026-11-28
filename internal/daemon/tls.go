@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 func staticServerTLS(certificateFile, privateKeyFile string) (*tls.Config, error) {

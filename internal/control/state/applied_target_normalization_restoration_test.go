@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	publishertarget "github.com/tnldotdev/tnl/internal/publisher/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/config"
+	publishertarget "github.com/madebyentropy/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 func TestAppliedTargetRestorationMatchesConfigAndRuntimeAfterConversion(t *testing.T) {

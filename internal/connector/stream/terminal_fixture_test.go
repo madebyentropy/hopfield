@@ -1,6 +1,6 @@
 package stream
 
-import "github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+import "github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 
 func connectorTestControlScope() tunnelv1.ConnectorControlScope {
 	return tunnelv1.ConnectorControlScope{

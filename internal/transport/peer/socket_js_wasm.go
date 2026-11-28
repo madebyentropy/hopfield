@@ -6,8 +6,8 @@ import (
 	"errors"
 	"net"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // HostUDP is false because the browser and Worker adapters do not open UDP

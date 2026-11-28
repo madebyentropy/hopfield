@@ -17,7 +17,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/rdsroots"
+	"github.com/madebyentropy/tnl/internal/security/rdsroots"
 )
 
 func main() {
