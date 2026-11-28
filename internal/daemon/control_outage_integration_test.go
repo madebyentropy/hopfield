@@ -33,6 +33,7 @@ import (
 type outageTrafficGate struct {
 	mu              sync.Mutex
 	blocked         bool
+	changed         chan struct{}
 	grants          map[string]controloutage.Confirmation
 	policyKey       string
 	policyRenewed   time.Time
@@ -53,7 +54,14 @@ func (g *outageTrafficGate) record(key string, started, observed, until time.Tim
 func (g *outageTrafficGate) transition(blocked bool) (time.Time, time.Time) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	g.blocked = blocked
+	if g.changed == nil {
+		g.changed = make(chan struct{})
+	}
+	if g.blocked != blocked {
+		close(g.changed)
+		g.changed = make(chan struct{})
+		g.blocked = blocked
+	}
 	now := time.Now()
 	var earliest time.Time
 	for _, grant := range g.grants {
@@ -78,6 +86,58 @@ func (g *outageTrafficGate) transition(blocked bool) (time.Time, time.Time) {
 type outagePublisherControl struct {
 	publisherservice.RunControl
 	gate *outageTrafficGate
+}
+
+func (c outagePublisherControl) WaitPublisherRun(ctx context.Context, scope controlv1.PublisherWatchRun) (controlv1.PublisherWatchChange, error) {
+	c.gate.mu.Lock()
+	if c.gate.blocked {
+		c.gate.refusals["publisher-watch"]++
+		c.gate.mu.Unlock()
+		return controlv1.PublisherWatchChange{}, clientcontrol.ErrUnavailable
+	}
+	if c.gate.changed == nil {
+		c.gate.changed = make(chan struct{})
+	}
+	changed := c.gate.changed
+	c.gate.mu.Unlock()
+	// a long poll must not hold the transition lock, nor remain connected to
+	// real control through a simulated outage. join cancellation before return.
+	call, cancel := context.WithCancel(ctx)
+	joined := make(chan struct{})
+	go func() {
+		defer close(joined)
+		select {
+		case <-changed:
+			cancel()
+		case <-call.Done():
+		}
+	}()
+	notice, err := c.RunControl.WaitPublisherRun(call, scope)
+	cancel()
+	<-joined
+	c.gate.mu.Lock()
+	defer c.gate.mu.Unlock()
+	crossed := changed != c.gate.changed
+	if crossed {
+		c.gate.refusals["publisher-watch"]++
+	}
+	if crossed && ctx.Err() == nil {
+		if err == nil || failure.Only(err, context.Canceled) {
+			return controlv1.PublisherWatchChange{}, clientcontrol.ErrUnavailable
+		}
+		return controlv1.PublisherWatchChange{}, errors.Join(clientcontrol.ErrUnavailable, err)
+	}
+	return notice, err
+}
+
+func (c outagePublisherControl) ConfirmConnectorPeerPairPrepared(ctx context.Context, service, run, pair string, body controlv1.ConnectorPeerPairPrepared, token credentials.ServiceRunToken) error {
+	c.gate.mu.Lock()
+	defer c.gate.mu.Unlock()
+	if c.gate.blocked {
+		c.gate.refusals["publisher-confirmation"]++
+		return clientcontrol.ErrUnavailable
+	}
+	return c.RunControl.ConfirmConnectorPeerPairPrepared(ctx, service, run, pair, body, token)
 }
 
 func (c outagePublisherControl) HeartbeatServiceRun(ctx context.Context, service, run string, token credentials.ServiceRunToken, body controlv1.ServiceRunHeartbeat) (controlv1.ServiceRunState, error) {

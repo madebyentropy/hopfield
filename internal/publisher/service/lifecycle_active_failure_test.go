@@ -19,10 +19,12 @@ import (
 	"testing"
 	"time"
 
+	quic "github.com/quic-go/quic-go"
 	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
 	"github.com/tnldotdev/tnl/internal/security/credentials"
 	"github.com/tnldotdev/tnl/internal/security/visitortoken"
 	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/tnldotdev/tnl/internal/transport/peer"
 	"github.com/tnldotdev/tnl/internal/transport/proxyproto"
 	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
@@ -53,19 +55,26 @@ func TestServiceRunActiveHTTPFailureKeepsIndependentFailuresDuringCancellation(t
 }
 
 func TestServiceRunActiveHTTPFailureFixtureDrainsCompleteResponse(t *testing.T) {
-	f := newActiveHTTPFailureFixture(t, activeHTTPFailureOptions{})
-	response := f.startVisitor()
-	f.cancel()
-	activeHTTPFailureAwait(t, f.ctx, f.draining)
-	f.assertAdmissionRejected()
-	f.unblock()
-	if err := activeHTTPFailureAwait(t, f.ctx, response); err != nil {
-		t.Fatal("admitted visitor lost its complete response during ordinary drain", err)
+	for _, quic := range []bool{false, true} {
+		t.Run(fmt.Sprintf("quic=%t", quic), func(t *testing.T) {
+			if quic && !peer.HostUDP {
+				t.Skip("QUIC relay requires host UDP")
+			}
+			f := newActiveHTTPFailureFixture(t, activeHTTPFailureOptions{quic: quic})
+			response := f.startVisitor()
+			f.cancel()
+			activeHTTPFailureAwait(t, f.ctx, f.draining)
+			f.assertAdmissionRejected()
+			f.unblock()
+			if err := activeHTTPFailureAwait(t, f.ctx, response); err != nil {
+				t.Fatal("admitted visitor lost its complete response during ordinary drain", err)
+			}
+			if err := activeHTTPFailureAwait(t, f.ctx, f.published); err != nil {
+				t.Fatal("ordinary drain became a terminal run failure", err)
+			}
+			f.assertJoined()
+		})
 	}
-	if err := activeHTTPFailureAwait(t, f.ctx, f.published); err != nil {
-		t.Fatal("ordinary drain became a terminal run failure", err)
-	}
-	f.assertJoined()
 }
 
 type activeHTTPFailureOptions struct {
@@ -74,6 +83,7 @@ type activeHTTPFailureOptions struct {
 	cancelHeartbeat         bool
 	slotCleanup, runCleanup error
 	observe                 func(RunStatus)
+	quic                    bool
 }
 
 func assertActiveHTTPFailure(t *testing.T, options activeHTTPFailureOptions) {
@@ -271,18 +281,43 @@ func newActiveHTTPFailureFixture(t *testing.T, options activeHTTPFailureOptions)
 	// real certificates, ConnectSlot claims, dispatchers, visitors, and cleanup.
 	serverTLS, roots := privateTransportTLS(t)
 	cfg.TransportTLS = roots
-	cfg.RelayQUIC = muxsession.ConnectorFunc(func(context.Context, muxsession.Endpoint) (muxsession.Session, error) {
-		return nil, errors.New("active HTTP failure fixture requires WSS/yamux")
-	})
-	var listeners [2]net.Listener
+	if options.quic {
+		cfg.RelayWebSocket = muxsession.DisabledConnector{}
+	} else {
+		cfg.RelayQUIC = muxsession.DisabledConnector{}
+	}
+	var listeners [2]io.Closer
+	var accept [2]func() (muxsession.Session, error)
 	for slot := range 2 {
-		listeners[slot], err = net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
+		var address string
+		if options.quic {
+			listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{Config: &quic.Config{EnableDatagrams: true}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			listeners[slot], address = listener, listener.Addr().String()
+			accept[slot] = func() (muxsession.Session, error) { return listener.Accept(f.ctx) }
+		} else {
+			listener, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			listeners[slot], address = listener, listener.Addr().String()
+			accept[slot] = func() (muxsession.Session, error) {
+				conn, err := listener.Accept()
+				if err != nil {
+					return nil, err
+				}
+				session, err := muxsession.AcceptWebSocket(f.ctx, conn, serverTLS, muxsession.WebSocketConfig{})
+				if err != nil {
+					return nil, errors.Join(err, conn.Close())
+				}
+				return session, nil
+			}
 		}
 		listener := listeners[slot]
 		t.Cleanup(func() { _ = listener.Close() })
-		base.setup.PublisherConnections[slot].RelayAddress = listener.Addr().String()
+		base.setup.PublisherConnections[slot].RelayAddress = address
 		base.setup.PublisherConnections[slot].TlsServerName = "relay.test"
 		f.relayReady[slot] = make(chan struct{})
 		f.relayJoined[slot] = make(chan struct{})
@@ -301,17 +336,25 @@ func newActiveHTTPFailureFixture(t *testing.T, options activeHTTPFailureOptions)
 		bound.mu.Unlock()
 		relayOnce[slot].Do(func() {
 			relayStarted[slot] = true
-			go f.serveRelay(slot, listeners[slot], serverTLS, ref, credential)
+			go f.serveRelay(slot, accept[slot], ref, credential)
 		})
-		connectionOptions.PreferWebSocket = true
-		tcp := connectionOptions.WebSocket
-		connectionOptions.WebSocket = muxsession.ConnectorFunc(func(ctx context.Context, endpoint muxsession.Endpoint) (muxsession.Session, error) {
-			outer, err := tcp.Connect(ctx, endpoint)
+		connectionOptions.PreferWebSocket = !options.quic
+		transport := connectionOptions.WebSocket
+		if options.quic {
+			transport = connectionOptions.QUIC
+		}
+		record := muxsession.ConnectorFunc(func(ctx context.Context, endpoint muxsession.Endpoint) (muxsession.Session, error) {
+			outer, err := transport.Connect(ctx, endpoint)
 			if err == nil {
 				f.transports[slot] = outer
 			}
 			return outer, err
 		})
+		if options.quic {
+			connectionOptions.QUIC = record
+		} else {
+			connectionOptions.WebSocket = record
+		}
 		claimed, err := bound.ConnectSlot(ctx, slot, connectionOptions)
 		if err != nil {
 			return nil, err
@@ -383,14 +426,9 @@ func newActiveHTTPFailureFixture(t *testing.T, options activeHTTPFailureOptions)
 	return f
 }
 
-func (f *activeHTTPFailureFixture) serveRelay(slot uint8, listener net.Listener, config *tls.Config, ref tunnelv1.ServicePublisherConnectionRef, credential string) {
+func (f *activeHTTPFailureFixture) serveRelay(slot uint8, accept func() (muxsession.Session, error), ref tunnelv1.ServicePublisherConnectionRef, credential string) {
 	defer close(f.relayJoined[slot])
-	conn, err := listener.Accept()
-	if err != nil {
-		return
-	}
-	defer conn.Close()
-	outer, err := muxsession.AcceptWebSocket(f.ctx, conn, config, muxsession.WebSocketConfig{})
+	outer, err := accept()
 	if err != nil {
 		return
 	}
