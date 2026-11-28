@@ -160,6 +160,27 @@ func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
 	body, _ := policyfixture.Large(t, time.Now().UTC())
 	body.Policy.Port = 443
 	body.Policy.VisitorPolicyRevision = math.MaxInt64 - 256
+	// build fixture responses before the publisher's fetch-through-apply deadline.
+	// the real HTTP transfer, decoding and installation still spend that budget.
+	raw, err := json.Marshal(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) <= 2<<20 {
+		t.Fatal("fixture no longer exceeds the former response limit")
+	}
+	delta := body
+	delta.SnapshotRequired = false
+	delta.AfterRevision = body.Policy.VisitorPolicyRevision
+	delta.Policy.VisitorPolicyRevision = math.MaxInt64
+	delta.Revisions = make([]int64, 256)
+	for index := range delta.Revisions {
+		delta.Revisions[index] = delta.AfterRevision + int64(index) + 1
+	}
+	deltaRaw, err := json.Marshal(delta)
+	if err != nil {
+		t.Fatal(err)
+	}
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request controlv1.PublisherVisitorPolicyRequest
 		if json.NewDecoder(r.Body).Decode(&request) != nil || request.Resource != body.Policy.Resource || request.RunId != "srun_0123456789abcdefghijkl" || request.RunNumber != 1 {
@@ -167,18 +188,12 @@ func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
 			w.WriteHeader(400)
 			return
 		}
-		response := body
+		response := raw
 		if request.AfterRevision != 0 {
-			response.SnapshotRequired = false
-			response.AfterRevision = body.Policy.VisitorPolicyRevision
-			response.Policy.VisitorPolicyRevision = math.MaxInt64
-			response.Revisions = make([]int64, 256)
-			for index := range response.Revisions {
-				response.Revisions[index] = response.AfterRevision + int64(index) + 1
-			}
+			response = deltaRaw
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if err := json.NewEncoder(w).Encode(response); err != nil {
+		if _, err := w.Write(response); err != nil {
 			t.Error(err)
 		}
 	}))
