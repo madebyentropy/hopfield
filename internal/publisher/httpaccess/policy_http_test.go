@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -181,6 +182,7 @@ func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var closing atomic.Bool
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request controlv1.PublisherVisitorPolicyRequest
 		if json.NewDecoder(r.Body).Decode(&request) != nil || request.Resource != body.Policy.Resource || request.RunId != "srun_0123456789abcdefghijkl" || request.RunNumber != 1 {
@@ -193,7 +195,7 @@ func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
 			response = deltaRaw
 		}
 		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write(response); err != nil {
+		if _, err := w.Write(response); err != nil && !closing.Load() {
 			t.Error(err)
 		}
 	}))
@@ -206,7 +208,12 @@ func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
 	if err != nil {
 		t.Fatal("HTTP service rejected a large policy", err)
 	}
-	defer policy.Close()
+	defer func() {
+		// close cancels any background refresh that started after the required
+		// snapshot and delta. that request may reset its server-side write.
+		closing.Store(true)
+		policy.Close()
+	}()
 	if err := policy.Refresh(t.Context()); err != nil {
 		t.Fatal("large HTTP service delta was rejected", err)
 	}
