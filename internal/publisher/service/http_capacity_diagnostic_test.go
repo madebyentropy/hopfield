@@ -49,17 +49,24 @@ func TestServiceHTTPPhysicalCapacityDiagnostic(t *testing.T) {
 						}
 					})
 					for range 2 {
+						// each refusal retires its connection. use a new transport
+						// so this checks the shared request budget, not whether
+						// HTTP/2's GOAWAY has reached the client yet.
+						transport := client.Transport.(*http.Transport).Clone()
+						t.Cleanup(transport.CloseIdleConnections)
+						attempt := &http.Client{Transport: transport, Timeout: client.Timeout}
 						request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://preview.example.test/", nil)
 						if err != nil {
 							t.Fatal(err)
 						}
 						request.Header.Set(httpaccess.VisitorTokenHeader, token.Reveal())
-						response, err := client.Do(request)
+						response, err := attempt.Do(request)
 						if err != nil {
 							t.Fatal(err)
 						}
 						_, readErr := io.Copy(io.Discard, response.Body)
 						closeErr := response.Body.Close()
+						transport.CloseIdleConnections()
 						if err := errors.Join(readErr, closeErr); err != nil {
 							t.Fatal(err)
 						}
