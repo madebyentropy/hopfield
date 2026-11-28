@@ -8,11 +8,11 @@ import (
 	"net/url"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/naming"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/naming"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 )
 
 // Observer records a login before sending the authorization response to the browser.

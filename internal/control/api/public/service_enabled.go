@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/api/serviceaccess"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/control/api/serviceaccess"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) SetServiceEnabled(w http.ResponseWriter, r *http.Request, id controlv1.ServiceID) {

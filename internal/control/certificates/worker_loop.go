@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/dns"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
-	"github.com/tnldotdev/tnl/internal/workerloop"
+	"github.com/madebyentropy/tnl/internal/control/dns"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/workerloop"
 )
 
 const (

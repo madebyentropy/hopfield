@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 type runnerFunc func(context.Context, []byte, ...string) ([]byte, error)

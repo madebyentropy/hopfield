@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/buildinfo"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/buildinfo"
-	"github.com/tnldotdev/tnl/internal/clioutput"
 )
 
 type guideStep struct {

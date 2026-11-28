@@ -2,7 +2,7 @@ package state
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func ingressPortRanges(ranges []tcpport.Range) (pgtype.Multirange[pgtype.Range[pgtype.Int4]], error) {

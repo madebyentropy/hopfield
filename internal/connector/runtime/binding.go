@@ -7,7 +7,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // Binding is portable operator-applied scope, not authorization. authority still

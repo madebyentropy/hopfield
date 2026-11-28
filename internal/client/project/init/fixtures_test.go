@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	projectinittest "github.com/tnldotdev/tnl/internal/testutil/projectinit"
+	projectinittest "github.com/madebyentropy/tnl/internal/testutil/projectinit"
 )
 
 // these test-only adapters keep the original assertions independent of command

@@ -3,9 +3,9 @@ package resolve
 import (
 	"context"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 )
 
 func IntegrationOrigin(ctx context.Context, state *clientstate.Database, project clientproject.Project, server, namespace, purpose string) (meta.IntegrationOrigin, error) {

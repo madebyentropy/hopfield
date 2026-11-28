@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
 
 func TestIntegrationDeploymentIdentityVerificationPreservesLease(t *testing.T) {

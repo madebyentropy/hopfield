@@ -14,13 +14,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	connectorsession "github.com/tnldotdev/tnl/internal/connector/session"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/policy/visitorsubject"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	connectorsession "github.com/madebyentropy/tnl/internal/connector/session"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/policy/visitorsubject"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type deploymentOwnerFixture struct {

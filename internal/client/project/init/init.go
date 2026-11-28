@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 )
 
 type Options struct {

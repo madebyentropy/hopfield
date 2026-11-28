@@ -4,9 +4,9 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/cliflags"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/cliflags"
-	"github.com/tnldotdev/tnl/internal/failure"
 )
 
 func (a *commandApp) newClientHelpCommand() *cobra.Command {

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestPublisherHTTPLimitsAndFlagPrecedence(t *testing.T) {

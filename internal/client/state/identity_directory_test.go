@@ -19,10 +19,10 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
-	"github.com/tnldotdev/tnl/internal/client/state/certificatestore"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/state/certificatestore"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const durableTestPublisher = "pub_0123456789ABCDEFGHIJKL"

@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	clientteam "github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientteam "github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // use the existing Linux database workflow so the commands share a binary,

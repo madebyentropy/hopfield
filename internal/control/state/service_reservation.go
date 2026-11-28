@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // finish creation only after every write and deferred constraint has completed.

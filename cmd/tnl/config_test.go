@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/httpjson"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/httpjson"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestPublicationInputsRejectApplicationAuthSettings(t *testing.T) {

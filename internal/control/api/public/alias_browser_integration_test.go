@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/internal/testutil/managedcert"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/testutil/managedcert"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func publishBrowserService(t *testing.T, f *companyHTTPFixture, ctx context.Context, actor, team, member, name string, existingRelays ...map[string]controlstate.RelayLease) (controlstate.ServiceRecord, controlstate.ServiceHTTPRun) {

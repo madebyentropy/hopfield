@@ -5,11 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/tcptarget"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 // TargetPlan contains captured target configuration only. foreground,

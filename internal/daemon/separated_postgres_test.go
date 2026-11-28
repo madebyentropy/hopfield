@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const postgresLoadTarget = "postgres-target:5432"

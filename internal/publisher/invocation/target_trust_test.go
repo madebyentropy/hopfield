@@ -12,12 +12,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestConfiguredServiceTrustUsesPortablePEMAndVerifiedHostname(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func TestCheckConnectorPermissionReturnsOnlyCurrentSignedFacts(t *testing.T) {

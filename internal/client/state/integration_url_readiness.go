@@ -5,8 +5,8 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // MarkIntegrationURLReady renews one locally ready integration service run.

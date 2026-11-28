@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func fixture(t *testing.T) File {

@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/config"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/config"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func TestDeclarationNormalizesOnlyItsOwnedAccess(t *testing.T) {

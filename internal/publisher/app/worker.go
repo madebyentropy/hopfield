@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
 )
 
 type Configuration struct {

@@ -6,9 +6,9 @@ import (
 	"io"
 	"os"
 
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
 )
 
 func runAliasChoice(ctx context.Context, flags aliasChoiceCommand, project projectConfiguration, use, force bool, stdout, stderr io.Writer) error {

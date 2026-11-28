@@ -5,7 +5,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 var ErrWebhookOwned = errors.New("another running tunnel is selected for this webhook")

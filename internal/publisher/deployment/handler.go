@@ -8,13 +8,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/requestlimit"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type HandlerControl interface {

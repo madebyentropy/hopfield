@@ -5,7 +5,7 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
 )
 
 func TestGitLabWorkloadTrustPinsProjectAndInstance(t *testing.T) {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/netip"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // native transports retain the same applied IP restriction. HTTP publishers

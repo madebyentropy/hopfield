@@ -19,9 +19,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestSeparatedRuntimeComponent(t *testing.T) {

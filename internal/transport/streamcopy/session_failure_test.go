@@ -12,8 +12,8 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 func copyYamuxPair(t *testing.T) (muxsession.Session, muxsession.Session, func() error) {

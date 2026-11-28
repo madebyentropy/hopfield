@@ -9,9 +9,9 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 type ConnectorPeerPairDelivery struct {

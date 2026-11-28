@@ -10,7 +10,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 type roundTrip func(*http.Request) (*http.Response, error)

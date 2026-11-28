@@ -8,7 +8,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 // LocalProjectIdentity keeps the checkout mapping on this machine.

@@ -11,10 +11,10 @@ import (
 	"reflect"
 	"syscall/js"
 
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	quic "github.com/quic-go/quic-go"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 )
 
 // fixture diagnostics contain only Go type names and fixed failure markers,

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 // these are validated payload views of the persisted work DTOs, not new stored

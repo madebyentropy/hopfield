@@ -6,8 +6,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 var errSourceProofReplay = errors.New("visitor source proof was already used or is too old")

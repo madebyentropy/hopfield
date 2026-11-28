@@ -14,15 +14,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/visitorsubject"
+	"github.com/madebyentropy/tnl/internal/testutil/connectorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/policy/visitorsubject"
-	"github.com/tnldotdev/tnl/internal/testutil/connectorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // the fixture supplies authority replies and connector packet acceptance. the

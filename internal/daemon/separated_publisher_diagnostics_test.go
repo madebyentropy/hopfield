@@ -17,7 +17,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 var postgresLoadDiagnostics = flag.String("tnl-postgres-load-diagnostics", "off", "publisher diagnostics: off, metrics, cpu, contention, or trace; use separate diagnostic runs")

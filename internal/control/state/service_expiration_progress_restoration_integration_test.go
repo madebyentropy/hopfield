@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func TestIntegrationExpirationProgressRestoredBusyAuthorityWriter(t *testing.T) {

@@ -15,12 +15,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"golang.org/x/sys/unix"
 )
 

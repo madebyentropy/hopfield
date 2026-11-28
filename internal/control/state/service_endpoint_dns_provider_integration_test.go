@@ -11,8 +11,8 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
 	"github.com/aws/aws-sdk-go-v2/service/route53/types"
-	"github.com/tnldotdev/tnl/internal/control/dns"
-	"github.com/tnldotdev/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/control/dns"
+	"github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestIntegrationServiceEndpointDNSHandoffPreservesCleanupOwner(t *testing.T) {

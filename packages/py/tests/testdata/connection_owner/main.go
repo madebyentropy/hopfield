@@ -24,9 +24,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgproto3"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 type backend struct {

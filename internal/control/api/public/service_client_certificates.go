@@ -5,8 +5,8 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/observability"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) IssueServiceClientCertificate(w http.ResponseWriter, r *http.Request, service controlv1.ServiceID) {

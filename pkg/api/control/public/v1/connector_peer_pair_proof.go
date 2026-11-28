@@ -1,6 +1,6 @@
 package controlv1
 
-import "github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+import "github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 
 // ConnectorPeerPairProof converts the generated HTTP fields to the handwritten
 // signing value. this is an adapter: tunnelv1 owns validation and v1 bytes.

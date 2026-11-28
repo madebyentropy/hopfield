@@ -6,10 +6,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func TestServiceRoutingSourceProofWithUnequalConfirmationLatency(t *testing.T) {

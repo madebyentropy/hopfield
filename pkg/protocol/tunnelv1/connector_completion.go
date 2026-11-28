@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"io"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 const ConnectorVisitorCompleted StreamKind = "connector_visitor_completed"

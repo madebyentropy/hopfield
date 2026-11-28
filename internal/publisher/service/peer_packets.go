@@ -6,11 +6,11 @@ import (
 	"errors"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/security/tlspolicy"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/security/tlspolicy"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 // reject an unnegotiated QUIC candidate before its single-use publisher hello.

@@ -8,14 +8,14 @@ import (
 
 	"github.com/spf13/cobra"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/client/project/resolve"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/publisher/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/client/project/resolve"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/publisher/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type applyCommand struct {

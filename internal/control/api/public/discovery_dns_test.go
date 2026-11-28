@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestControlDiscoverySeparatesServiceAndRelayDNSAutomation(t *testing.T) {

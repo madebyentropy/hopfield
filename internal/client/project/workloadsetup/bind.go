@@ -10,11 +10,11 @@ import (
 	"slices"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/githubmetadata"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/httpclient"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/githubmetadata"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/httpclient"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var ErrBinding = errors.New("workload setup could not bind the selected platform identity; check provider authentication and project selection")

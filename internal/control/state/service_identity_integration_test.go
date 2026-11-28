@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 func TestIntegrationWebsiteAndOIDCShareIdentityAndMemberships(t *testing.T) {

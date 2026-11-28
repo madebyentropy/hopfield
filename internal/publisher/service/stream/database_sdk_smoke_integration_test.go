@@ -18,12 +18,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/config"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/config"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 // a prepared SDK connection runs one query against the disposable TLS provider.

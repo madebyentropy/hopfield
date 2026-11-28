@@ -12,14 +12,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestInvocationExhaustedCleanupCanExplicitlyRetryExactAllocation(t *testing.T) {

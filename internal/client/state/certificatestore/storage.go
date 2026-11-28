@@ -12,7 +12,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // Scope is the exact ownership recorded inside every certificate snapshot.

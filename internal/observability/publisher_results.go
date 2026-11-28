@@ -3,8 +3,8 @@ package observability
 import (
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // tunnel failures expose only their closed protocol code, avoiding an import

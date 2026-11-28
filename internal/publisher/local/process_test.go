@@ -14,16 +14,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func processFixture(t *testing.T) (clientproject.Project, *clientstate.Database, []byte, string) {

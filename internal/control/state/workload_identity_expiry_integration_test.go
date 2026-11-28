@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/workloadproof"
+	"github.com/madebyentropy/tnl/internal/security/workloadproof"
 )
 
 func TestIntegrationWorkloadIdentityExpiryAndRefresh(t *testing.T) {

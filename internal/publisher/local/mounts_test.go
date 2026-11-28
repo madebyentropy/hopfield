@@ -17,15 +17,15 @@ import (
 	"testing"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/publishingtest"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/publishingtest"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func appWorkflowTLSTarget(t *testing.T) (string, string, <-chan struct{}) {

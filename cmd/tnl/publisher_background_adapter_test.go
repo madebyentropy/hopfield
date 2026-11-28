@@ -4,8 +4,8 @@ import (
 	"context"
 	"io"
 
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
 )
 
 // keep flag-selection assertions on the command adapter while exercising the

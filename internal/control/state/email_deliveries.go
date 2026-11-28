@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/failure"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
 )
 
 func emailPayloadContext(id string) string {

@@ -8,8 +8,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 var ErrConnectorPermissionRejected = errors.New("connector permission renewal rejected")

@@ -12,12 +12,12 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 type httpAdmissionTestConn struct {

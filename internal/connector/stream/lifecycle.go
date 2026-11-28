@@ -3,8 +3,8 @@ package stream
 import (
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 )
 
 // MetadataReloadError ends a runner whose approved record is stale. callers

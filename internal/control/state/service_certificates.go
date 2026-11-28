@@ -12,11 +12,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func serviceCertificatePlan(ctx context.Context, tx pgx.Tx, service controlstatedb.ControlService, publisher, grant string, now time.Time) (CertificatePlan, error) {

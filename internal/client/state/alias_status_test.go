@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestAliasStatusIgnoresStaleReadyRunsAndRetainsStoppedDefault(t *testing.T) {

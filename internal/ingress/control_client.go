@@ -5,9 +5,9 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 func (c *HTTPControlClient) ReadIngressPoolPorts(ctx context.Context, pool string, retry time.Duration) (tcpport.Inventory, error) {

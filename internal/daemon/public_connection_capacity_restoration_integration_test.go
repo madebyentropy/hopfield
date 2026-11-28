@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestIntegrationPublicConnectionCapacityRestoration(t *testing.T) {

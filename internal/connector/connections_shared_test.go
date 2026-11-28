@@ -27,15 +27,15 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/testutil/connectorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil/connectorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var sharedOwnerFixture = flag.String("tnl-shared-owner-fixture", "", "private local shared-owner fixture path")

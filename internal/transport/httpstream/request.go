@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/applicationlimits"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 type requestBodyKey struct{}

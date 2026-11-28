@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func TestServiceHostnameDescendantsRetainMembershipOwnership(t *testing.T) {

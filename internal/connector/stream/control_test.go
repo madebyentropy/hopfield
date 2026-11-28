@@ -14,12 +14,12 @@ import (
 	"testing"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/policy/visitorsubject"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/visitorsubject"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func adapterFixture(t *testing.T, identity string, handler func(*clientstate.Store, http.ResponseWriter, *http.Request)) (Control, *clientstate.Store) {

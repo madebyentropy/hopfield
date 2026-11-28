@@ -18,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/publishingtest"
-	"github.com/tnldotdev/tnl/internal/publisher/local"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/publishingtest"
+	"github.com/madebyentropy/tnl/internal/publisher/local"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestWaitUsesActualOwnerAndFreshPublicTargetProbe(t *testing.T) {

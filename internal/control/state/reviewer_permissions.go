@@ -7,8 +7,8 @@ import (
 	"net/netip"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // feedback may combine a verified browser author with service-scoped share

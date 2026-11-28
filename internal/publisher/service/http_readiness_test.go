@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/publisher/requestlimit"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestServiceHTTPReadinessDeadlineReleasesOnlyItsProbe(t *testing.T) {

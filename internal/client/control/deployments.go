@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"strconv"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (c *Client) CreateDeployment(ctx context.Context, team, project, key string, body controlv1.CreateDeploymentRequest) (controlv1.Deployment, error) {

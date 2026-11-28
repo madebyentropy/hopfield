@@ -7,8 +7,8 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 func TestConnectorFixtureReservesUDPWhileTestingTCPFallback(t *testing.T) {

@@ -19,15 +19,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	publicapi "github.com/tnldotdev/tnl/internal/control/api/public"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	publicapi "github.com/madebyentropy/tnl/internal/control/api/public"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // the real CLI and public API own parsing, authentication, and wire validation.

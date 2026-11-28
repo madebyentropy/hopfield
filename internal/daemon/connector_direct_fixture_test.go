@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	"github.com/pion/stun/v4"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 type connectorDirectObservation struct {

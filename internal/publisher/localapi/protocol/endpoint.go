@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	api "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	api "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 type Endpoint = api.Endpoint

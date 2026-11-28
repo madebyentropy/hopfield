@@ -7,10 +7,10 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 type integrationBinarySplit struct {

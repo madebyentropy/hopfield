@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 )
 
 type separatedSnapshot struct {

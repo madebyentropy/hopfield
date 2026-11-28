@@ -4,10 +4,10 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (s *service) ReadIngressServices(ctx context.Context, id string, body ingressv1.IngressLeaseIdentity) (ingressv1.IngressServices, error) {

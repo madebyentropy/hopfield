@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/observability"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/observability"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 type daemon struct {

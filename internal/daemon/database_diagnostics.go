@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 // database activity is served only on the private observability listener.

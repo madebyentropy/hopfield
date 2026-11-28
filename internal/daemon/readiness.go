@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 func (d *daemon) ready(ctx context.Context, role daemonconfig.Role, now time.Time) error {

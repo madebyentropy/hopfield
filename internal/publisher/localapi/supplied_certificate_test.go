@@ -7,10 +7,10 @@ import (
 	"sync/atomic"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	localv1 "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	localv1 "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 func TestSuppliedCertificateRenewalRequiresExactInvocationOwner(t *testing.T) {

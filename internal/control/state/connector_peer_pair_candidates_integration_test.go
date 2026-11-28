@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func assertConnectorPairCandidatePages(t *testing.T, d *Database, pair ConnectorPeerPair, run ServiceRunState, now time.Time) {

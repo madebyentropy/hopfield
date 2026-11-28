@@ -9,11 +9,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/background"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/publisher/demo"
+	"github.com/madebyentropy/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/publisher/demo"
 )
 
 type publishEventType string

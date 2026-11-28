@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) RebindConnectorPeerPair(w http.ResponseWriter, r *http.Request, serviceID controlv1.ServiceID, pairID string) {

@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func appliedCertificateRequest(e restoredCertificateEnvironment, project string, applied AppliedProjectConfiguration, now time.Time) ApplyProjectConfigurationRequest {

@@ -3,7 +3,7 @@ package installed
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestInstalledJobKindProtocolMatrix(t *testing.T) {

@@ -6,9 +6,9 @@ import (
 )
 
 func TestRemoteIdentityIgnoresTransportAndCredentials(t *testing.T) {
-	for _, remote := range []string{"git@github.com:tnldotdev/tnl.git", "ssh://git@github.com/tnldotdev/tnl.git", "https://user:secret@GitHub.com/tnldotdev/tnl/"} {
+	for _, remote := range []string{"git@github.com:madebyentropy/tnl.git", "ssh://git@github.com/madebyentropy/tnl.git", "https://user:secret@GitHub.com/madebyentropy/tnl/"} {
 		got, err := NormalizeGitRemote(remote)
-		if err != nil || got != "github.com/tnldotdev/tnl" {
+		if err != nil || got != "github.com/madebyentropy/tnl" {
 			t.Fatalf("remote = %q: %v", got, err)
 		}
 		public, err := SanitizeGitRemote(remote)

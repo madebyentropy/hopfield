@@ -8,7 +8,7 @@ import (
 	"slices"
 	"testing"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestRelayChallengeManagerReconcilesDurablePresentationSet(t *testing.T) {

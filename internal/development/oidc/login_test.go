@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	controloidc "github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/development/oidc"
+	controloidc "github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/development/oidc"
 	"golang.org/x/net/html"
 )
 

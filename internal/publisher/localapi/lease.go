@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
 )
 
 // LeaseClient is owned by one CLI invocation. Resolve rereads private discovery

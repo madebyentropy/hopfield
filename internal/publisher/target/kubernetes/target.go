@@ -10,7 +10,7 @@ import (
 	"net/url"
 	"strconv"
 
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 var ErrCluster = errors.New("kubernetes cluster discovery returned an invalid HTTPS endpoint or cluster CA")

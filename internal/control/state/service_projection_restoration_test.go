@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 func TestServiceRestoredStoredRecordProjectionAndInvalidProtocol(t *testing.T) {

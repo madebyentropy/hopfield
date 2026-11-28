@@ -18,8 +18,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/miekg/dns"
-	"github.com/tnldotdev/tnl/internal/testutil"
 )
 
 var integrationDNSChild = flag.String("tnl-dns-child", "", "isolated DNS integration child test")

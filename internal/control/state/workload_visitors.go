@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	controlvisitor "github.com/tnldotdev/tnl/internal/control/certificates/visitor"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/visitorcert"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlvisitor "github.com/madebyentropy/tnl/internal/control/certificates/visitor"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/visitorcert"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type WorkloadService struct {

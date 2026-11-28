@@ -12,9 +12,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 var ErrInvalid = errors.New("publisher file is missing, unsafe, or invalid; check its owner, permissions, and control URL")

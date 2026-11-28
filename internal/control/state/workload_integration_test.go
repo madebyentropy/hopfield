@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/security/workloadproof"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/security/workloadproof"
 )
 
 func workloadConfiguration() ProjectConfiguration {

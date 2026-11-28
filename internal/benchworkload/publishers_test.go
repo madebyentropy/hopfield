@@ -9,9 +9,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func benchmarkTestPreparation(_ context.Context, index int, cfg publisherservice.RunConfig) (publisherservice.RunConfig, func(context.Context) error, error) {

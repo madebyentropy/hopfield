@@ -4,9 +4,9 @@ import (
 	"context"
 	"os"
 
-	"github.com/tnldotdev/tnl/internal/client/project/resolve"
-	clientserver "github.com/tnldotdev/tnl/internal/client/server"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/client/project/resolve"
+	clientserver "github.com/madebyentropy/tnl/internal/client/server"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 )
 
 const defaultServerURL = clientserver.DefaultURL

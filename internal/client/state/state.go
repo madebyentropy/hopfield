@@ -13,9 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // databaseFilename stays fixed as numbered migrations update the schema.

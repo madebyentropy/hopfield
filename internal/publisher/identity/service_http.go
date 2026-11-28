@@ -3,10 +3,10 @@ package identity
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type serviceHTTPControl interface {

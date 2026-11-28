@@ -5,8 +5,8 @@ import (
 	"errors"
 	"sync"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 type TargetSnapshot struct {

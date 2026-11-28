@@ -3,7 +3,7 @@ package transporttest
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 // QUICTransport opens one fixture-owned IPv4 socket. a dual-stack wildcard can

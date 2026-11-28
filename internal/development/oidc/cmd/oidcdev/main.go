@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/development/oidc"
+	"github.com/madebyentropy/tnl/internal/development/oidc"
 )
 
 func main() {

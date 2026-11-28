@@ -6,10 +6,10 @@ import (
 	"io"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 )
 
 // commandDiagnostic is shared by finite command failures and publish events.

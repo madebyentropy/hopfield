@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func TestIntegrationServiceAllocationKeepsDefinitionAndCurrentSigningKey(t *testing.T) {

@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestCertificateCheckpointInventoryBeyond1024Plans(t *testing.T) {

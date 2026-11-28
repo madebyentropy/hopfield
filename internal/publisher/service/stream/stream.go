@@ -12,15 +12,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
-	"github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 )
 
 var ErrEndpoint = errors.New("service TLS or visitor authorization failed")

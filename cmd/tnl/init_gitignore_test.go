@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	projectinit "github.com/tnldotdev/tnl/internal/client/project/init"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/client/project/sourcestate"
+	projectinit "github.com/madebyentropy/tnl/internal/client/project/init"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/client/project/sourcestate"
 )
 
 func initIgnoreGit(t *testing.T, root string, args ...string) string {

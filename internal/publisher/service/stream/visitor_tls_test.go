@@ -9,7 +9,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
 )
 
 type visitorTLSBrokenIO struct{ err error }

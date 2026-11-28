@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // Alias names an HTTP service serving one configured entry service.

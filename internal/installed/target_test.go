@@ -9,10 +9,10 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/config"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/config"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 func tlsFixture(t *testing.T) (*httptest.Server, []byte) {

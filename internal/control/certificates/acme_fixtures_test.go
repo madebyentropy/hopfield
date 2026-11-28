@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/certificates/acme"
+	"github.com/madebyentropy/tnl/internal/control/certificates/acme"
 )
 
 // this stub shares ACME behavior only. service and relay rules stay in their tests.

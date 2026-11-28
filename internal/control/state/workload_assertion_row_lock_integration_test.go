@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	"github.com/tnldotdev/tnl/internal/security/workloadproof"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/security/workloadproof"
 )
 
 func TestIntegrationWorkloadAssertionExpiryDuringSessionRowLock(t *testing.T) {

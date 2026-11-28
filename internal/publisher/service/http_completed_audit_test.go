@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 type completedHTTPPhysicalClose struct {

@@ -4,9 +4,9 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	ingressv1 "github.com/tnldotdev/tnl/pkg/api/control/private/ingress/v1"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
 type portInventoryStore interface {

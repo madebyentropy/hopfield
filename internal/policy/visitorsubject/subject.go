@@ -2,8 +2,8 @@
 package visitorsubject
 
 import (
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func Wire(s tunnelv1.VisitorSubject) controlv1.VisitorSubject {

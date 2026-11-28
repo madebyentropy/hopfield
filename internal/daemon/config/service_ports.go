@@ -1,6 +1,6 @@
 package config
 
-import "github.com/tnldotdev/tnl/internal/naming/tcpport"
+import "github.com/madebyentropy/tnl/internal/naming/tcpport"
 
 func (c Config) ServicePortInventory() (tcpport.Inventory, error) {
 	values := c.ServicePortRanges

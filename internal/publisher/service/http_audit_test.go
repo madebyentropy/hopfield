@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 )
 
 func TestServiceHTTPAuditUsesOnlyRunAndDecisionFacts(t *testing.T) {

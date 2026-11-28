@@ -3,7 +3,7 @@ package config
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestEmailAndWebsiteFailuresNameTheirSettings(t *testing.T) {

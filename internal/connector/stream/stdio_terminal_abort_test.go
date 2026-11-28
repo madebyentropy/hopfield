@@ -12,8 +12,8 @@ import (
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
 func TestStdioTerminalAbortOwnsPublisherStopBeforeReset(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestCheckoutRecoveryKeepsDirectoryAndLeavesChildFlagsAlone(t *testing.T) {

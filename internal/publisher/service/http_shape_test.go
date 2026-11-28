@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	"github.com/tnldotdev/tnl/internal/publisher/requestlimit"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestServiceHTTPShapePrecedesAuthorizationAndApplicationAdmission(t *testing.T) {

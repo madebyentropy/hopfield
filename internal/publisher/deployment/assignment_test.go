@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"testing"
 
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type serverDiscoveryFunc func(context.Context) (controlv1.ControlDiscovery, error)

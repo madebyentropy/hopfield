@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
 )
 
 func TestIntegrationConnectorDirectDefaultComposition(t *testing.T) {

@@ -6,8 +6,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/clioutput"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 )
 
 type telemetryCommand struct {

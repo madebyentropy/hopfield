@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
 )
 
 func TestPrivateInstallationRejectsRetiredOrBroadenedPayloadBeforeResolvingPrivileges(t *testing.T) {

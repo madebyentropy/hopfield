@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 )
 
 func main() {

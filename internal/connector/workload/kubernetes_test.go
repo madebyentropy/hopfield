@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
 )
 
 func TestKubernetesProjectedTokenSymlinkRotation(t *testing.T) {

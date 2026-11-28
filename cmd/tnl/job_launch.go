@@ -8,11 +8,11 @@ import (
 	"io"
 	"os"
 
+	"github.com/madebyentropy/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/connector"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/client/background"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/connector"
-	"github.com/tnldotdev/tnl/internal/failure"
 )
 
 func (a *commandApp) launchBackground(call commandCall, kind background.Kind, stateDir string, machine bool) error {

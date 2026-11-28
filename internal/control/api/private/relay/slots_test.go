@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 const slotToken = "private-test-slot-credential-abcdef0123456789"

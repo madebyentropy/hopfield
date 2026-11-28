@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
 	"golang.org/x/sys/unix"
 )
 

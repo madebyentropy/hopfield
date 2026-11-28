@@ -7,13 +7,13 @@ import (
 	"log/slog"
 	"strconv"
 
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/relay"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	quic "github.com/quic-go/quic-go"
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/observability/operatorlog"
-	"github.com/tnldotdev/tnl/internal/relay"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 	"go.opentelemetry.io/otel/trace"
 )
 

@@ -3,9 +3,9 @@ package local
 import (
 	"context"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
 )
 
 func (a *appRuntime) resolveRuntimeMounts(ctx context.Context, project clientproject.Project, service string) ([]publisherproxy.Mount, error) {

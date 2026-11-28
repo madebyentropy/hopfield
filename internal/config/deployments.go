@@ -6,7 +6,7 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // Project separates logical service declarations from deployment bindings.

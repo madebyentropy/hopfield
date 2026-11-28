@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (c *Client) DeploymentPublication(ctx context.Context, token, team, project, deployment, service string) (controlv1.Service, error) {

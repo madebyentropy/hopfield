@@ -11,11 +11,11 @@ import (
 	"strconv"
 	"strings"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
 )
 
 const Version = 1

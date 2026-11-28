@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 // delivery and outbox assertions moved with their owner to client/telemetry.

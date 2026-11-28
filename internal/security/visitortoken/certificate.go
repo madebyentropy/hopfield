@@ -6,7 +6,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 // CertificateURI carries a distinctly typed credential in the standard subjectAltName

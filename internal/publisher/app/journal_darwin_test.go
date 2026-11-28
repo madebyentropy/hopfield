@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 )
 
 func TestMain(m *testing.M) {

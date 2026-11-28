@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 )
 
 func TestServiceHTTPInspectionRecordsTruncatedTargetResponse(t *testing.T) {

@@ -7,7 +7,7 @@ import (
 	"os"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // net.Dialer can wrap its own cancellation sentinel instead of returning the

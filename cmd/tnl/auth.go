@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/cliflags"
 	"github.com/spf13/cobra"
-	"github.com/tnldotdev/tnl/internal/cliflags"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 	"golang.org/x/term"
 )
 

@@ -5,7 +5,7 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 const ReviewSchemaVersion = 1

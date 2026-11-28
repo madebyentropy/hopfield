@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // fixtures approve the bindings present at setup, never a rule for future names.

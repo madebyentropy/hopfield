@@ -6,12 +6,12 @@ import (
 	"slices"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	targetbinding "github.com/tnldotdev/tnl/internal/publisher/target"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	targetbinding "github.com/madebyentropy/tnl/internal/publisher/target"
 )
 
 // one resolver owns mount trust and target selection for app, named and scoped

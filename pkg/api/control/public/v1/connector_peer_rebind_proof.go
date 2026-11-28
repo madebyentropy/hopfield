@@ -1,6 +1,6 @@
 package controlv1
 
-import "github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+import "github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 
 // ConnectorPeerPairRebindProof adapts generated fields to the handwritten proof.
 // it verifies phase-specific shape, not source authentication or current authority.

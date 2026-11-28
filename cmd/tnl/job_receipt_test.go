@@ -12,10 +12,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/background"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/connector"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/connector"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 func launchBackgroundPresentation(t *testing.T, root string, kind background.Kind, ready background.Readiness, receipt func(background.Entry) error) string {

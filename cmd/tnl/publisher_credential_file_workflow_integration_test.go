@@ -15,12 +15,12 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	"github.com/tnldotdev/tnl/internal/publisher/invocation"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	"github.com/madebyentropy/tnl/internal/publisher/invocation"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationCLINamedPublisherCredentialFileWithoutPersonSession(t *testing.T) {

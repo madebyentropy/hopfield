@@ -10,10 +10,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/clioutput"
-	"github.com/tnldotdev/tnl/internal/failure"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/failure"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
 )
 
 type serviceCommand struct {

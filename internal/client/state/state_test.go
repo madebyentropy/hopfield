@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 const testServiceID = "svc_0123456789abcdefghijkl"

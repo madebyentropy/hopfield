@@ -7,13 +7,13 @@ import (
 	"os"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/connector"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/connector"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
 
 type connectionsCommand struct {

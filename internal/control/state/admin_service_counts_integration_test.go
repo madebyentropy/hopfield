@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func adminPreparedRun(t *testing.T, d *Database, service ServiceRecord, actor string, now time.Time) (PublisherIdentity, ServiceRunPreparation) {

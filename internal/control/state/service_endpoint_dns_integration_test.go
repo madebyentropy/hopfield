@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 func readyEndpointDNSServiceRun(t *testing.T, d *Database, service ServiceRecord, leases map[string]RelayLease, publisher PublisherIdentity, key string, now time.Time) (ServiceRunPreparation, ServiceRunState) {

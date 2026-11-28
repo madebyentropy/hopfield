@@ -4,10 +4,10 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestServiceTargetTrustMismatchFailsBeforeResolutionOrPublication(t *testing.T) {

@@ -17,11 +17,11 @@ import (
 	"testing/synctest"
 	"time"
 
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
-	"github.com/tnldotdev/tnl/internal/publisher/requestlimit"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
+	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // exercise the shared body owner with real HTTP/1 and HTTP/2 parsers, forwarding,

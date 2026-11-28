@@ -6,7 +6,7 @@ import (
 	"net/netip"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 // ConnectorHTTPAuthorization is one checked admission snapshot, not a credential

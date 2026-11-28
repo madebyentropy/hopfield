@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	targetsyntax "github.com/tnldotdev/tnl/internal/policy/target"
-	"github.com/tnldotdev/tnl/internal/policy/tcptarget"
+	"github.com/madebyentropy/tnl/internal/naming"
+	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
 )
 
 var composeProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)

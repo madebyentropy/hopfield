@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
 func TestDemoUsesWhiteOnDarkBranding(t *testing.T) {

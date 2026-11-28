@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 type DeploymentTarget struct {

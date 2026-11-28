@@ -12,13 +12,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 var ErrAssignment = errors.New("deployment assignment does not match the enrolled project, deployment or revision")

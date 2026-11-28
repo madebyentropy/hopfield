@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func TestConcurrentRefreshSerializesAndReusesRotatedToken(t *testing.T) {

@@ -3,8 +3,8 @@ package project
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 // CaptureTargetTrust captures portable CA material and a verified hostname.

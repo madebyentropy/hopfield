@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // TargetResolver must verify exact container identity, Compose project/service

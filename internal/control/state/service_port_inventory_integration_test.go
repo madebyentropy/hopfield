@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestIntegrationServicePortInventory(t *testing.T) {

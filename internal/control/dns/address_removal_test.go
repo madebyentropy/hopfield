@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/miekg/dns"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
 )
 
 func TestExactAddressRemovalWaitsForProviderAndAuthority(t *testing.T) {

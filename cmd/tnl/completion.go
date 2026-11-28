@@ -7,11 +7,11 @@ import (
 	"slices"
 	"strings"
 
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/connector"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/spf13/cobra"
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/connector"
-	"github.com/tnldotdev/tnl/internal/naming"
 )
 
 // completionRole names the source of suggestions, not the values a command

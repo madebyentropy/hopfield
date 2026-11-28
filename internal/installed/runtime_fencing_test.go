@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/failure"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/failure"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // use the real supervisor, deployment loop and HTTP client error adapter. a synthetic

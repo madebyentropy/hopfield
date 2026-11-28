@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	api "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	api "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 func TestStrictRequestBounds(t *testing.T) {

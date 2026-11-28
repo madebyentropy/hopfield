@@ -4,7 +4,7 @@ import (
 	"io"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestPublishPostQuantumFlagOverridesProjectDefault(t *testing.T) {

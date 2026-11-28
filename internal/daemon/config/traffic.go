@@ -1,7 +1,7 @@
 package config
 
 import (
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 )
 
 func (c Config) TrafficDefaults() trafficlimits.Limits {

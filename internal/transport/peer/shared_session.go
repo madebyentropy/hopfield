@@ -5,7 +5,7 @@ import (
 	"net"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 // SharedSession owns packet registrations on a borrowed, authenticated relay

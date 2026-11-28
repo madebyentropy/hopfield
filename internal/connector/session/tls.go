@@ -8,7 +8,7 @@ import (
 	"io"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 )
 
 // StartTLS performs the protocol's visitor TLS negotiation on this exact admitted

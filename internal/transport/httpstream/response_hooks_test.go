@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func hookStreamClient(t *testing.T, target *httptest.Server, hooks httpstream.ResponseHooks, wrap func(http.Handler) http.Handler) *http.Client {

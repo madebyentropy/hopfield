@@ -6,9 +6,9 @@ import (
 	"slices"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/observability"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func (w *Worker) processAuthority(ctx context.Context, now time.Time) (_ bool, retErr error) {

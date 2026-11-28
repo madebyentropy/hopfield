@@ -10,7 +10,7 @@ import (
 	"slices"
 	"strings"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
 )
 
 func initProjectRoot(ctx context.Context, cwd string) (string, error) {

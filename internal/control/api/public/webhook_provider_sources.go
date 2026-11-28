@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/control/webhooks"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/control/webhooks"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) GetWebhookProviderSource(response http.ResponseWriter, request *http.Request, provider controlv1.WebhookProvider) {

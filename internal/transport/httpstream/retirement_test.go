@@ -14,8 +14,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestRetirementBoundsStalledHTTP1TLSResponse(t *testing.T) {

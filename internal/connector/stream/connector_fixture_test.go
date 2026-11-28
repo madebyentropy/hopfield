@@ -5,7 +5,7 @@ import (
 	"crypto/x509"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func providerCertificate(t *testing.T) ([]byte, tls.Certificate) {

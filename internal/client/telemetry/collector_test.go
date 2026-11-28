@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 type transportFunc func(*http.Request) (*http.Response, error)

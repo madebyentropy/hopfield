@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/benchworkload"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
 )
 
 func TestPostgresRequestArtifactStaysOutsideCoordination(t *testing.T) {

@@ -3,9 +3,9 @@ package targettrust
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/policy/tcptarget"
-	"github.com/tnldotdev/tnl/internal/security/rdsroots"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
+	"github.com/madebyentropy/tnl/internal/security/rdsroots"
 )
 
 // CapturePortable accepts system roots, pinned regional RDS roots, or CA-only

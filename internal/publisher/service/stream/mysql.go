@@ -13,9 +13,9 @@ import (
 	"io"
 	"net"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 )
 
 const managedMySQLSSL uint32 = 1 << 11

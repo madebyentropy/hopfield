@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"testing"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationServiceRuntimeReservesStandaloneServicePorts(t *testing.T) {

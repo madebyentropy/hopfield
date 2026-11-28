@@ -6,8 +6,8 @@ import (
 	"encoding/base64"
 	"net/http"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (c *Client) AllocateGuestDemoService(ctx context.Context, key string, body controlv1.AllocateGuestDemoServiceRequest) (controlv1.Service, error) {

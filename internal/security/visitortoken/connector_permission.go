@@ -3,7 +3,7 @@ package visitortoken
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 // CheckConnectorPermission checks signed, current connector permission facts.

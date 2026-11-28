@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func (c *Client) CreateCompanyLoginIntent(ctx context.Context, team string) (authorityv1.CompanyLoginIntent, error) {

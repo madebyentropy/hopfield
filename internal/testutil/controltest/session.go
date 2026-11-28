@@ -8,7 +8,7 @@ import (
 	"crypto/rand"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func Session(ctx context.Context, d *controlstate.Database, domain string, access, refresh time.Duration, now time.Time) (controlstate.ControlSession, error) {

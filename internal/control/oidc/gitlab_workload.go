@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // GitLabExecution retains signed job provenance, not rotating JTI or timestamps.

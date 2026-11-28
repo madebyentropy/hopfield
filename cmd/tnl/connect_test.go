@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestConnectAvailableReportsOnlyObservedRuns(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestReadinessHeadersDoNotWaitForHTMLBodyModification(t *testing.T) {

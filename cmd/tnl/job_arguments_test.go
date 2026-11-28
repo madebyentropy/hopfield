@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/client/background"
 )
 
 func TestBackgroundFlagSpellingsShareOneValue(t *testing.T) {

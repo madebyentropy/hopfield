@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/failure"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestMachineCommandFailureBeforeParsing(t *testing.T) {

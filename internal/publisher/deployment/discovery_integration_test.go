@@ -6,13 +6,13 @@ import (
 	"testing"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/observability"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	"github.com/tnldotdev/tnl/internal/testutil/deploymentdiscovery"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/observability"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	"github.com/madebyentropy/tnl/internal/testutil/deploymentdiscovery"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestSignedCloudAssignmentProductionCallbackAndTargetTLS(t *testing.T) {

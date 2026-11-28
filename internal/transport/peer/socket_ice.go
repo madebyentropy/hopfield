@@ -13,10 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	"github.com/pion/ice/v4"
 	"github.com/pion/logging"
 	"github.com/pion/stun/v4"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 const (

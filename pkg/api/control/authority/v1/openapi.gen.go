@@ -17,9 +17,9 @@ import (
 	"strings"
 	"time"
 
+	externalRef0 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
-	externalRef0 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
 // Defines values for CertificateChallengeMethod.

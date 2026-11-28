@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/failure"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func selectStateRoot(root string, create bool) (string, error) {

@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
-	clientAuth "github.com/tnldotdev/tnl/internal/client/auth"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/testutil/oidctest"
+	clientAuth "github.com/madebyentropy/tnl/internal/client/auth"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/testutil/oidctest"
 )
 
 func TestIntegrationControlProxyDeviceBrowserFlow(t *testing.T) {

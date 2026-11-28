@@ -10,15 +10,15 @@ import (
 
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/route53"
-	"github.com/tnldotdev/tnl/internal/control/certificates"
-	"github.com/tnldotdev/tnl/internal/control/dns"
-	"github.com/tnldotdev/tnl/internal/control/email"
-	"github.com/tnldotdev/tnl/internal/control/maintenance"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/control/certificates"
+	"github.com/madebyentropy/tnl/internal/control/dns"
+	"github.com/madebyentropy/tnl/internal/control/email"
+	"github.com/madebyentropy/tnl/internal/control/maintenance"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 type dnsBackend interface {

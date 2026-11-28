@@ -3,9 +3,9 @@ package stream
 import (
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func connectorConnectivityBinding(pair controlv1.ConnectorPeerPair) peer.ConnectivityBinding {

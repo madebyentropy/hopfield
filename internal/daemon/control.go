@@ -9,15 +9,15 @@ import (
 	"net/http"
 	"time"
 
-	controlauthority "github.com/tnldotdev/tnl/internal/control/api/authority"
-	controlpublic "github.com/tnldotdev/tnl/internal/control/api/public"
-	"github.com/tnldotdev/tnl/internal/control/maintenance"
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlProxy "github.com/tnldotdev/tnl/internal/control/proxy"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/observability"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlauthority "github.com/madebyentropy/tnl/internal/control/api/authority"
+	controlpublic "github.com/madebyentropy/tnl/internal/control/api/public"
+	"github.com/madebyentropy/tnl/internal/control/maintenance"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlProxy "github.com/madebyentropy/tnl/internal/control/proxy"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/observability"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func controlAPIConfigFrom(cfg daemonconfig.Config, httpClient *http.Client) controlpublic.Config {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 )
 
 func TestIntegrationPublisherCanceledStandbyHasNoFailure(t *testing.T) {

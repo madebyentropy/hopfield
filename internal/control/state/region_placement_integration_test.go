@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/region"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 func regionalRelays(t *testing.T, d *Database, now time.Time) {

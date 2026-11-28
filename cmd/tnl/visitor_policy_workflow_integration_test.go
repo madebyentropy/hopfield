@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/client/project/resolve"
+	"github.com/madebyentropy/tnl/internal/client/project/resolve"
 )
 
 func TestIntegrationCLIWorkflowPreparesVisitorPolicyBeforeIssuance(t *testing.T) {

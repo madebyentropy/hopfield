@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	projectinit "github.com/tnldotdev/tnl/internal/client/project/init"
-	projectinittest "github.com/tnldotdev/tnl/internal/testutil/projectinit"
+	projectinit "github.com/madebyentropy/tnl/internal/client/project/init"
+	projectinittest "github.com/madebyentropy/tnl/internal/testutil/projectinit"
 )
 
 func planInit(ctx context.Context, root string) (projectinit.Plan, error) {

@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func providerCertificate(t *testing.T) ([]byte, tls.Certificate) {

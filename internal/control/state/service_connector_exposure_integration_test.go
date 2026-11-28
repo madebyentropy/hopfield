@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func TestIntegrationServiceEndpointChangesRetainConnectorAuthority(t *testing.T) {

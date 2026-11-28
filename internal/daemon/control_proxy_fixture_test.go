@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	serverhttp "github.com/tnldotdev/tnl/internal/serverhttp"
+	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 // this fixture is the deployment proxy: it terminates verified public TLS and

@@ -23,16 +23,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	connectorsession "github.com/tnldotdev/tnl/internal/connector/session"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	publisherlocal "github.com/tnldotdev/tnl/internal/publisher/local"
-	publisherprotocol "github.com/tnldotdev/tnl/internal/publisher/localapi/protocol"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	connectorsession "github.com/madebyentropy/tnl/internal/connector/session"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	publisherlocal "github.com/madebyentropy/tnl/internal/publisher/local"
+	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // only socket addressing and fixture trust are attached in process. all SDK

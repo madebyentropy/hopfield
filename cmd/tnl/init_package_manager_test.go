@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	projectinit "github.com/tnldotdev/tnl/internal/client/project/init"
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
+	projectinit "github.com/madebyentropy/tnl/internal/client/project/init"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
 )
 
 func TestInitInstallsMissingPackageWithDetectedManager(t *testing.T) {

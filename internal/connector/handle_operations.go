@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/naming"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 func ReadPrepared(ctx context.Context, path, service string) (connectorruntime.Prepared, error) {

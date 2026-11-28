@@ -12,10 +12,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/api/serviceaccess"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/failure"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/control/api/serviceaccess"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (h *handler) CreateGuestDemo(response http.ResponseWriter, request *http.Request) {

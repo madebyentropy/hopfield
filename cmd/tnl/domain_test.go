@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	clientteam "github.com/tnldotdev/tnl/internal/client/team"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	clientteam "github.com/madebyentropy/tnl/internal/client/team"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func TestDomainClaimPresentation(t *testing.T) {

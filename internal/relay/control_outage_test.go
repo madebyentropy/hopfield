@@ -8,8 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/controloutage"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/internal/policy/controloutage"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 type outageRoleControl struct {

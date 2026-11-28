@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
 )
 
 func reserveSDKRequest(t *testing.T, options SDKOptions) SDKOptions {

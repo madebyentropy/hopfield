@@ -7,7 +7,7 @@ import (
 	"errors"
 	"syscall/js"
 
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 )
 
 func publisherCertificateSource(host js.Value) (func(context.Context) (publisherservice.CertificateMaterial, error), error) {

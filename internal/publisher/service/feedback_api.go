@@ -12,15 +12,15 @@ import (
 	"net/netip"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 
-	"github.com/tnldotdev/tnl/internal/browserfonts"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/httpjson"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	publisherv1 "github.com/tnldotdev/tnl/pkg/api/publisher/browser/v1"
+	"github.com/madebyentropy/tnl/internal/browserfonts"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/httpjson"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	publisherv1 "github.com/madebyentropy/tnl/pkg/api/publisher/browser/v1"
 )
 
 func (f *feedbackRuntime) reviewerAccess(request *http.Request, authorization feedbackAuthorization) (controlv1.FeedbackReviewerAccess, bool) {

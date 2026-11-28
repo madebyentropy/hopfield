@@ -8,8 +8,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	ingresspool "github.com/tnldotdev/tnl/internal/naming/ingresspool"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 )
 
 const PrimaryIngressPoolID = string(ingresspool.PrimaryID)

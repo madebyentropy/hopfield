@@ -6,10 +6,10 @@ import (
 	"strings"
 	"testing"
 
-	controlauthority "github.com/tnldotdev/tnl/internal/control/api/authority"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	controlauthority "github.com/madebyentropy/tnl/internal/control/api/authority"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationWebsiteIdentityDoesNotIssuePublishingCredentials(t *testing.T) {

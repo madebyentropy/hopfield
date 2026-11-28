@@ -8,7 +8,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const scope = "github.com/tnldotdev/tnl/internal/observability"
+const scope = "github.com/madebyentropy/tnl/internal/observability"
 const ShutdownTimeout = 5 * time.Second
 
 type ownerKey struct{}

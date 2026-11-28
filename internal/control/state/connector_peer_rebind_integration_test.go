@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func connectorRebindRequest(t *testing.T, f connectorPairFixture, pair ConnectorPeerPair, phase string, at time.Time) ConnectorPeerPairRebindRequest {

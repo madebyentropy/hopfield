@@ -8,11 +8,11 @@ import (
 	"sync/atomic"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientteam "github.com/tnldotdev/tnl/internal/client/team"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientteam "github.com/madebyentropy/tnl/internal/client/team"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestVisitorServiceSelectionNeverFallsBackToManagerInventory(t *testing.T) {

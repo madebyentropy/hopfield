@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 func TestIntegrationPrivateServiceMigrationPreservesReservations(t *testing.T) {

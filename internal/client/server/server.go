@@ -4,8 +4,8 @@ package server
 import (
 	"context"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/naming"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 const DefaultURL = naming.DefaultControlURL

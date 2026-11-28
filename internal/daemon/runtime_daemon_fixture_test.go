@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"testing"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/failure"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestRuntimeTopologyDaemonExplicitStopConsumesAcceptedDeadline(t *testing.T) {

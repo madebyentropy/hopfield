@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func TestIntegrationVisitorPolicyPublisherReadsShareTeamGuard(t *testing.T) {

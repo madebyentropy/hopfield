@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func TestServiceCertificateRestoredRoutineTwelveCaseFormationMatrix(t *testing.T) {

@@ -1,8 +1,8 @@
 package authorization
 
 import (
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 type CertificatePlan struct {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 const RuntimeEventRetention = 2048

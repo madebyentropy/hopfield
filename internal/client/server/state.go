@@ -3,7 +3,7 @@ package server
 import (
 	"context"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 )
 
 // Open resolves the selected server and returns its owned client database.

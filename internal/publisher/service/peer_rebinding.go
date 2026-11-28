@@ -3,11 +3,11 @@ package service
 import (
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	telemetryv1 "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	telemetryv1 "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 
-	"github.com/tnldotdev/tnl/internal/transport/peer"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // delivery state is separate from retained owner authority. staging and prepared

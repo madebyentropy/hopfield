@@ -9,8 +9,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/miekg/dns"
-	"github.com/tnldotdev/tnl/internal/naming"
 )
 
 type nameserverSetupError struct {

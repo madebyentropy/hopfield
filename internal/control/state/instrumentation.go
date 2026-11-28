@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 // Instrument sends completed state operations and request-pool queries to one

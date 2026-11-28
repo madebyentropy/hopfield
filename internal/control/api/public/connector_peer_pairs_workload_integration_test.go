@@ -17,14 +17,14 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	clientworkload "github.com/tnldotdev/tnl/internal/connector/workload"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
-	"github.com/tnldotdev/tnl/internal/testutil/managedcert"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientworkload "github.com/madebyentropy/tnl/internal/connector/workload"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
+	"github.com/madebyentropy/tnl/internal/testutil/managedcert"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 func exerciseWorkloadConnectorPeerPair(t *testing.T, d *controlstate.Database, job *clientworkload.Client, server *httptest.Server, actor, team, service, credential, databaseURL string) {

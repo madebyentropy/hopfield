@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 func TestTargetTrustProvenanceIsValidatedAndConfigurationFenced(t *testing.T) {

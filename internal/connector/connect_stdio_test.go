@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
 )
 
 func TestConnectStdioHalfCloseRemoteEOFAndCancellationJoin(t *testing.T) {

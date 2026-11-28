@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // SettingApplies describes ownership, independently of the source of a value.

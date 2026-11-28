@@ -10,11 +10,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/config"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/config"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"golang.org/x/sys/unix"
 )
 

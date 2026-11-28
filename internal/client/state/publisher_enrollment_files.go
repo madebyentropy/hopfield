@@ -4,7 +4,7 @@ import (
 	"context"
 	"io"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 // PublisherEnrollmentFiles stores one encrypted SDK enrollment record. the slot

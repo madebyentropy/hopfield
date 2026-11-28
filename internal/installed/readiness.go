@@ -11,13 +11,13 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type publicationReadiness struct {

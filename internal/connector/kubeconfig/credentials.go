@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	credentialv1 "k8s.io/client-go/pkg/apis/clientauthentication/v1"

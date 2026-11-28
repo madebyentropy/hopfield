@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/observability"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestIngressConstructorConcurrentMetricCollection(t *testing.T) {

@@ -11,9 +11,9 @@ import (
 	"sync"
 	"syscall/js"
 
-	"github.com/tnldotdev/tnl/internal/client/state/certificatestore"
-	"github.com/tnldotdev/tnl/internal/failure"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/state/certificatestore"
+	"github.com/madebyentropy/tnl/internal/failure"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const publisherStorageMaxBytes = 16 << 20

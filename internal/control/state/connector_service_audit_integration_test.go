@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 func TestIntegrationConnectorServiceAuditExactRunPairAndSource(t *testing.T) {

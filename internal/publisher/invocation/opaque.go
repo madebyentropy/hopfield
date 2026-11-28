@@ -5,15 +5,15 @@ import (
 	"errors"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/client/team"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/naming"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/client/team"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func opaqueNamingAvailable(discovery controlv1.ControlDiscovery) bool {

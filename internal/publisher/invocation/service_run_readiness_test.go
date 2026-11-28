@@ -12,16 +12,16 @@ import (
 	"testing"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	publisherservice "github.com/tnldotdev/tnl/internal/publisher/service"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestServiceRunReadinessReplacesTheExactBindingAndProof(t *testing.T) {

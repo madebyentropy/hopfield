@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/certificates"
+	controldns "github.com/madebyentropy/tnl/internal/control/dns"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/testutil/transporttest"
 	"github.com/miekg/dns"
-	"github.com/tnldotdev/tnl/internal/control/certificates"
-	controldns "github.com/tnldotdev/tnl/internal/control/dns"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/testutil/transporttest"
 )
 
 // only the DNS provider is local. Pebble performs DNS-01 validation against

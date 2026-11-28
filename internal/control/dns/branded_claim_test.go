@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	mdns "github.com/miekg/dns"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
 )
 
 type brandedClaimFixture struct {

@@ -18,8 +18,8 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/service/eks"
 
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
 )
 
 func TestScopedDeploymentDiscoveryDeniesAmbientAndOtherTeamBinding(t *testing.T) {

@@ -7,9 +7,9 @@ import (
 	"reflect"
 	"testing"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	publisherapp "github.com/tnldotdev/tnl/internal/publisher/app"
-	"github.com/tnldotdev/tnl/internal/testutil"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
+	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
 func TestIntegrationCLIAppObservations(t *testing.T) {

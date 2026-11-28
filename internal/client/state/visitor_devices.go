@@ -9,8 +9,8 @@ import (
 	"encoding/hex"
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // VisitorDevice is the protected per-server, per-identity Ed25519 device key.

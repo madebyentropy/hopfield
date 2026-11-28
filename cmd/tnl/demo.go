@@ -3,7 +3,7 @@ package main
 import (
 	"errors"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func prepareDemoPublish(flags *publishCommand, configPath string, interactive bool) error {

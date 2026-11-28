@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/transport/proxyproto"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/proxyproto"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // gate only the real backend TCP half-close, after all visitor bytes were read.

@@ -3,8 +3,8 @@ package controltest
 import (
 	"context"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func SaveSession(ctx context.Context, client *clientstate.Database, origin string, session controlstate.ControlSession) error {

@@ -15,8 +15,8 @@ import (
 	"regexp"
 	"syscall"
 
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	serviceconfig "github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	serviceconfig "github.com/madebyentropy/tnl/internal/config"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/sys/unix"
 	"k8s.io/apimachinery/pkg/runtime"

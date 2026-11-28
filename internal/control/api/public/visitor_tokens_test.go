@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
 )
 
 func TestVisitorTokenSourceRejectsMixedUnknownAndIncompleteVariants(t *testing.T) {

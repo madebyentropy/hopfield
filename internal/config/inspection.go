@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/observability/inspection"
 )
 
 // InspectionMode selects whether local observations are recorded.

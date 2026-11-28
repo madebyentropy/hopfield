@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"testing"
 
-	controlpublic "github.com/tnldotdev/tnl/internal/control/api/public"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/observability"
+	controlpublic "github.com/madebyentropy/tnl/internal/control/api/public"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func TestLoadPlacementWithHostnameLookup(t *testing.T) {

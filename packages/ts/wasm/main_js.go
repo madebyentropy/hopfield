@@ -10,10 +10,10 @@ import (
 	"sync"
 	"syscall/js"
 
-	"github.com/tnldotdev/tnl/internal/client/auth"
-	connectorstream "github.com/tnldotdev/tnl/internal/connector/stream"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/auth"
+	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 const chunkBytes = 64 << 10

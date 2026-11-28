@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func certificateCleanupAvailableAt(authorizations []controlstate.ACMEAuthorizationWork, certificate controlstate.IssuedCertificate, now time.Time) time.Time {

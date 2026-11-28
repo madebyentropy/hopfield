@@ -4,7 +4,7 @@ import (
 	"net/http"
 	"time"
 
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func (h *handler) GetTeamDomain(response http.ResponseWriter, request *http.Request, teamID authorityv1.TeamID, domainID authorityv1.DomainID) {

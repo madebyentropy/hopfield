@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/workloadmanifest"
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/client/project/workloadmanifest"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func TestGitLabJobTokenIsCurrentNativeInputNotBackgroundCredential(t *testing.T) {

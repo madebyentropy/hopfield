@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 )
 
 func TestProviderCatalogCannotRenewTheUpstreamExpiryWith304(t *testing.T) {

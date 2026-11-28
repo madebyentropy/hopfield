@@ -12,15 +12,15 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/madebyentropy/tnl/internal/buildinfo"
+	"github.com/madebyentropy/tnl/internal/cliflags"
+	"github.com/madebyentropy/tnl/internal/config"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/daemon"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
-	"github.com/tnldotdev/tnl/internal/buildinfo"
-	"github.com/tnldotdev/tnl/internal/cliflags"
-	"github.com/tnldotdev/tnl/internal/config"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/daemon"
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
-	"github.com/tnldotdev/tnl/internal/failure"
 )
 
 func main() {

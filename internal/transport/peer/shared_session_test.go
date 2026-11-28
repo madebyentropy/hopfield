@@ -9,7 +9,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 )
 
 func TestSharedSessionRegistersAndJoinsWithoutClosingTransport(t *testing.T) {

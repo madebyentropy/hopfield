@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/background"
+	"github.com/madebyentropy/tnl/internal/client/background"
 )
 
 type workflowCLIResult struct {

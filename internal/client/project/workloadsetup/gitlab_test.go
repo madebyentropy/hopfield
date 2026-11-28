@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 const gitLabProjectJSON = `{"id":123,"path_with_namespace":"shop/storefront","default_branch":"trunk","namespace":{"id":456,"full_path":"shop"}}`

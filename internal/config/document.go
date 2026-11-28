@@ -14,7 +14,7 @@ import (
 	"encoding/json/jsontext"
 	json "encoding/json/v2"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 const DocumentVersion = 1

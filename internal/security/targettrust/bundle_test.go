@@ -24,7 +24,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 func testCA(t *testing.T) ([]byte, tls.Certificate) {

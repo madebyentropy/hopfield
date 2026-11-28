@@ -10,9 +10,9 @@ import (
 	"sync"
 	"syscall/js"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
 )
 
 type publisherEnrollmentOptions struct {

@@ -11,8 +11,8 @@ import (
 	"strconv"
 	"syscall"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
-	"github.com/tnldotdev/tnl/internal/clioutput"
+	"github.com/madebyentropy/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/clioutput"
 )
 
 type Code string

@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 const ProbeHeader = httpstream.ReadinessProbeHeader

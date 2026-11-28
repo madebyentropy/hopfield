@@ -1,6 +1,6 @@
 package tnl
 
-import controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+import controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 
 // snapshots copy every optional field, including nested HTTP limits and trust.
 // callers cannot mutate the tunnel or another caller's snapshot through pointers.

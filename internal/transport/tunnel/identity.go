@@ -1,6 +1,6 @@
 package tunnel
 
-import "github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+import "github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 
 // ServiceForwardingRef projects assignment identity only. relay process
 // identity, lease liveness and visitor authorization remain separate checks.

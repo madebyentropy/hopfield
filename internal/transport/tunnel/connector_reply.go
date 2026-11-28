@@ -1,6 +1,6 @@
 package tunnel
 
-import "github.com/tnldotdev/tnl/internal/transport/muxsession"
+import "github.com/madebyentropy/tnl/internal/transport/muxsession"
 
 // ConnectorHelloStopped reports this exact hello's locally interrupted i/o. a
 // received rejection, independent failure, or failed owned close has no such fact.

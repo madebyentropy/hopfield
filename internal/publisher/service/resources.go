@@ -5,7 +5,7 @@ import (
 	"math"
 	"strconv"
 
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 )
 
 // ResourceLimits bounds live work in one service run. zero fields select defaults.

@@ -3,7 +3,7 @@ package state
 import (
 	"encoding/json"
 
-	"github.com/tnldotdev/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/config"
 )
 
 // reuse the app-led webhook validator and definition normal form without

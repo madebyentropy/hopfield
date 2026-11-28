@@ -4,10 +4,10 @@ import (
 	"context"
 	"sync"
 
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	quic "github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/qlog"
 	"github.com/quic-go/quic-go/qlogwriter"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 )
 
 // the real sender's STREAM_DATA_BLOCKED frames provide the saturation barrier:

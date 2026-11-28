@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/relay"
+	"github.com/madebyentropy/tnl/internal/transport/peer"
 	"github.com/pion/ice/v4"
 	"github.com/pion/stun/v4"
-	"github.com/tnldotdev/tnl/internal/relay"
-	"github.com/tnldotdev/tnl/internal/transport/peer"
 )
 
 func TestSocketICEGathersThroughRelaySTUN(t *testing.T) {

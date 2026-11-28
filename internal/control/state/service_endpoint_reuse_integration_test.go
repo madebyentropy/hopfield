@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming"
 )
 
 func TestIntegrationRetiredExplicitServiceHostnameTransfersDeployment(t *testing.T) {

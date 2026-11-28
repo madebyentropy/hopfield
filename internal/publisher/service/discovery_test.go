@@ -14,11 +14,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	"github.com/madebyentropy/tnl/internal/transport/proxyproto"
+	"github.com/madebyentropy/tnl/internal/transport/targettransport"
 	"github.com/miekg/dns"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	"github.com/tnldotdev/tnl/internal/transport/proxyproto"
-	"github.com/tnldotdev/tnl/internal/transport/targettransport"
 )
 
 type discoveryProvider func(context.Context, publisherdiscovery.Request) (publisherdiscovery.ResolvedTarget, error)

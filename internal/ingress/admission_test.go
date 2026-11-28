@@ -7,7 +7,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/ingress/clienthello"
+	"github.com/madebyentropy/tnl/internal/ingress/clienthello"
 )
 
 func TestPublicServiceConnectionClassUsesProcessCapacity(t *testing.T) {

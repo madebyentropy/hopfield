@@ -9,16 +9,16 @@ import (
 	"net/http"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	"github.com/tnldotdev/tnl/internal/control/oidc"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/control/webhooks"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/serverhttp"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/control/webhooks"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/serverhttp"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // Config contains the public API settings derived from tnld configuration.

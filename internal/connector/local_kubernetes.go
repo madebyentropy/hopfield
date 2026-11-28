@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 	"k8s.io/client-go/tools/clientcmd"
 )
 

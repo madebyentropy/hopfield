@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 // telemetry preferences fence work collected before an off/on change.

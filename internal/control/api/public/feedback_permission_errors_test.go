@@ -6,8 +6,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/policy/authorization"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/policy/authorization"
 )
 
 func TestFeedbackPermissionFailureBoundaries(t *testing.T) {

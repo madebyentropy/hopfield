@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 func loadTNLDYAML(t *testing.T, contents string) (Document, error) {

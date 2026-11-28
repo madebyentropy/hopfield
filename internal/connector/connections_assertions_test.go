@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	connectorruntime "github.com/tnldotdev/tnl/internal/connector/runtime"
-	"github.com/tnldotdev/tnl/internal/connector/workload"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
+	"github.com/madebyentropy/tnl/internal/connector/workload"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func connectionAssertionBackendFixture(t *testing.T) (*connectorConnectionBackend, authorityv1.WorkloadSession) {

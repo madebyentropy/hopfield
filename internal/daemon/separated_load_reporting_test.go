@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/madebyentropy/tnl/internal/benchworkload"
+	"github.com/madebyentropy/tnl/internal/observability"
 	dto "github.com/prometheus/client_model/go"
-	"github.com/tnldotdev/tnl/internal/benchworkload"
-	"github.com/tnldotdev/tnl/internal/observability"
 )
 
 func separatedResult(t *testing.T, name string, value any) {

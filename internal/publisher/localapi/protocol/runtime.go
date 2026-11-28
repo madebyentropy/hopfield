@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"regexp"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	api "github.com/tnldotdev/tnl/pkg/api/publisher/local/v1"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	api "github.com/madebyentropy/tnl/pkg/api/publisher/local/v1"
 )
 
 const Version = 1

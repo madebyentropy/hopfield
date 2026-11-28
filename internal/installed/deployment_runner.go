@@ -7,15 +7,15 @@ import (
 	"errors"
 	"time"
 
-	clientstate "github.com/tnldotdev/tnl/internal/client/state"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
-	"github.com/tnldotdev/tnl/internal/policy/publisherprovenance"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	"github.com/tnldotdev/tnl/internal/publisher/identity/credentialfile"
-	publisherdiscovery "github.com/tnldotdev/tnl/internal/publisher/target/discovery"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/policy/publisherprovenance"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	"github.com/madebyentropy/tnl/internal/publisher/identity/credentialfile"
+	publisherdiscovery "github.com/madebyentropy/tnl/internal/publisher/target/discovery"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // DeploymentRunner assembles the same deployment lifecycle for foreground and supervised

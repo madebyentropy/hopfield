@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/client/project/meta"
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/client/project/meta"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestInitApplyOwnsInstallEditsGenerationAndTypeWiringOrder(t *testing.T) {

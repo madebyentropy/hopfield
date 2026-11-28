@@ -7,7 +7,7 @@ import (
 	"errors"
 	"net/http"
 
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 )
 
 // LocalState uses the host-backed certificate store instead of the native

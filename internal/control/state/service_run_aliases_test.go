@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/certificateidentity"
+	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
 
 func TestRunAliasCertificatePlanKeepsOnlyApprovedNames(t *testing.T) {

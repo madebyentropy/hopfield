@@ -11,7 +11,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func (d *daemon) shutdown(timeout time.Duration) error {

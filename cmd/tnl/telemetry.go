@@ -6,11 +6,11 @@ import (
 
 	"strings"
 
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/cliflags"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 	"github.com/spf13/cobra"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/cliflags"
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	api "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 type telemetryFactory func(clienttelemetry.Config) *clienttelemetry.Collector

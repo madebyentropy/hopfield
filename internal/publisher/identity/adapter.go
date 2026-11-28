@@ -7,10 +7,10 @@ import (
 	"errors"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 var ErrScope = errors.New("publisher operation is outside the selected grant")

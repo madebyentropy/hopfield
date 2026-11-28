@@ -3,7 +3,7 @@ package stream
 import (
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 )
 
 func TestConnectorResourceSelectionUsesOneAdmissionBudget(t *testing.T) {

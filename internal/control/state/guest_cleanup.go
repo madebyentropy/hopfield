@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 // ForgetGuestPrivateState removes rate-limit digests after one hour and guest

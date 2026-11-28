@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestIntegrationInvitationEmailIsEncryptedLeasedRetriedAndScrubbed(t *testing.T) {

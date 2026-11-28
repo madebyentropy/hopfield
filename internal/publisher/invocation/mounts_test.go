@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	publisherproxy "github.com/tnldotdev/tnl/internal/publisher/proxy"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	publisherproxy "github.com/madebyentropy/tnl/internal/publisher/proxy"
 )
 
 type canceledMountResolver struct{}

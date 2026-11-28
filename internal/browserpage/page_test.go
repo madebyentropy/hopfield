@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/browserfonts"
+	"github.com/madebyentropy/tnl/internal/browserfonts"
 	"golang.org/x/net/html"
 )
 

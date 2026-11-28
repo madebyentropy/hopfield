@@ -3,7 +3,7 @@ package misuse
 import (
 	"context"
 
-	"github.com/tnldotdev/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"go.opentelemetry.io/otel/attribute"
 )
 

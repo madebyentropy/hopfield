@@ -12,7 +12,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/transport/streamcopy"
+	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
 )
 
 // use the admission and byte owners without listeners, routing or control i/o.

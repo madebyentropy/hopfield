@@ -6,7 +6,7 @@ import (
 	"net/http"
 	"time"
 
-	daemonconfig "github.com/tnldotdev/tnl/internal/daemon/config"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
 // these projections deliberately omit lease credentials, network hash keys,

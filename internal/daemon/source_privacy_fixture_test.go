@@ -4,8 +4,8 @@ import (
 	"net/netip"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/control/storagekey"
-	"github.com/tnldotdev/tnl/internal/policy/ippolicy"
+	"github.com/madebyentropy/tnl/internal/control/storagekey"
+	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 )
 
 // fixtures use one known storage key without rotation. derive the expected

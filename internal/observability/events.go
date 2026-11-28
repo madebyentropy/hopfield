@@ -4,7 +4,7 @@ import (
 	"context"
 	"time"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"go.opentelemetry.io/otel/trace"
 )
 

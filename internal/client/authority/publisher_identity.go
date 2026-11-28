@@ -7,8 +7,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
 func (c *Client) RedeemPublisherEnrollment(ctx context.Context, secret string, public ed25519.PublicKey) (authorityv1.PublisherEnrollmentResult, error) {

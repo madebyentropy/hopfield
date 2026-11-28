@@ -8,7 +8,7 @@ import (
 	"net/http/httputil"
 	"sync"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // ServeProxy keeps Go's reverse proxy responsible for HTTP and upgrade copying,

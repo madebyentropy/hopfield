@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/httpstream"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func TestProxyUsesSharedResponseHooks(t *testing.T) {

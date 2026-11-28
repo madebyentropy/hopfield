@@ -9,9 +9,9 @@ import (
 	"net"
 	"net/netip"
 
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 	proxy "github.com/pires/go-proxyproto"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
 const (

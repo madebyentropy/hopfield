@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 )
 
 func TestPublisherResourcesConcurrentPeerAdmissionAndJoinedReuse(t *testing.T) {

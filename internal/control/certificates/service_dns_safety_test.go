@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/certificates/acme"
-	"github.com/tnldotdev/tnl/internal/control/dns"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/control/certificates/acme"
+	"github.com/madebyentropy/tnl/internal/control/dns"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 )
 
 func TestServiceWorkerDNSUnavailableFailsSafely(t *testing.T) {

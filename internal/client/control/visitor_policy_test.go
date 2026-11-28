@@ -10,10 +10,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/visitorlease"
-	policyfixture "github.com/tnldotdev/tnl/internal/testutil/visitorpolicy"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
+	policyfixture "github.com/madebyentropy/tnl/internal/testutil/visitorpolicy"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestPublisherVisitorPolicyHTTPClientBeyondFormerLimits(t *testing.T) {

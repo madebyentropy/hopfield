@@ -10,9 +10,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/tnldotdev/tnl/internal/failure/diagnostic"
-	"github.com/tnldotdev/tnl/internal/naming"
-	"github.com/tnldotdev/tnl/internal/naming/tcpport"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
+	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 )
 
 // NormalizeTarget returns a canonical HTTP or HTTPS origin.

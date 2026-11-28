@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	"github.com/tnldotdev/tnl/internal/publisher/setup"
+	"github.com/madebyentropy/tnl/internal/failure"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	"github.com/madebyentropy/tnl/internal/publisher/setup"
 )
 
 func TestSystemInstallLoadsConfiguredTargetBeforeSetup(t *testing.T) {

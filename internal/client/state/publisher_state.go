@@ -12,8 +12,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/client/state/certificatestore"
-	"github.com/tnldotdev/tnl/internal/client/state/clientstatedb"
+	"github.com/madebyentropy/tnl/internal/client/state/certificatestore"
+	"github.com/madebyentropy/tnl/internal/client/state/clientstatedb"
 )
 
 // PendingPublisherEnrollment keeps one key across an interrupted one-use

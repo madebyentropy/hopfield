@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/security/rdsroots"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
+	"github.com/madebyentropy/tnl/internal/security/rdsroots"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
 )
 
 func TestDeploymentKubernetesTargetRequiresTLS(t *testing.T) {

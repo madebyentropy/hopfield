@@ -18,20 +18,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
 	"github.com/jackc/pgx/v5"
 	yamux "github.com/libp2p/go-yamux/v5"
-	controlrelay "github.com/tnldotdev/tnl/internal/control/api/private/relay"
-	controlstate "github.com/tnldotdev/tnl/internal/control/state"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/security/credentials"
-	"github.com/tnldotdev/tnl/internal/testutil"
-	"github.com/tnldotdev/tnl/internal/testutil/transporttest"
-	"github.com/tnldotdev/tnl/internal/transport/muxsession"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
-	relayv1 "github.com/tnldotdev/tnl/pkg/api/control/private/relay/v1"
-	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
+	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/testutil/transporttest"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
+	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
+	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
 // separate live relay processes in one assigned service let both real

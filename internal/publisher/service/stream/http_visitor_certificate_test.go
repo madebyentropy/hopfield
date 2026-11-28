@@ -16,12 +16,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	visitorissuer "github.com/tnldotdev/tnl/internal/control/certificates/visitor"
-	"github.com/tnldotdev/tnl/internal/publisher/httpaccess"
-	servicestream "github.com/tnldotdev/tnl/internal/publisher/service/stream"
-	"github.com/tnldotdev/tnl/internal/security/visitortoken"
-	"github.com/tnldotdev/tnl/internal/testutil/visitorfixture"
+	"github.com/madebyentropy/tnl/internal/config"
+	visitorissuer "github.com/madebyentropy/tnl/internal/control/certificates/visitor"
+	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
+	"github.com/madebyentropy/tnl/internal/security/visitortoken"
+	"github.com/madebyentropy/tnl/internal/testutil/visitorfixture"
 )
 
 func TestPublicHTTPClientCertificateSelection(t *testing.T) {

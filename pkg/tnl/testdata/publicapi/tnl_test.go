@@ -5,7 +5,7 @@ import (
 	"context"
 	"net/http"
 
-	"github.com/tnldotdev/tnl/pkg/tnl"
+	"github.com/madebyentropy/tnl/pkg/tnl"
 )
 
 // applications may prepare one identity and reuse it across publications without

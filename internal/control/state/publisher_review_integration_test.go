@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/control/state/controlstatedb"
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
-	"github.com/tnldotdev/tnl/internal/security/publisherproof"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
 
 func reviewPublisher(t *testing.T, d *Database, service ServiceRecord, editor, membershipID string, policyRevision uint64, now time.Time) (PublisherIdentity, ed25519.PrivateKey) {

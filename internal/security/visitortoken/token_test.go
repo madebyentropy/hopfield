@@ -10,7 +10,7 @@ import (
 	"time"
 
 	jose "github.com/go-jose/go-jose/v4"
-	"github.com/tnldotdev/tnl/internal/policy/visitorscope"
+	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 )
 
 func tokenFixture(t *testing.T) (ed25519.PrivateKey, Permission, View, time.Time) {

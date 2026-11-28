@@ -9,12 +9,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/config"
-	installedjobs "github.com/tnldotdev/tnl/internal/installed"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	authorityv1 "github.com/tnldotdev/tnl/pkg/api/control/authority/v1"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/config"
+	installedjobs "github.com/madebyentropy/tnl/internal/installed"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestScopedPrivateInstallCapturesTargetTrustForRuntime(t *testing.T) {

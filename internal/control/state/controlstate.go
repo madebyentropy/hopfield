@@ -17,9 +17,9 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/madebyentropy/tnl/internal/control/storagekey"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/pressly/goose/v3"
-	"github.com/tnldotdev/tnl/internal/control/storagekey"
-	"github.com/tnldotdev/tnl/internal/naming"
 )
 
 const (

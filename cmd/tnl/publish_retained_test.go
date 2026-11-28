@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestRetainedPublicationNeverFallsBackToOperatorLogin(t *testing.T) {

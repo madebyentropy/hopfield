@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func assertServiceEndpointRetryRestoration(t *testing.T, ctx context.Context, client *clientcontrol.Client, original controlv1.Service) {

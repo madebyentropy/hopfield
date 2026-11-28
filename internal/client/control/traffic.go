@@ -1,8 +1,8 @@
 package control
 
 import (
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // TrafficSelection converts explicit choices without resolving defaults or

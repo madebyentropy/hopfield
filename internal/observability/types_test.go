@@ -30,7 +30,7 @@ func TestAttributeTypeBoundaryRejectsMisuse(t *testing.T) {
 	if typecheckRace {
 		arguments = append(arguments, "-race")
 	}
-	arguments = append(arguments, "-gcflags=github.com/tnldotdev/tnl/internal/observability/testdata/typecheck=-e", "./testdata/typecheck")
+	arguments = append(arguments, "-gcflags=github.com/madebyentropy/tnl/internal/observability/testdata/typecheck=-e", "./testdata/typecheck")
 	command := exec.CommandContext(ctx, "go", arguments...)
 	output, err := command.CombinedOutput()
 	if ctx.Err() != nil {

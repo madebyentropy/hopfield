@@ -11,15 +11,15 @@ import (
 	"sync/atomic"
 	"time"
 
-	clientauthority "github.com/tnldotdev/tnl/internal/client/authority"
-	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
-	"github.com/tnldotdev/tnl/internal/client/filelock"
-	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/observability"
-	publisherdeployment "github.com/tnldotdev/tnl/internal/publisher/deployment"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	processidentity "github.com/tnldotdev/tnl/internal/publisher/processidentity"
+	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/client/filelock"
+	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/observability"
+	publisherdeployment "github.com/madebyentropy/tnl/internal/publisher/deployment"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	processidentity "github.com/madebyentropy/tnl/internal/publisher/processidentity"
 )
 
 type PublisherClients struct {

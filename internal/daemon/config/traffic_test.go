@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/ingress"
-	"github.com/tnldotdev/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/ingress"
+	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 )
 
 func TestTrafficValidationRejectsUnsafeOperatorSettings(t *testing.T) {

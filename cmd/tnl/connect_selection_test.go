@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	clientproject "github.com/tnldotdev/tnl/internal/client/project"
-	"github.com/tnldotdev/tnl/internal/config"
-	"github.com/tnldotdev/tnl/internal/failure"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestConnectKeyAndOverrideUseEffectiveServerAndTeam(t *testing.T) {

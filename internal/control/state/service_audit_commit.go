@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/tnldotdev/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 //go:embed batch/append_fresh_publisher_audit.sql

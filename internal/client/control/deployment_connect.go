@@ -4,7 +4,7 @@ import (
 	"context"
 	"net/http"
 
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func (c *Client) SelectDeploymentServiceRun(ctx context.Context, team, project, deployment, service string, source controlv1.VisitorTokenSource) (controlv1.ServiceSelection, error) {

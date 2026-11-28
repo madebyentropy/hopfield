@@ -4,7 +4,7 @@ import (
 	"errors"
 	"io"
 
-	"github.com/tnldotdev/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 const MaxConnectorPermissionBytes = 4 << 10

@@ -4,7 +4,7 @@ import (
 	"io"
 	"os"
 
-	"github.com/tnldotdev/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/publisher/target"
 )
 
 // ReadTrust bounds a selected installation trust file before changing state.

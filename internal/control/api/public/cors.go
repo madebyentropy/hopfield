@@ -3,7 +3,7 @@ package public
 import (
 	"net/http"
 
-	"github.com/tnldotdev/tnl/internal/serverhttp"
+	"github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 func portableCORSRouter(mux *http.ServeMux) *serverhttp.CredentialCORSRouter {

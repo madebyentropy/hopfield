@@ -6,12 +6,12 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/tnldotdev/tnl/internal/failure"
-	"github.com/tnldotdev/tnl/internal/policy/applicationlimits"
-	publisheridentity "github.com/tnldotdev/tnl/internal/publisher/identity"
-	targetplan "github.com/tnldotdev/tnl/internal/publisher/target"
-	"github.com/tnldotdev/tnl/internal/security/targettrust"
-	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
+	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
+	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
+	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
+	"github.com/madebyentropy/tnl/internal/security/targettrust"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // foreground publication changes only selected policy fields. its listener is a
