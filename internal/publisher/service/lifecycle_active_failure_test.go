@@ -19,6 +19,7 @@ import (
 	"testing"
 	"time"
 
+	quic "github.com/quic-go/quic-go"
 	clientcontrol "github.com/tnldotdev/tnl/internal/client/control"
 	"github.com/tnldotdev/tnl/internal/security/credentials"
 	"github.com/tnldotdev/tnl/internal/security/visitortoken"
@@ -290,7 +291,7 @@ func newActiveHTTPFailureFixture(t *testing.T, options activeHTTPFailureOptions)
 	for slot := range 2 {
 		var address string
 		if options.quic {
-			listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{})
+			listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{Config: &quic.Config{EnableDatagrams: true}})
 			if err != nil {
 				t.Fatal(err)
 			}
