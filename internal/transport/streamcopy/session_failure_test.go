@@ -8,7 +8,6 @@ import (
 	"io"
 	"net"
 	"net/http/httptrace"
-	"syscall"
 	"testing"
 	"time"
 
@@ -108,8 +107,6 @@ func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 				t.Fatal(err)
 			}
 			// join the server's stream acknowledgment before closing the socket.
-			// otherwise that write can win the session failure with EPIPE before
-			// the receive loop observes the abortive close's ECONNRESET.
 			if _, err := inbound.Write([]byte("ready")); err != nil {
 				t.Fatal(err)
 			}
@@ -118,7 +115,8 @@ func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 				t.Fatalf("stream acknowledgment barrier: %q, %v", ready, err)
 			}
 			right, _ := tcpPair(t)
-			result := startCopy(t, inbound, right, nil, nil)
+			observed := &observedYamuxRead{Stream: inbound, failure: make(chan error, 1)}
+			result := startCopy(t, observed, right, nil, nil)
 			if name == "session_reset" {
 				if err := resetSocket(); err != nil {
 					t.Fatal(err)
@@ -135,14 +133,12 @@ func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 				t.Fatalf("real reset lost its cause: %v", got.err)
 			}
 			if sessionLoss {
-				// an abrupt TCP close can produce EOF or a reset. preserve the
-				// session's exact cause instead of assuming which one wins.
-				cause := server.Err()
-				if cause == nil || !errors.Is(got.err, cause) {
-					t.Fatalf("session failure lost its cause: %v; want %v", got.err, cause)
-				}
-				if name == "session_reset" && !errors.Is(cause, syscall.ECONNRESET) {
-					t.Fatalf("abortive TCP close did not produce a reset: %v", cause)
+				// yamux can retain the writer's shutdown error on the session
+				// while closing streams with the reader's error. Copy must
+				// retain the exact error it received from the stream.
+				cause := <-observed.failure
+				if !errors.Is(cause, yamux.ErrStreamReset) || !errors.Is(got.err, cause) || server.Err() == nil {
+					t.Fatalf("session loss changed the stream cause: %v; stream %v; session %v", got.err, cause, server.Err())
 				}
 				return
 			}
@@ -172,4 +168,17 @@ func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 			}
 		})
 	}
+}
+
+type observedYamuxRead struct {
+	muxsession.Stream
+	failure chan error
+}
+
+func (s *observedYamuxRead) Read(data []byte) (int, error) {
+	n, err := s.Stream.Read(data)
+	if err != nil {
+		s.failure <- err
+	}
+	return n, err
 }
