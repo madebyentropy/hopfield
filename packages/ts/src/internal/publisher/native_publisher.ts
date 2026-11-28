@@ -6,6 +6,11 @@ import { resolveNativeBinary } from "../native/launcher.js";
 import { launchEnvironment } from "../tracing.js";
 import { serviceNameSchema } from "../values.js";
 import {
+  publisherResourcesSchema,
+  publisherResourceEnvironment,
+  type PublisherResources,
+} from "../runtime_resources.js";
+import {
   bindEnrollment,
   enrollmentSourceSchema,
   type PublisherEnrollment,
@@ -37,6 +42,7 @@ const controlSchema = z
     );
   });
 const optionsSchema = z.strictObject({
+  resources: publisherResourcesSchema.exactOptional(),
   instance: serviceNameSchema.exactOptional(),
   controlUrl: controlSchema.exactOptional(),
   enrollment: enrollmentSourceSchema.exactOptional(),
@@ -52,6 +58,7 @@ const readySchema = z.strictObject({
 const challengeSchema = z.strictObject({ type: z.literal("enrollment") });
 
 export interface PublisherOptions {
+  readonly resources?: PublisherResources;
   readonly controlUrl?: string;
   readonly instance?: string;
   readonly enrollment?: PublisherEnrollment;
@@ -87,6 +94,9 @@ export async function publisher(options: PublisherOptions = {}): Promise<Publish
   const lifetime = new AbortController();
   const startup = AbortSignal.any([lifetime.signal, AbortSignal.timeout(30_000)]);
   const environment = { ...process.env };
+  if (selected.resources !== undefined) {
+    Object.assign(environment, publisherResourceEnvironment(selected.resources));
+  }
   delete environment.TNL_ENROLLMENT_KEY;
   const child = spawn(
     resolveNativeBinary(),

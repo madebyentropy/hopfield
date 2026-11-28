@@ -47,6 +47,25 @@ func TestPrivateConnectOptionsKeepRelayTrustSeparate(t *testing.T) {
 	}
 }
 
+func TestPrivateConnectOptionsCarryConfiguredCapacityOnEitherRelay(t *testing.T) {
+	dialer := transporttest.QUICTransport(t)
+	options, err := (RunConfig{Resources: ResourceLimits{
+		Streams: 16384, HTTPPending: 2048, HTTPPendingRelay: 1024, ConnectorPeers: 512,
+	}}).connectionOptions(dialer, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	udp := options.QUIC.(muxsession.QUICConnector)
+	tcp := options.WebSocket.(muxsession.WebSocketConnector)
+	const expected = 16384 + 1024 + 512 + 2
+	if udp.Config.Config.MaxIncomingStreams != expected || tcp.Config.MaxIncomingStreams != expected {
+		t.Fatal("relay transport retained a lower ceiling than run admission")
+	}
+	if _, err := (RunConfig{Resources: ResourceLimits{ConnectorPeers: int(^uint(0) >> 1)}}).connectionOptions(dialer, nil); err == nil {
+		t.Fatal("relay stream count overflowed the transport range")
+	}
+}
+
 func TestPrivateConnectSlotPreferenceAndFallback(t *testing.T) {
 	for _, test := range []struct {
 		name      string

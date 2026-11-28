@@ -31,7 +31,7 @@ var (
 	runtimeLoadPublicURLs         = flag.Int("tnl-runtime-load-public-urls", 4, "runtime load public URL count")
 	runtimeLoadStartParallel      = flag.Int("tnl-runtime-load-start-parallel", 4, "maximum concurrently activating publishers (1-1000)")
 	runtimeLoadReadyTimeout       = flag.Duration("tnl-runtime-load-ready-timeout", 30*time.Second, "publisher readiness timeout (30s-5m)")
-	runtimeLoadCertificateWorkers = flag.Int("tnl-runtime-load-service-certificate-workers", 8, "service certificate workers per control process (1-8)")
+	runtimeLoadCertificateWorkers = flag.Int("tnl-runtime-load-service-certificate-workers", 8, "service certificate workers per control process (positive integer)")
 	runtimeLoadRPS                = flag.Int("tnl-runtime-load-rps", 16, "runtime load offered requests/second")
 	runtimeLoadDuration           = flag.Duration("tnl-runtime-load-duration", 10*time.Second, "runtime measurement window")
 	runtimeLoadWorkers            = flag.Int("tnl-runtime-load-workers", 128, "total visitor concurrency across four containers")
@@ -179,8 +179,8 @@ func separatedLoadParameters(t *testing.T) (int, int, time.Duration) {
 		if !slices.Contains([]string{"off", "metrics", "cpu", "contention", "trace"}, *postgresLoadDiagnostics) || *postgresLoadDiagnostics != "off" && *runtimeLoadDuration <= publisherDiagnosticGuard {
 			t.Fatal("invalid PostgreSQL diagnostics mode or duration")
 		}
-		if !*runtimeLoadHATopology || !*runtimeLoadCapacityOnly || *runtimeLoadPublicURLs != 1 || *runtimeLoadWorkers < 1 || *runtimeLoadWorkers > tunnel.MaxConnectorApplicationStreams || *runtimeLoadQueue != *runtimeLoadWorkers || *runtimeLoadRPS < 1 || *runtimeLoadRPS > 10000 || *runtimeLoadDuration < time.Second || *runtimeLoadDuration > 5*time.Minute || *runtimeLoadScenario != "relay-restart" || *runtimeLoadHeldStreams != 0 {
-			t.Fatalf("postgres load requires HA, capacity-only, one service, 1-%d workers, queue equal to workers, 1-10000 requests/second, 1s-5m duration, no held streams, and the baseline scenario", tunnel.MaxConnectorApplicationStreams)
+		if !*runtimeLoadHATopology || !*runtimeLoadCapacityOnly || *runtimeLoadPublicURLs != 1 || *runtimeLoadWorkers < 1 || *runtimeLoadWorkers > tunnel.DefaultConnectorApplicationStreams || *runtimeLoadQueue != *runtimeLoadWorkers || *runtimeLoadRPS < 1 || *runtimeLoadRPS > 10000 || *runtimeLoadDuration < time.Second || *runtimeLoadDuration > 5*time.Minute || *runtimeLoadScenario != "relay-restart" || *runtimeLoadHeldStreams != 0 {
+			t.Fatalf("postgres load requires HA, capacity-only, one service, 1-%d workers, queue equal to workers, 1-10000 requests/second, 1s-5m duration, no held streams, and the baseline scenario", tunnel.DefaultConnectorApplicationStreams)
 		}
 		if samples := (int64(*runtimeLoadRPS)*int64(*runtimeLoadDuration) + int64(time.Second) - 1) / int64(time.Second); samples > postgresLoadMaxSamples {
 			t.Fatalf("postgres load allows at most %d offered queries per phase; reduce RPS or duration", postgresLoadMaxSamples)
@@ -212,8 +212,8 @@ func separatedLoadParameters(t *testing.T) (int, int, time.Duration) {
 	if *runtimeLoadReadyTimeout < 30*time.Second || *runtimeLoadReadyTimeout > 5*time.Minute {
 		t.Fatal("publisher readiness timeout must be between 30s and 5m")
 	}
-	if *runtimeLoadCertificateWorkers < 1 || *runtimeLoadCertificateWorkers > 8 {
-		t.Fatal("service certificate workers must be between 1 and 8")
+	if *runtimeLoadCertificateWorkers < 1 {
+		t.Fatal("service certificate workers must be positive")
 	}
 	if rate < 4 || rate > 2000 {
 		t.Fatal("separated runtime load requests per second must be between 4 and 2000")

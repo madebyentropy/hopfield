@@ -675,7 +675,7 @@ func validateJob(job *Job) error {
 			return ErrScope
 		}
 		if !opaqueid.Valid(job.ServiceID, opaqueid.ServicePrefix) || job.TrustRevision < 1 || !job.Protocol.Valid() || job.Project == nil && job.ProjectService != "" ||
-			job.StreamCapacity < 0 || job.StreamCapacity > 4096 {
+			job.StreamCapacity < 0 || job.StreamCapacity > 1<<20 {
 			return ErrScope
 		}
 		if job.Traffic != nil {

@@ -341,6 +341,9 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 }
 
 func prepareConnectorConnection(ctx, setup context.Context, config Config, signer Signer) (_ *connectorConnection, result error) {
+	if err := config.resolveResources(nil); err != nil {
+		return nil, err
+	}
 	// select the outer relay transport here. WSS-only still carries inner QUIC.
 	if !peer.HostUDP || config.WebSocketOnly {
 		config.WebSocketOnly = true
@@ -479,7 +482,10 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 	p.transport = &quic.Transport{Conn: p.endpoint}
 	trust := tlspolicy.RequirePostQuantum(config.ServiceTLS)
 	trust.ServerName, trust.NextProtos = p.run.Endpoint.Hostname, []string{muxsession.ALPN}
-	innerConfig := tunnel.ConnectorQUICConfig()
+	innerConfig, err := p.config.Resources.QUICConfig()
+	if err != nil {
+		return nil, err
+	}
 	innerConfig.MaxIncomingStreams = -1
 	stage = "inner TLS"
 	p.connection, result = p.transport.Dial(setup, p.endpoint.RemoteAddr(), trust, innerConfig)
@@ -492,7 +498,7 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 	}
 	stage = "permission control"
 	scope := tunnelv1.ConnectorControlScope{ServiceID: p.pair.ServiceId, ServiceRunID: p.pair.ServiceRunId, RunNumber: uint64(p.pair.RunNumber), PublisherIdentityID: p.pair.PublisherIdentityId, PairID: p.pair.PairId}
-	p.permissions, result = tunnel.OpenConnectorPermissionControl(packetLife, setup, p.session, scope)
+	p.permissions, result = tunnel.OpenConnectorPermissionControl(packetLife, setup, p.session, scope, p.config.Resources.Streams)
 	if result != nil {
 		return nil, result
 	}
@@ -515,7 +521,7 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 	}
 	p.cleanup.observe(earliestConnectorDeadline(p.until, p.run.ValidUntil, p.permission.ExpiresAt))
 	stage = "application openings"
-	if result = p.fillOpenings(); result != nil {
+	if result = p.fillOpenings(setup); result != nil {
 		return nil, result
 	}
 	// the first TCP stream belongs to the actual ready pool, not a disposable
@@ -551,7 +557,7 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 			case <-life.Done():
 				return
 			case <-p.refill:
-				if err := p.fillOpenings(); err != nil {
+				if err := p.fillOpenings(p.ctx); err != nil {
 					cancel(fmt.Errorf("refill connector openings: %w", err))
 					return
 				}
@@ -650,7 +656,7 @@ func connectorOpening(signer Signer, entry tunnelv1.ConnectorPeerVisitorEntry, t
 	return entry, nil
 }
 
-func (p *connectorConnection) fillOpenings() error {
+func (p *connectorConnection) fillOpenings(ctx context.Context) error {
 	p.mu.Lock()
 	if p.recoveryState == connectorRebinding {
 		p.mu.Unlock()
@@ -660,10 +666,13 @@ func (p *connectorConnection) fillOpenings() error {
 		p.mu.Unlock()
 		return ErrServiceConnection
 	}
-	count := 64 - len(p.openings)
+	count := p.config.MaxConnections - len(p.openings)
 	run, pair, permission, source := p.run, p.pair, p.permission, p.source
+	until := earliestConnectorDeadline(p.until, p.preparedUntil, permission.ExpiresAt, run.ValidUntil)
 	p.mu.Unlock()
-	entries, err := prepareConnectorOpenings(p.signer, run, pair, permission, source, count)
+	call, stop := context.WithDeadline(ctx, until)
+	defer stop()
+	entries, err := prepareConnectorOpenings(call, p.signer, run, pair, permission, source, count)
 	if err != nil {
 		return err
 	}
@@ -672,13 +681,16 @@ func (p *connectorConnection) fillOpenings() error {
 	if !p.currentLocked() || p.permission.VisitorToken != permission.VisitorToken || p.pair.DeliveryGeneration != pair.DeliveryGeneration || p.source != source {
 		return nil // a newer background refresh owns the next pool.
 	}
-	p.openings = append(p.openings, entries[:min(len(entries), 64-len(p.openings))]...)
+	p.openings = append(p.openings, entries[:min(len(entries), p.config.MaxConnections-len(p.openings))]...)
 	return nil
 }
 
-func prepareConnectorOpenings(signer Signer, run Run, pair controlv1.ConnectorPeerPair, permission controlv1.VisitorTokenResponse, source string, count int) ([]preparedOpening, error) {
+func prepareConnectorOpenings(ctx context.Context, signer Signer, run Run, pair controlv1.ConnectorPeerPair, permission controlv1.VisitorTokenResponse, source string, count int) ([]preparedOpening, error) {
 	entries := make([]preparedOpening, 0, count)
 	for range count {
+		if err := context.Cause(ctx); err != nil {
+			return nil, err
+		}
 		visitor, err := opaqueid.New(opaqueid.VisitorConnectionPrefix)
 		if err != nil {
 			return nil, err
@@ -690,7 +702,7 @@ func prepareConnectorOpenings(signer Signer, run Run, pair controlv1.ConnectorPe
 		}
 		entries = append(entries, preparedOpening{entry, permission.ExpiresAt})
 	}
-	return entries, nil
+	return entries, context.Cause(ctx)
 }
 
 func (p *connectorConnection) watch() {
@@ -851,7 +863,7 @@ func (p *connectorConnection) refreshAuthority() error {
 	// keep the previous ready pool behind its original authority fence while
 	// background signing prepares the replacement. arrivals never see an empty
 	// refresh gap and never perform this control or signing work themselves.
-	openings, err := prepareConnectorOpenings(p.signer, next, pair, permission, p.source, 64)
+	openings, err := prepareConnectorOpenings(call, p.signer, next, pair, permission, p.source, p.config.MaxConnections)
 	if err == nil {
 		err = context.Cause(call)
 	}

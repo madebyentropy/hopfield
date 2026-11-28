@@ -100,7 +100,7 @@ func (w *ConnectorPermissionWriter) terminal(ctx context.Context, key tunnelv1.C
 		w.mu.Unlock()
 		return exchange, errors.Join(ErrConnectorTerminalMismatch, w.Err())
 	}
-	if len(w.terminals) >= MaxConnectorApplicationStreams || w.terminalNext == math.MaxUint64 {
+	if len(w.terminals) >= w.applicationLimit() || w.terminalNext == math.MaxUint64 {
 		w.mu.Unlock()
 		return exchange, errors.New("tunnel: connector terminal capacity exhausted")
 	}

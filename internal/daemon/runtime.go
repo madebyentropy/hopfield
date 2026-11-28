@@ -60,13 +60,14 @@ func Serve(ctx context.Context, cfg daemonconfig.Config) error {
 }
 
 type runtimeListeners struct {
-	control        net.Listener
-	privateControl net.Listener
-	metrics        net.Listener
-	ingress        net.Listener
-	relayInternal  net.Listener
-	relayTCP       net.Listener
-	relayUDP       net.PacketConn
+	control         net.Listener
+	privateControl  net.Listener
+	metrics         net.Listener
+	ingress         net.Listener
+	relayInternal   net.Listener
+	relayForwarding net.PacketConn
+	relayTCP        net.Listener
+	relayUDP        net.PacketConn
 }
 
 type runtimeOptions struct {
@@ -178,6 +179,7 @@ func serveRuntime(ctx context.Context, cfg daemonconfig.Config, options runtimeO
 	case daemonconfig.RoleRelay:
 		settings := relayProcessSettingsFrom(cfg)
 		settings.internalListener = options.listeners.relayInternal
+		settings.internalPacket = options.listeners.relayForwarding
 		settings.tcpListener = options.listeners.relayTCP
 		settings.udpPacket = options.listeners.relayUDP
 		settings.transportTLS, err = relayTLSConfig(cfg, nil)

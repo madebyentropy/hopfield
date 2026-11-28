@@ -10,7 +10,6 @@ import (
 	"github.com/tnldotdev/tnl/internal/security/tlspolicy"
 	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 	"github.com/tnldotdev/tnl/internal/transport/peer"
-	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
@@ -127,12 +126,16 @@ func (p *PeerSession) serveRelayPackets(ctx context.Context) error {
 	}
 	transport := &quic.Transport{Conn: packets}
 	defer transport.Close()
+	quicConfig, err := p.bound.resourceLimits().Connector.QUICConfig()
+	if err != nil {
+		return err
+	}
 	listener, err := transport.Listen(tlspolicy.RequirePostQuantum(&tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{muxsession.ALPN}, GetCertificate: func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 		if hello.ServerName != p.bound.prepared.managedHostname {
 			return nil, ErrPrivateStream
 		}
 		return p.bound.prepared.currentCertificate()
-	}}), tunnel.ConnectorQUICConfig())
+	}}), quicConfig)
 	if err != nil {
 		return err
 	}

@@ -50,13 +50,13 @@ func (t *permissionBackpressureTrace) RecordEvent(event qlogwriter.Event) {
 			continue
 		}
 		id := uint64(blocked.StreamID)
-		if id < t.first || id >= t.first+4*tunnel.MaxConnectorApplicationStreams || id%4 != 0 {
+		if id < t.first || id >= t.first+4*tunnel.DefaultConnectorApplicationStreams || id%4 != 0 {
 			continue
 		}
 		t.mu.Lock()
 		if _, seen := t.seen[id]; !seen {
 			t.seen[id] = struct{}{}
-			if len(t.seen) == tunnel.MaxConnectorApplicationStreams {
+			if len(t.seen) == tunnel.DefaultConnectorApplicationStreams {
 				close(t.allBlocked)
 			}
 		}

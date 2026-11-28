@@ -494,6 +494,8 @@ owner and retain its Task selector, tier, fixtures, and execution evidence.
   commit.
 - Test independent progress and conflicting exclusion, including expiration
   during waits, rollback, and old/new writers.
+- Every runtime limit names its resource, scope, configuration, and exhaustion
+  behavior. Exhausting new-work capacity must not terminate unrelated live work.
 
 # development workflow
 

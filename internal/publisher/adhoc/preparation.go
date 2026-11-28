@@ -118,6 +118,7 @@ func Prepare(ctx context.Context, options Options) (*Prepared, error) {
 		ShutdownDeadline:    options.ShutdownDeadline,
 		SuppliedCertificate: options.SuppliedCertificate,
 		CertificateExport:   options.CertificateExport,
+		Resources:           options.Resources,
 	}
 	return prepared, nil
 }

@@ -83,12 +83,12 @@ func TestParseServiceCertificateWorkers(t *testing.T) {
 		"--oidc-issuer", testOIDCIssuer, "--oidc-client-id", "server",
 		"--storage-key", testStorageKey,
 	}
-	for _, value := range []string{"0", "9"} {
+	for _, value := range []string{"0", "-1"} {
 		if _, err := Parse(append(base, "--service-certificate-workers", value)); err == nil {
 			t.Fatalf("service certificate worker count %s was accepted", value)
 		}
 	}
-	for _, value := range []string{"1", "8"} {
+	for _, value := range []string{"1", "8", "32"} {
 		cfg, err := Parse(append(base, "--service-certificate-workers", value))
 		if err != nil || strconv.Itoa(cfg.ServiceCertificateWorkers) != value {
 			t.Fatalf("service certificate worker count %s: config=%v error=%v", value, cfg.ServiceCertificateWorkers, err)

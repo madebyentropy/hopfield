@@ -11,6 +11,7 @@ import type { ServiceCertificate } from "../publication_certificate.js";
 export const WASM_CHUNK_BYTES = 64 * 1024;
 
 export interface WasmDeploymentOptions {
+  readonly resources?: { readonly streams?: number; readonly receive_bytes?: number };
   readonly project: string;
   readonly name: string;
   readonly credential?: string;
