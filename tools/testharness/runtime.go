@@ -23,6 +23,7 @@ import (
 	"github.com/moby/moby/api/pkg/stdcopy"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/compose"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 type runtimeHarness struct {
@@ -239,6 +240,15 @@ func runRuntime(ctx context.Context, root string) (retErr error) {
 	h.token = strings.TrimSpace(token.String())
 	if h.token == "" {
 		return errors.New("runtime coordinator token is missing")
+	}
+	// a running container can precede the coordinator's HTTP listener. wait for
+	// its published readiness before observing or injecting any fault.
+	if err := wait.ForHTTP("/v1/events/coordinator.ready").
+		WithPort("8080/tcp").
+		WithHeaders(map[string]string{"Authorization": "Bearer " + h.token}).
+		WithStartupTimeout(30*time.Second).
+		WaitUntilReady(ctx, coordinator); err != nil {
+		return fmt.Errorf("wait for runtime coordinator: %w", err)
 	}
 	return h.observe(ctx)
 }
