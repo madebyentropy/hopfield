@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/http/httptrace"
 	"syscall"
 	"testing"
 	"time"
@@ -16,7 +17,7 @@ import (
 	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 )
 
-func copyYamuxPair(t *testing.T, resetOnClose bool) (muxsession.Session, muxsession.Session) {
+func copyYamuxPair(t *testing.T) (muxsession.Session, muxsession.Session, func() error) {
 	t.Helper()
 	ca, certificate := testutil.TLSCertificate(t, []string{"relay.test"}, []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth})
 	roots := x509.NewCertPool()
@@ -62,17 +63,11 @@ func copyYamuxPair(t *testing.T, resetOnClose bool) (muxsession.Session, muxsess
 			t.Error("WSS/yamux fixture did not join")
 		}
 	})
-	dialer := new(net.Dialer)
-	if resetOnClose {
-		dialer.Control = func(_, _ string, raw syscall.RawConn) error {
-			var socketErr error
-			controlErr := raw.Control(func(fd uintptr) {
-				socketErr = syscall.SetsockoptLinger(int(fd), syscall.SOL_SOCKET, syscall.SO_LINGER, &syscall.Linger{Onoff: 1})
-			})
-			return errors.Join(controlErr, socketErr)
-		}
-	}
-	client, err := (muxsession.WebSocketConnector{TLSConfig: &tls.Config{RootCAs: roots}, Config: muxsession.WebSocketConfig{Dialer: dialer}}).Connect(ctx, muxsession.Endpoint{Address: listener.Addr().String(), ServerName: "relay.test"})
+	var connection net.Conn
+	dialCtx := httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(info httptrace.GotConnInfo) {
+		connection = info.Conn
+	}})
+	client, err := (muxsession.WebSocketConnector{TLSConfig: &tls.Config{RootCAs: roots}}).Connect(dialCtx, muxsession.Endpoint{Address: listener.Addr().String(), ServerName: "relay.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,13 +77,25 @@ func copyYamuxPair(t *testing.T, resetOnClose bool) (muxsession.Session, muxsess
 		t.Fatal(server.err)
 	}
 	t.Cleanup(func() { _ = server.session.Close() })
-	return client, server.session
+	secure, ok := connection.(*tls.Conn)
+	if !ok {
+		t.Fatalf("fixture connection is %T, want TLS", connection)
+	}
+	socket, ok := secure.NetConn().(*net.TCPConn)
+	if !ok {
+		t.Fatalf("fixture socket is %T, want TCP", secure.NetConn())
+	}
+	return client, server.session, func() error {
+		// inject the reset at the socket, before session shutdown can race it
+		// with a TLS or websocket close. cleanup still joins both sessions.
+		return errors.Join(socket.SetLinger(0), socket.Close())
+	}
 }
 
 func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 	for _, name := range []string{"stream_reset", "session_close", "session_reset"} {
 		t.Run(name, func(t *testing.T) {
-			client, server := copyYamuxPair(t, name == "session_reset")
+			client, server, resetSocket := copyYamuxPair(t)
 			sessionLoss := name != "stream_reset"
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
@@ -112,7 +119,11 @@ func TestCopyRealYamuxResetAndSessionEOFStopIdleDirection(t *testing.T) {
 			}
 			right, _ := tcpPair(t)
 			result := startCopy(t, inbound, right, nil, nil)
-			if sessionLoss {
+			if name == "session_reset" {
+				if err := resetSocket(); err != nil {
+					t.Fatal(err)
+				}
+			} else if sessionLoss {
 				if err := client.Close(); err != nil {
 					t.Fatal(err)
 				}
