@@ -34,7 +34,7 @@ jobs:
         uses: ./.github/actions/install-dependencies
 
       - name: Create Version Pull Request
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
           version: bun run changeset:version
           commit: 'chore: version package'
@@ -56,7 +56,7 @@ jobs:
         uses: ./.github/actions/install-dependencies
 
       - name: Publish to NPM
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
           publish: bun run changeset:release
         env:
