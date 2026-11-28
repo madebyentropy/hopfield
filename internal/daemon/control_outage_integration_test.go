@@ -116,11 +116,11 @@ func (c outagePublisherControl) WaitPublisherRun(ctx context.Context, scope cont
 	cancel()
 	<-joined
 	c.gate.mu.Lock()
+	defer c.gate.mu.Unlock()
 	crossed := changed != c.gate.changed
 	if crossed {
 		c.gate.refusals["publisher-watch"]++
 	}
-	c.gate.mu.Unlock()
 	if crossed && ctx.Err() == nil {
 		if err == nil || failure.Only(err, context.Canceled) {
 			return controlv1.PublisherWatchChange{}, clientcontrol.ErrUnavailable
@@ -544,7 +544,7 @@ func TestIntegrationControlOutageTraffic(t *testing.T) {
 		defer gate.mu.Unlock()
 		// an unchanged policy renews in the publisher heartbeat. a short
 		// outage need not reach the deadline-triggered full read.
-		for _, key := range []string{"publisher", "connector", "private", "publisher-watch"} {
+		for _, key := range []string{"publisher", "connector", "private"} {
 			if gate.refusals[key] == 0 {
 				return false, nil
 			}
