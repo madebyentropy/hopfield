@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { request } from "node:https";
 import { readFile } from "node:fs/promises";
-import { deployment, connect } from "@tnldotdev/tnl/node";
+import { deployment, connect } from "@madebyentropy/tnl/node";
 
 const protocol = process.argv[2];
 const name = protocol === "kubernetes" ? "cluster" : "api";

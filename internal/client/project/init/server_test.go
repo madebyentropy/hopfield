@@ -28,7 +28,7 @@ func TestInitConnectsRecognizedAPIServerEntrypoints(t *testing.T) {
 				runtime = "bun"
 			}
 			if plan.Framework != "" || plan.NeedsAppRegistration || plan.ServerPath != filepath.Join(root, "src", "index.ts") || !bytes.Equal(plan.ServerSource, []byte(test.source)) ||
-				!strings.Contains(string(plan.ServerReplacement), test.result) || !strings.Contains(string(plan.ServerReplacement), "await publication?.register(") || !strings.Contains(string(plan.ServerReplacement), "tnl.prepare(") || !strings.Contains(string(plan.ServerReplacement), "import { tnl } from '@tnldotdev/tnl/"+runtime+"'") {
+				!strings.Contains(string(plan.ServerReplacement), test.result) || !strings.Contains(string(plan.ServerReplacement), "await publication?.register(") || !strings.Contains(string(plan.ServerReplacement), "tnl.prepare(") || !strings.Contains(string(plan.ServerReplacement), "import { tnl } from '@madebyentropy/tnl/"+runtime+"'") {
 				t.Fatalf("init plan: %#v", plan)
 			}
 			if err := replaceRecognizedInitFile(plan.ServerPath, plan.ServerSource, plan.ServerReplacement); err != nil {

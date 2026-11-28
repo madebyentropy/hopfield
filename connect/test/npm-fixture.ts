@@ -13,8 +13,8 @@ if ((await readFile(path.join(source, "fixture.json"), "utf8")).includes('"npmFa
   process.stderr.write("fixture-private-npm-stderr");
   process.exit(1);
 }
-const launcher = await realpath(path.join(source, "node_modules/@tnldotdev/tnl"));
-const scope = path.join(prefix, "node_modules/@tnldotdev");
+const launcher = await realpath(path.join(source, "node_modules/@madebyentropy/tnl"));
+const scope = path.join(prefix, "node_modules/@madebyentropy");
 await mkdir(scope, { recursive: true });
 await cp(launcher, path.join(scope, "tnl"), { recursive: true });
 const native = `tnl-${process.platform}-${process.arch}`;

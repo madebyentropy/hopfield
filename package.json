@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "pnpm --filter @tnldotdev/tnl build",
+    "build": "pnpm --filter @madebyentropy/tnl build",
     "clean": "pnpm --recursive --if-present run clean",
     "format": "oxfmt --write '**/*'",
     "format:check": "oxfmt --check '**/*'",

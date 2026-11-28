@@ -5,7 +5,7 @@ import {
   type TnlConfigForServices,
   type TnlRatePeriod,
   type TnlByteSize,
-} from "@tnldotdev/tnl/config";
+} from "@madebyentropy/tnl/config";
 import { assert, assertType, expectTypeOf, test } from "vitest";
 
 function local<const Services, const Targets>(services: Services, targets: Targets) {

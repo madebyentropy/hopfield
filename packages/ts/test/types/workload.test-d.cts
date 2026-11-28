@@ -1,4 +1,4 @@
-import type * as Workload from "@tnldotdev/tnl/workload";
+import type * as Workload from "@madebyentropy/tnl/workload";
 import type * as Vitest from "vitest";
 declare const test: typeof Vitest.test;
 

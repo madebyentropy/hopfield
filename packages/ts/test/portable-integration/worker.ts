@@ -1,7 +1,7 @@
-import { client, connect, deployment } from "@tnldotdev/tnl/cloudflare";
-import { ioredis } from "@tnldotdev/tnl/adapters/ioredis";
-import { pg } from "@tnldotdev/tnl/adapters/node-postgres";
-import { postgres } from "@tnldotdev/tnl/adapters/postgres-js";
+import { client, connect, deployment } from "@madebyentropy/tnl/cloudflare";
+import { ioredis } from "@madebyentropy/tnl/adapters/ioredis";
+import { pg } from "@madebyentropy/tnl/adapters/node-postgres";
+import { postgres } from "@madebyentropy/tnl/adapters/postgres-js";
 import { sql as query } from "drizzle-orm";
 import { drizzle as pgDrizzle } from "drizzle-orm/node-postgres";
 import { drizzle as postgresDrizzle } from "drizzle-orm/postgres-js";

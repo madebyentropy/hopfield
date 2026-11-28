@@ -33,7 +33,7 @@ import { MAX_FALLBACK_HOSTS } from "./audience.ts";
 import { readBytes, readJSON } from "../release.ts";
 import { INVITATION_PATH, READY_HEADER, invitationSchema } from "../enrollment.ts";
 import { hostTarget, INVITATION_ACK_MS, STARTUP_MS, UPLOAD_BYTES, UPLOAD_MS } from "../policy.ts";
-import type { ExportedCertificate } from "@tnldotdev/tnl";
+import type { ExportedCertificate } from "@madebyentropy/tnl";
 import {
   CERTIFICATE_PATH,
   CERTIFICATE_PROOF_PATH,

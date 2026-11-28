@@ -284,7 +284,7 @@ jobs:
           path: ${{ runner.temp }}/tnl-python-wheels
 
       - name: Publish with PyPI Trusted Publishing
-        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/tnldotdev-tnl/ "$RUNNER_TEMP/tnl-python-wheels/"*.whl
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/tnldev/ "$RUNNER_TEMP/tnl-python-wheels/"*.whl
 
   publish:
     name: Publish release

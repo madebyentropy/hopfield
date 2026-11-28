@@ -1,6 +1,6 @@
 "use client";
 
-import { tnl } from "@tnldotdev/tnl/browser";
+import { tnl } from "@madebyentropy/tnl/browser";
 
 export default function Page() {
   const metadata = tnl.services.api;

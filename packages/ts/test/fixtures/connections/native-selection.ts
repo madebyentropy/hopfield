@@ -5,8 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as z from "zod";
 import { createInterface } from "node:readline";
-import { configureWorkload } from "@tnldotdev/tnl/workload";
-import { deployment, connect, client as driverClient } from "@tnldotdev/tnl/node";
+import { configureWorkload } from "@madebyentropy/tnl/workload";
+import { deployment, connect, client as driverClient } from "@madebyentropy/tnl/node";
 
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();
 const token = (await readFile("assertion", "utf8")).trim();
@@ -34,8 +34,8 @@ const deployments = [selectedDeployment];
 const handle = () => connect(selectedDeployment, "api");
 const handles = nativeProvider ? Array.from({ length: 4 }, handle) : [handle()];
 let copy: string | undefined;
-let copiedWorkload: typeof import("@tnldotdev/tnl/workload") | undefined;
-let copiedSDK: typeof import("@tnldotdev/tnl/node") | undefined;
+let copiedWorkload: typeof import("@madebyentropy/tnl/workload") | undefined;
+let copiedSDK: typeof import("@madebyentropy/tnl/node") | undefined;
 const listeners = process.listenerCount("beforeExit");
 if (process.argv.includes("copies")) {
   const root = path.resolve(import.meta.dirname, "../../..");
@@ -45,7 +45,7 @@ if (process.argv.includes("copies")) {
   });
   await cp(path.join(root, "dist"), path.join(copy, "dist"), { recursive: true });
   await cp(path.join(root, "package.json"), path.join(copy, "package.json"));
-  const unbundled: typeof import("@tnldotdev/tnl/node") = await import(
+  const unbundled: typeof import("@madebyentropy/tnl/node") = await import(
     pathToFileURL(path.join(copy, "dist/node.js")).href
   );
   copiedSDK = unbundled;

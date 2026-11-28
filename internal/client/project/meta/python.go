@@ -109,7 +109,7 @@ build-backend = "hatchling.build"
 name = "tnl-project"
 version = "1.0.0"
 requires-python = ">=3.12"
-dependencies = ["tnldotdev-tnl"]
+dependencies = ["tnldev"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["tnl_project"]

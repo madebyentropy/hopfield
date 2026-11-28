@@ -22,7 +22,7 @@ const messages = {
   TNL_ACTION_VERSION_INVALID:
     "version must be an exact release version, without a v prefix or range",
   TNL_ACTION_BINARY_UNAVAILABLE:
-    "could not resolve the installed exact @tnldotdev/tnl platform binary; install locked dependencies including optional packages, or select version or cli-path explicitly",
+    "could not resolve the installed exact @madebyentropy/tnl platform binary; install locked dependencies including optional packages, or select version or cli-path explicitly",
   TNL_ACTION_BINARY_COPY_FAILED:
     "could not copy the selected native executable; check cli-path and runner temp permissions",
   TNL_ACTION_LEGAL_FILES_MISSING:

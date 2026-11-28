@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { describe, expect, it, vi } from "vitest";
-import * as http from "@tnldotdev/tnl/control";
+import * as http from "@madebyentropy/tnl/control";
 import { client as generatedClient } from "../../src/internal/management/client.gen.js";
 import {
   control,
@@ -16,7 +16,7 @@ import {
   listPublishers,
   revokePublisher,
   type Deployment,
-} from "@tnldotdev/tnl/control";
+} from "@madebyentropy/tnl/control";
 
 const project = { project_key: "shop" };
 const query = { team_id: "team-shop" };
@@ -96,7 +96,7 @@ describe("HTTP management entry point", () => {
         loader,
         "--input-type=module",
         "-e",
-        'const api = await import("@tnldotdev/tnl/control"); console.log(Object.keys(api).sort().join(","));',
+        'const api = await import("@madebyentropy/tnl/control"); console.log(Object.keys(api).sort().join(","));',
       ],
       { cwd: fileURLToPath(new URL("../../", import.meta.url)) },
     );

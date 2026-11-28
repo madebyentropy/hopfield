@@ -1,4 +1,4 @@
-import { control, createPublisherEnrollment } from "@tnldotdev/tnl/control";
+import { control, createPublisherEnrollment } from "@madebyentropy/tnl/control";
 import { INVITATION_PATH, READY_HEADER, credentialRequest, enrollmentKey } from "../enrollment.ts";
 import { readJSON } from "../release.ts";
 import {

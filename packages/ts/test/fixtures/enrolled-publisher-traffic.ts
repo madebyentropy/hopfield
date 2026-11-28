@@ -4,7 +4,7 @@ import { createPrivateKey, X509Certificate } from "node:crypto";
 import { createInterface } from "node:readline";
 
 const bun = process.argv[3] === "bun";
-const sdk = bun ? await import("@tnldotdev/tnl/bun") : await import("@tnldotdev/tnl/node");
+const sdk = bun ? await import("@madebyentropy/tnl/bun") : await import("@madebyentropy/tnl/node");
 const input = createInterface({ input: process.stdin });
 const lines = input[Symbol.asyncIterator]();
 const key = await lines.next();
@@ -29,8 +29,8 @@ const server =
 try {
   const publication =
     server === undefined
-      ? await (await import("@tnldotdev/tnl/node")).publish(owner, service, handler)
-      : await (await import("@tnldotdev/tnl/bun")).publish(owner, service, server);
+      ? await (await import("@madebyentropy/tnl/node")).publish(owner, service, handler)
+      : await (await import("@madebyentropy/tnl/bun")).publish(owner, service, server);
   if (service === "internal")
     assert.ok(!("url" in publication) && !("publisherURL" in publication));
   const snapshot = await publication.exportCertificate();

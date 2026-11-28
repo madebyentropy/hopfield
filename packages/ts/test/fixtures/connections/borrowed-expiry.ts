@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createInterface } from "node:readline";
-import { deployment, connect } from "@tnldotdev/tnl/node";
+import { deployment, connect } from "@madebyentropy/tnl/node";
 import { ownerIPC } from "../../../dist/internal/connector/connection_ipc.js";
 
 const lines = createInterface({ input: process.stdin })[Symbol.asyncIterator]();

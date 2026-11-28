@@ -22,19 +22,19 @@ export default defineConfig(({ mode }) => ({
               replacement: `${sourceDirectory}$1.ts`,
             },
             {
-              find: /^@tnldotdev\/tnl\/next$/,
+              find: /^@madebyentropy\/tnl\/next$/,
               replacement: `${sourceDirectory}next.ts`,
             },
             {
-              find: /^@tnldotdev\/tnl\/vite$/,
+              find: /^@madebyentropy\/tnl\/vite$/,
               replacement: `${sourceDirectory}vite.ts`,
             },
             {
-              find: /^@tnldotdev\/tnl\/workload$/,
+              find: /^@madebyentropy\/tnl\/workload$/,
               replacement: `${sourceDirectory}workload.ts`,
             },
             {
-              find: /^@tnldotdev\/tnl$/,
+              find: /^@madebyentropy\/tnl$/,
               replacement: `${sourceDirectory}index.ts`,
             },
           ],

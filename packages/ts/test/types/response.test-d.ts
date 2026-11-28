@@ -1,4 +1,4 @@
-import { response } from "@tnldotdev/tnl";
+import { response } from "@madebyentropy/tnl";
 import { expectTypeOf, test } from "vitest";
 
 test("the root response helper remains a standard response on native runtimes too", () => {

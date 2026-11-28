@@ -141,7 +141,7 @@ func TestInitGitignoreNestedProjectRoot(t *testing.T) {
 	initIgnoreRepository(t, root)
 	project := filepath.Join(root, "apps", "web")
 	writeInitIgnoreFixture(t, root, "package.json", `{"workspaces":["apps/*"]}`)
-	writeInitIgnoreFixture(t, project, "package.json", `{"packageManager":"npm@1","devDependencies":{"@tnldotdev/tnl":"1.0.0"}}`)
+	writeInitIgnoreFixture(t, project, "package.json", `{"packageManager":"npm@1","devDependencies":{"@madebyentropy/tnl":"1.0.0"}}`)
 	writeInitIgnoreFixture(t, project, "src/app.ts", "")
 	t.Chdir(filepath.Join(project, "src"))
 	if err := runInit(t.Context(), initCommand{NoInstall: true}, &bytes.Buffer{}, &bytes.Buffer{}); err != nil {

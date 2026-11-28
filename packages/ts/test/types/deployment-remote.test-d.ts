@@ -1,4 +1,4 @@
-import { deployment, connect, client, type TnlConnectionRegistry } from "@tnldotdev/tnl/node";
+import { deployment, connect, client, type TnlConnectionRegistry } from "@madebyentropy/tnl/node";
 import { assertType, test } from "vitest";
 
 test("remote selections preserve every supported protocol and exact logical names", async () => {

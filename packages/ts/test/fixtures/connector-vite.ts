@@ -1,5 +1,5 @@
 import { createServer } from "vite";
-import tnl from "@tnldotdev/tnl/vite";
+import tnl from "@madebyentropy/tnl/vite";
 
 // the runtime integration supplies real native IPC and reaches this Vite
 // listener through the existing control, publisher, relay, and connector fixture.

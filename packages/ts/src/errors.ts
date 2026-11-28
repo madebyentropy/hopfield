@@ -235,13 +235,13 @@ const definitions: Record<TnlErrorCode, { class: FailureClass; retry: Retry; mes
     class: "invalid",
     retry: "after_change",
     message:
-      "the native tnl package is missing; reinstall @tnldotdev/tnl without disabling optional dependencies",
+      "the native tnl package is missing; reinstall @madebyentropy/tnl without disabling optional dependencies",
   },
   "sdk.native_invalid": {
     class: "invalid",
     retry: "after_change",
     message:
-      "the native tnl package is invalid or does not match the launcher; reinstall @tnldotdev/tnl",
+      "the native tnl package is invalid or does not match the launcher; reinstall @madebyentropy/tnl",
   },
   "sdk.process_unavailable": {
     class: "unavailable",

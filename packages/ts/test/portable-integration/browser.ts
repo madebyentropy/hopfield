@@ -1,4 +1,4 @@
-import { client, connect, deployment } from "@tnldotdev/tnl/browser";
+import { client, connect, deployment } from "@madebyentropy/tnl/browser";
 import { fixtureSchema } from "./fixture.ts";
 import { installFixtureHost } from "./host.ts";
 import { runPortableIsolation, runPortableSmoke, runPortableWorkload } from "./smoke.ts";

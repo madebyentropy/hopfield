@@ -360,7 +360,7 @@ func publicFrameworkWorkspace(t *testing.T, repo, framework string) string {
 	}
 	// resolve the actual built sdk, as the local framework fixtures do, but
 	// use real native ipc instead of installing a simulated bootstrap endpoint.
-	sdk := filepath.Join(directory, "node_modules/@tnldotdev/tnl")
+	sdk := filepath.Join(directory, "node_modules/@madebyentropy/tnl")
 	if err := os.CopyFS(filepath.Join(sdk, "dist"), os.DirFS(filepath.Join(repo, "packages/ts/dist"))); err != nil {
 		t.Fatal(err)
 	}

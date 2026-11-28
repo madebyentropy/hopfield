@@ -20,10 +20,10 @@ import { nativeTargets } from "../../dist/internal/native/native-targets.js";
 import { TnlError } from "../../dist/errors.js";
 
 const targets = [
-  ["darwin", "arm64", "@tnldotdev/tnl-darwin-arm64"],
-  ["darwin", "x64", "@tnldotdev/tnl-darwin-x64"],
-  ["linux", "arm64", "@tnldotdev/tnl-linux-arm64"],
-  ["linux", "x64", "@tnldotdev/tnl-linux-x64"],
+  ["darwin", "arm64", "@madebyentropy/tnl-darwin-arm64"],
+  ["darwin", "x64", "@madebyentropy/tnl-darwin-x64"],
+  ["linux", "arm64", "@madebyentropy/tnl-linux-arm64"],
+  ["linux", "x64", "@madebyentropy/tnl-linux-x64"],
 ] as const;
 
 test("selects the native package for each supported target", () => {

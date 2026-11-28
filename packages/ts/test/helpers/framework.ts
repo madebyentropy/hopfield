@@ -83,7 +83,7 @@ export async function installRuntimeFixture(
   );
   // use the real package and a private scoped HTTP descriptor. framework startup,
   // bound listener reporting, metadata, HTTP, and HMR remain real.
-  const packageDirectory = join(directory, "node_modules", "@tnldotdev", "tnl");
+  const packageDirectory = join(directory, "node_modules", "@madebyentropy", "tnl");
   await mkdir(packageDirectory, { recursive: true });
   await cp(new URL("../../dist/", import.meta.url), join(packageDirectory, "dist"), {
     recursive: true,

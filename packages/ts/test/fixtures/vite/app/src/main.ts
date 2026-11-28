@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 
-import { tnl } from "@tnldotdev/tnl/browser";
+import { tnl } from "@madebyentropy/tnl/browser";
 
 const app = document.querySelector<HTMLDivElement>("#app");
 

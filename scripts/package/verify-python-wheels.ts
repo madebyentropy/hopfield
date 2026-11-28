@@ -23,6 +23,7 @@ for (const file of wheels) {
   });
   for (const name of legalFiles)
     assert(listing.includes(`.dist-info/licenses/${name}\n`), `${file} is missing ${name}`);
+  assert(file.startsWith("tnldev-"), "unexpected Python distribution");
 }
 const wheel = wheels.find((file) => file.endsWith(`-${wheelTag(target)}.whl`));
 assert(wheel, "missing current platform wheel");

@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deployment, publish, tnl } from "@tnldotdev/tnl/node";
+import { deployment, publish, tnl } from "@madebyentropy/tnl/node";
 
 // installed-package proof: real SDK listeners and private HTTP registration.
 // control authorization and native worker behavior have separate integration tests.

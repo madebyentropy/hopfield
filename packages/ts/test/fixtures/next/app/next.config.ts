@@ -1,4 +1,4 @@
-import { withTnl } from "@tnldotdev/tnl/next";
+import { withTnl } from "@madebyentropy/tnl/next";
 
 export default withTnl({
   async headers() {

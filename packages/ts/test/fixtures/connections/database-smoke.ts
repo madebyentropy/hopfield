@@ -4,9 +4,9 @@ import {
   connect,
   client as driverClient,
   type TnlClientFactory,
-} from "@tnldotdev/tnl/node";
-import { pg as pgAdapter } from "@tnldotdev/tnl/adapters/node-postgres";
-import { postgres } from "@tnldotdev/tnl/adapters/postgres-js";
+} from "@madebyentropy/tnl/node";
+import { pg as pgAdapter } from "@madebyentropy/tnl/adapters/node-postgres";
+import { postgres } from "@madebyentropy/tnl/adapters/postgres-js";
 import { createInterface } from "node:readline";
 import { sql as query } from "drizzle-orm";
 import { drizzle as mysqlDrizzle } from "drizzle-orm/mysql2";

@@ -4,7 +4,7 @@ import {
   client,
   type LocalConnectionRegistry,
   type LocalPostgresConnection,
-} from "@tnldotdev/tnl/node";
+} from "@madebyentropy/tnl/node";
 import { assertType, expectTypeOf, test } from "vitest";
 import type { PoolConfig } from "pg";
 

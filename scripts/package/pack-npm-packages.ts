@@ -30,7 +30,7 @@ try {
     await chmod(path.join(stage, "bin/tnl"), 0o755);
     await writeFile(
       path.join(stage, "readme.md"),
-      `# ${target.packageName}\n\nInstall @tnldotdev/tnl; it selects this binary automatically.\n`,
+      `# ${target.packageName}\n\nInstall @madebyentropy/tnl; it selects this binary automatically.\n`,
     );
     await pack(stage, "native", {
       name: target.packageName,

@@ -4,7 +4,7 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { Pool } from "pg";
 import * as z from "zod";
-import { deployment, client } from "@tnldotdev/tnl/node";
+import { deployment, client } from "@madebyentropy/tnl/node";
 
 const input = z
   .strictObject({

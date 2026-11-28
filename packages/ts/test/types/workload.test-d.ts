@@ -1,4 +1,4 @@
-import { configureWorkload, type WorkloadOptions } from "@tnldotdev/tnl/workload";
+import { configureWorkload, type WorkloadOptions } from "@madebyentropy/tnl/workload";
 import { assertType, expectTypeOf, test } from "vitest";
 import type { ServiceID, WorkloadSessionID, TransportID } from "../../src/internal/values.js";
 

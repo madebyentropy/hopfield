@@ -13,7 +13,7 @@ import {
   type Deployment,
   type DeploymentPublisher,
   type DeploymentPublisherEnrollment,
-} from "@tnldotdev/tnl/control";
+} from "@madebyentropy/tnl/control";
 
 test("HTTP operations retain canonical inputs and typed results", async () => {
   const client = control({

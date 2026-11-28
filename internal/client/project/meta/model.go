@@ -174,7 +174,7 @@ type Metadata struct {
 	Version   int                `json:"version"`
 }
 
-// PublicMetadata is the value exposed by @tnldotdev/tnl.
+// PublicMetadata is the value exposed by @madebyentropy/tnl.
 type PublicMetadata struct {
 	Worktree  *Worktree          `json:"worktree,omitempty"`
 	Namespace string             `json:"namespace"`

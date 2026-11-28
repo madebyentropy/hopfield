@@ -16,7 +16,7 @@ func TestInitPlansNextProjectWithoutRewritingExistingFrameworkConfig(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.PackageManager != "pnpm" || plan.Framework != "next" || !slices.Equal(plan.MissingPackages, []string{"@tnldotdev/tnl"}) || len(plan.NewFrameworkConfig) != 0 || !slices.Equal(plan.Actions, []string{frameworkConfigAction("next", "next.config.ts")}) {
+	if plan.PackageManager != "pnpm" || plan.Framework != "next" || !slices.Equal(plan.MissingPackages, []string{"@madebyentropy/tnl"}) || len(plan.NewFrameworkConfig) != 0 || !slices.Equal(plan.Actions, []string{frameworkConfigAction("next", "next.config.ts")}) {
 		t.Fatalf("plan = %#v", plan)
 	}
 	for _, fragment := range []string{"app:", `type: "app"`, "deployments:", "targets:", "defineConfig"} {
@@ -64,7 +64,7 @@ func TestPlanFrameworkConfigPreservesMultipleConfigs(t *testing.T) {
 	if err := planFrameworkConfig(&plan, root); err != nil {
 		t.Fatal(err)
 	}
-	want := "Configure @tnldotdev/tnl/vite in the intended framework config; multiple files were found."
+	want := "Configure @madebyentropy/tnl/vite in the intended framework config; multiple files were found."
 	if plan.NewFrameworkConfig != nil || !slices.Equal(plan.Actions, []string{want}) {
 		t.Fatalf("plan = %#v", plan)
 	}
@@ -125,7 +125,7 @@ func TestInitFrameworkWithoutDevScriptUsesAppStartup(t *testing.T) {
 	} {
 		t.Run(test.framework, func(t *testing.T) {
 			root := copyInitFixture(t, test.framework)
-			data := fmt.Sprintf(`{"devDependencies":{"@tnldotdev/tnl":"1.0.0",%s}}`, test.dependencies)
+			data := fmt.Sprintf(`{"devDependencies":{"@madebyentropy/tnl":"1.0.0",%s}}`, test.dependencies)
 			if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(data), 0o600); err != nil {
 				t.Fatal(err)
 			}

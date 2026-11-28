@@ -1,4 +1,4 @@
-import { withTnl, type NextConfigFactory } from "@tnldotdev/tnl/next";
+import { withTnl, type NextConfigFactory } from "@madebyentropy/tnl/next";
 import { expectTypeOf, test } from "vitest";
 
 test("Next accepts objects, promises, and synchronous or asynchronous factories", () => {

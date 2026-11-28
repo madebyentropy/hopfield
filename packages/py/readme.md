@@ -1,12 +1,14 @@
-# tnldotdev-tnl
+# tnldev
 
 Give a Python ASGI app a public URL with tnl. Install the [tnl CLI](https://tnl.dev/docs/releases) first, then:
 
 ```sh
-uv add tnldotdev-tnl
+uv add tnldev
 tnl auth login
 tnl publisher setup --namespace
 ```
+
+Python imports remain `tnl`.
 
 With an ASGI app named `app` in `myapp.py`, run this script with `uv run python preview.py`:
 

@@ -1,4 +1,4 @@
-import type * as SDK from "@tnldotdev/tnl/node";
+import type * as SDK from "@madebyentropy/tnl/node";
 import type * as Vitest from "vitest";
 declare const test: typeof Vitest.test;
 declare const expectTypeOf: typeof Vitest.expectTypeOf;

@@ -14,6 +14,7 @@ test.each(["1.0.0", "1.2.3-rc.4", "1.0.0-SNAPSHOT-abcdef1"])(
     );
     for (const target of nativeTargets) {
       const staged = wheelProject(config, pythonVersion(release), target);
+      expect(staged).toContain('name = "tnldev"');
       expect(staged.match(/^version = "([^"]+)"$/m)?.[1]).toBe(pythonVersion(release));
       expect(staged).toContain(`license-files = ${JSON.stringify(legalFiles)}`);
       expect(staged).toContain(`tag = "py3-none-${wheelTag(target)}"`);

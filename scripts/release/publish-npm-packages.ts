@@ -38,7 +38,7 @@ assert.equal(valid(expectedVersion), expectedVersion, "invalid expected release 
 
 const expectedPackages = [
   ...nativeTargets.map(({ packageName }) => ({ name: packageName, kind: "native" })),
-  { name: "@tnldotdev/tnl", kind: "launcher" },
+  { name: "@madebyentropy/tnl", kind: "launcher" },
 ];
 const packageDirectory = path.resolve(packageDirectoryArgument);
 const metadata = parseJSON(
@@ -95,7 +95,7 @@ async function verifyLocalPackage(entry: PackedPackage): Promise<PackedPackage> 
   );
   assert.match(
     entry.tarball,
-    /^tnldotdev-tnl(?:-(?:darwin|linux)-(?:arm64|x64))?-[0-9A-Za-z.-]+\.tgz$/,
+    /^madebyentropy-tnl(?:-(?:darwin|linux)-(?:arm64|x64))?-[0-9A-Za-z.-]+\.tgz$/,
   );
   const tarball = path.join(packageDirectory, entry.tarball);
   const data = await readFile(tarball);

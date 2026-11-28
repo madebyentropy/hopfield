@@ -20,7 +20,7 @@ func TestInitDryRunPrintsPlanWithoutEdits(t *testing.T) {
 	if err := run(t.Context(), []string{"init", "--dry-run"}, &out, &diag); err != nil {
 		t.Fatal(err)
 	}
-	for _, step := range []string{"Planned changes:\nCreate tnl.config.ts\nCreate vite.config.ts", "\npnpm add --save-dev @tnldotdev/tnl\n"} {
+	for _, step := range []string{"Planned changes:\nCreate tnl.config.ts\nCreate vite.config.ts", "\npnpm add --save-dev @madebyentropy/tnl\n"} {
 		if !strings.Contains(out.String(), step) {
 			t.Fatalf("missing plan step %q:\n%s", step, &out)
 		}
@@ -33,7 +33,7 @@ func TestInitDryRunPrintsPlanWithoutEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	plan, manual, ok := strings.Cut(out.String(), "Manual steps:\n")
-	if !ok || strings.Contains(plan, "pnpm add") || !strings.HasPrefix(manual, "pnpm add --save-dev @tnldotdev/tnl\n") {
+	if !ok || strings.Contains(plan, "pnpm add") || !strings.HasPrefix(manual, "pnpm add --save-dev @madebyentropy/tnl\n") {
 		t.Fatalf("no-install plan:\n%s", &out)
 	}
 	files, err := os.ReadDir(root)

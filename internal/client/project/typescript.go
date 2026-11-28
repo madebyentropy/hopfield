@@ -150,7 +150,7 @@ func bundleTypeScript(ctx context.Context, path string) (string, func(), error) 
 			Setup: func(build api.PluginBuild) {
 				// defineConfig is an identity function. configuration loading must
 				// work immediately after init --no-install, before SDK installation.
-				build.OnResolve(api.OnResolveOptions{Filter: `^@tnldotdev/tnl/config$`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
+				build.OnResolve(api.OnResolveOptions{Filter: `^@madebyentropy/tnl/config$`}, func(args api.OnResolveArgs) (api.OnResolveResult, error) {
 					return api.OnResolveResult{Path: args.Path, Namespace: "tnl-config-helper"}, nil
 				})
 				build.OnLoad(api.OnLoadOptions{Filter: `.*`, Namespace: "tnl-config-helper"}, func(api.OnLoadArgs) (api.OnLoadResult, error) {

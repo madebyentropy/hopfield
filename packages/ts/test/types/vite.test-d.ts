@@ -1,5 +1,5 @@
 import type { Plugin } from "vite";
-import tnl from "@tnldotdev/tnl/vite";
+import tnl from "@madebyentropy/tnl/vite";
 import { expectTypeOf, test } from "vitest";
 
 test("Vite returns its native plugin type", () => {

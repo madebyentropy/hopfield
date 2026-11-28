@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@madebyentropy/tnl": "workspace:*",
     "@tanstack/solid-query": "5.106.1",
-    "@tnldotdev/tnl": "workspace:*",
     "hono": "4.13.18",
     "solid-js": "1.9.20",
     "zod": "4.6.7"

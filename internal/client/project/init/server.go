@@ -97,7 +97,7 @@ func isModuleEntrypoint(path, packageType, script string) bool {
 }
 
 func recognizedAPIServerSource(source []byte, kind, script string) ([]byte, bool) {
-	if !bytes.Equal(bytes.ToValidUTF8(source, nil), source) || bytes.Contains(source, []byte("\r")) || bytes.HasPrefix(source, []byte("#!")) || bytes.Contains(source, []byte("@tnldotdev/tnl")) {
+	if !bytes.Equal(bytes.ToValidUTF8(source, nil), source) || bytes.Contains(source, []byte("\r")) || bytes.HasPrefix(source, []byte("#!")) || bytes.Contains(source, []byte("@madebyentropy/tnl")) {
 		return nil, false
 	}
 	text := string(source)
@@ -109,7 +109,7 @@ func recognizedAPIServerSource(source []byte, kind, script string) ([]byte, bool
 	if strings.HasPrefix(script, "bun ") {
 		runtime = "bun"
 	}
-	importLine := "import { tnl } from " + quote + "@tnldotdev/tnl/" + runtime + quote
+	importLine := "import { tnl } from " + quote + "@madebyentropy/tnl/" + runtime + quote
 	semicolon := ";"
 	trimmed := strings.TrimSuffix(text, "\n")
 	if !strings.HasSuffix(trimmed, ";") {

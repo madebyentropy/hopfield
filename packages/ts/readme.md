@@ -1,9 +1,9 @@
-# `@tnldotdev/tnl`
+# `@madebyentropy/tnl`
 
 Use tnl to give your app a public URL or connect it to a private service. The package includes the `tnl` CLI and integrations for Vite and Next.js.
 
 ```sh
-npm install -D @tnldotdev/tnl
+npm install -D @madebyentropy/tnl
 npx tnl init
 npm run dev
 ```

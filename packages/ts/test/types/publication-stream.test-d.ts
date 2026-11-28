@@ -1,9 +1,9 @@
-import { deployment, publish, response, type Publication } from "@tnldotdev/tnl/browser";
+import { deployment, publish, response, type Publication } from "@madebyentropy/tnl/browser";
 import {
   publisher,
   publish as publishWorker,
   type WorkerPublication,
-} from "@tnldotdev/tnl/cloudflare";
+} from "@madebyentropy/tnl/cloudflare";
 import { expectTypeOf, test } from "vitest";
 
 test("browser publications retain the existing handle and exact HTTP service names", async () => {
