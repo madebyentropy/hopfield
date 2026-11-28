@@ -30,11 +30,11 @@ func installSDKNativePackage(t *testing.T, root, binary string) {
 		arch = "x64"
 	}
 	packageName := fmt.Sprintf("tnl-%s-%s", runtime.GOOS, arch)
-	packageDir := filepath.Join(root, "node_modules", "@tnldotdev", packageName)
+	packageDir := filepath.Join(root, "node_modules", "@madebyentropy", packageName)
 	if err := os.MkdirAll(filepath.Join(packageDir, "bin"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(packageDir, "package.json"), []byte(fmt.Sprintf(`{"name":"@tnldotdev/%s","version":%q}`, packageName, sdk.Version)), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(packageDir, "package.json"), []byte(fmt.Sprintf(`{"name":"@madebyentropy/%s","version":%q}`, packageName, sdk.Version)), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(binary, filepath.Join(packageDir, "bin", "tnl")); err != nil {

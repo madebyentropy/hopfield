@@ -600,7 +600,7 @@ func installPublicationSDKs(t *testing.T, repo, directory, binary string) {
 	if arch == "amd64" {
 		arch = "x64"
 	}
-	native := filepath.Join(directory, "node_modules/@tnldotdev", "tnl-"+runtime.GOOS+"-"+arch)
+	native := filepath.Join(directory, "node_modules/@madebyentropy", "tnl-"+runtime.GOOS+"-"+arch)
 	if err := os.MkdirAll(filepath.Join(native, "bin"), 0700); err != nil {
 		t.Fatal(err)
 	}
