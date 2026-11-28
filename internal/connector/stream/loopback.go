@@ -10,8 +10,8 @@ import (
 // both access paths own the same bounded loopback accept/join lifecycle. the
 // selected path owns authentication and never replays one accepted connection.
 func serveLoopback(ctx context.Context, listener net.Listener, limit int, ready func() error, forward func(context.Context, net.Conn)) error {
-	if limit == 0 {
-		limit = 64
+	if limit <= 0 {
+		return ErrServiceConnection
 	}
 	workersCtx, cancel := context.WithCancel(ctx)
 	var workers sync.WaitGroup

@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"net"
+	"os"
 	"time"
 
 	clienttelemetry "github.com/tnldotdev/tnl/internal/client/telemetry"
@@ -17,6 +18,7 @@ import (
 	"github.com/tnldotdev/tnl/internal/policy/serviceendpoint"
 	"github.com/tnldotdev/tnl/internal/transport/muxsession"
 	"github.com/tnldotdev/tnl/internal/transport/peer"
+	"github.com/tnldotdev/tnl/internal/transport/tunnel"
 	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 	telemetryv1 "github.com/tnldotdev/tnl/pkg/api/integrations/telemetry/v1"
 	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
@@ -82,6 +84,7 @@ type Config struct {
 	Ready                           func() error
 	TransportTLS                    *tls.Config
 	MaxConnections                  int
+	Resources                       tunnel.ConnectorResources
 	Endpoint                        *controlv1.ServiceEndpoint
 	ServiceTLS                      *tls.Config            `json:"-"`
 	CleanupContext                  func() context.Context `json:"-"`
@@ -107,6 +110,9 @@ func Serve(ctx context.Context, listener net.Listener, config Config) error {
 	address, ok := listener.Addr().(*net.TCPAddr)
 	if !ok || !address.IP.IsLoopback() {
 		return ErrServiceConnection
+	}
+	if err := validateConfig(&config); err != nil {
+		return err
 	}
 	return serveConnections(ctx, config, func(ctx context.Context, forward func(context.Context, net.Conn) error) error {
 		return serveLoopback(ctx, listener, config.MaxConnections, config.Ready, func(ctx context.Context, local net.Conn) { _ = forward(ctx, local) })
@@ -191,10 +197,25 @@ func validateConfig(config *Config) error {
 	if config.TransportTLS != nil && config.TransportTLS.InsecureSkipVerify || config.ServiceTLS == nil || config.ServiceTLS.InsecureSkipVerify || len(config.ServiceTLS.Certificates) != 0 || config.ServiceTLS.GetClientCertificate != nil {
 		return ErrServiceConnection
 	}
-	if config.MaxConnections == 0 {
-		config.MaxConnections = 64
+	return config.resolveResources(os.LookupEnv)
+}
+
+func (config *Config) resolveResources(lookup func(string) (string, bool)) error {
+	if config.MaxConnections < 0 {
+		return ErrServiceConnection
 	}
-	if config.MaxConnections < 1 || config.MaxConnections > 4096 {
+	if config.Resources.Streams == 0 && config.MaxConnections > 0 {
+		config.Resources.Streams = config.MaxConnections
+	}
+	var err error
+	config.Resources, err = config.Resources.Resolve(lookup, "TNL_CONNECTOR")
+	if err != nil {
+		return err
+	}
+	if config.MaxConnections == 0 {
+		config.MaxConnections = config.Resources.Streams
+	}
+	if config.MaxConnections > config.Resources.Streams {
 		return ErrServiceConnection
 	}
 	return nil

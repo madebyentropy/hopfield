@@ -322,7 +322,8 @@ func splitPublishRelayConfig(t *testing.T, controlHostname, serverDomain, relayS
 	cfg.RelayAddress = relayServiceID + "." + serverDomain + ":443"
 	cfg.RelayTLSCertificateFile = certificate.certificateFile
 	cfg.RelayTLSPrivateKeyFile = certificate.privateKeyFile
-	listeners := runtimeListeners{metrics: serviceRuntimeListener(t, owner), relayTCP: serviceRuntimeListener(t, owner), relayInternal: serviceRuntimeListener(t, owner), relayUDP: integrationPacketListener(t, owner)}
+	internal, forwarding := fixtureRelaySockets(t, owner)
+	listeners := runtimeListeners{metrics: serviceRuntimeListener(t, owner), relayTCP: serviceRuntimeListener(t, owner), relayInternal: internal, relayForwarding: forwarding, relayUDP: integrationPacketListener(t, owner)}
 	cfg.MetricsListen = listeners.metrics.Addr().String()
 	cfg.RelayTCPListen = listeners.relayTCP.Addr().String()
 	cfg.RelayUDPListen = listeners.relayUDP.LocalAddr().String()

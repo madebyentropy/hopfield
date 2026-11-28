@@ -107,7 +107,7 @@ type Config struct {
 	ACMEEmail                 string `name:"acme-email" env:"TNLD_ACME_EMAIL" help:"ACME account contact email."`
 	ACMEAcceptTerms           bool   `name:"acme-accept-terms" env:"TNLD_ACME_ACCEPT_TERMS" help:"Explicitly accept the ACME directory terms."`
 	ACMEProfile               string `name:"acme-profile" env:"TNLD_ACME_PROFILE" default:"tlsserver" help:"ACME certificate profile."`
-	ServiceCertificateWorkers int    `name:"service-certificate-workers" env:"TNLD_SERVICE_CERTIFICATE_WORKERS" default:"8" help:"Concurrent service certificate workers per control process (1-8)."`
+	ServiceCertificateWorkers int    `name:"service-certificate-workers" env:"TNLD_SERVICE_CERTIFICATE_WORKERS" default:"8" help:"Concurrent service certificate workers per control process (positive integer)."`
 
 	OIDCIssuer              string            `name:"oidc-issuer" env:"TNLD_OIDC_ISSUER" help:"OIDC issuer used by the authority."`
 	OIDCClientID            string            `name:"oidc-client-id" env:"TNLD_OIDC_CLIENT_ID" help:"OIDC client ID used by the authority."`
@@ -339,8 +339,8 @@ func (c Config) Validate() (retErr error) {
 		c.Role == RoleStandalone && (c.StandaloneControlConnectionLimit <= 0 || c.StandaloneRelayConnectionLimit <= 0) {
 		return errors.New("ingress admission capacities must be positive")
 	}
-	if c.Role.RunsControl() && (c.ServiceCertificateWorkers < 1 || c.ServiceCertificateWorkers > 8) {
-		return errors.New("service certificate workers must be between 1 and 8")
+	if c.Role.RunsControl() && c.ServiceCertificateWorkers < 1 {
+		return errors.New("service certificate workers must be positive")
 	}
 	if c.Role.RunsIngress() && c.VisitorConnectionLimit <= 0 ||
 		c.Role.RunsRelay() && (c.PublisherConnectionLimit <= 0 || c.RelayStreamCapacity <= 0 || c.PublisherConnectionStreamLimit <= 0) {

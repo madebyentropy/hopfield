@@ -9,7 +9,7 @@ import (
 )
 
 func TestPrivatePublishTargetAndPublicBoundary(t *testing.T) {
-	requests, excessiveConcurrency := 1, 4097
+	requests, excessiveConcurrency := 1, 1<<20+1
 	for _, value := range []string{"tcp", "mysql", "postgres"} {
 		protocol, err := publishProtocol(value)
 		if err != nil || string(protocol) != value {
@@ -19,6 +19,10 @@ func TestPrivatePublishTargetAndPublicBoundary(t *testing.T) {
 			if got, err := targetplan.NormalizePrivateAddress(input, protocol); err != nil || got != want {
 				t.Fatalf("%s target %q = %q, %v", value, input, got, err)
 			}
+		}
+		larger := 16384
+		if err := validateTCPPublishOptions(publishCommand{tunnelFlags: tunnelFlags{Concurrency: &larger}}, protocol); err != nil {
+			t.Fatal("configured capacity above former ceiling was rejected", err)
 		}
 		for _, target := range []string{"http://db.internal:5432", "db.internal", "db.internal:0", "db.internal:65536"} {
 			if _, err := targetplan.NormalizePrivateAddress(target, protocol); err == nil {

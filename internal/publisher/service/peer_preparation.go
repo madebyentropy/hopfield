@@ -39,17 +39,32 @@ func (b *Bound) ServeConnectorPeers(ctx context.Context, control ConnectorPeerCo
 		return ErrPrivateStream
 	}
 	life, cancel := context.WithCancel(ctx)
-	jobs := make(chan peerPreparation, maxConnectorPeerOwners)
-	results := make(chan error, maxConnectorPeerOwners)
+	resources := b.resourceLimits()
+	jobs := make(chan peerPreparation, resources.ConnectorPeers)
+	failed := make(chan struct{}, 1)
+	var failuresMu sync.Mutex
+	var failures error
+	report := func(err error) {
+		b.mu.Lock()
+		b.closed = true
+		b.mu.Unlock()
+		failuresMu.Lock()
+		failures = errors.Join(failures, err)
+		failuresMu.Unlock()
+		select {
+		case failed <- struct{}{}:
+		default:
+		}
+	}
 	var workers, serving sync.WaitGroup
-	for range 4 {
+	for range min(resources.ConnectorWorkers, resources.ConnectorPeers) {
 		workers.Go(func() {
 			// drain canceled queued jobs as well: their owner reservations
 			// remain fenced until the same worker publishes their join.
 			for job := range jobs {
 				func() {
 					defer b.finishPeerPreparation(job)
-					b.prepareConnectorPeer(job, control, token, &serving, results)
+					b.prepareConnectorPeer(job, control, token, &serving, report)
 				}()
 			}
 		})
@@ -59,14 +74,11 @@ func (b *Bound) ServeConnectorPeers(ctx context.Context, control ConnectorPeerCo
 		close(jobs)
 		workers.Wait()
 		serving.Wait()
-		for {
-			select {
-			case err := <-results:
-				result = errors.Join(result, err)
-			default:
-				return
-			}
-		}
+		// live slots can be reused before a stopped owner's error is reported.
+		// aggregate every failure without a capacity-dependent send during join.
+		failuresMu.Lock()
+		result = errors.Join(result, failures)
+		failuresMu.Unlock()
 	}()
 	// a hint stays outstanding until every page has been applied. if the
 	// authorized fetch fails, retry it without advancing the bookmark.
@@ -93,8 +105,8 @@ func (b *Bound) ServeConnectorPeers(ctx context.Context, control ConnectorPeerCo
 		select {
 		case <-life.Done():
 			return nil
-		case err := <-results:
-			return err
+		case <-failed:
+			return nil // the joined defer returns every reported failure.
 		case err := <-watchDone:
 			watchDone = nil
 			return err
@@ -210,8 +222,10 @@ func (b *Bound) watchConnectorPeers(ctx context.Context, control ConnectorPeerCo
 	return nil
 }
 
+const connectorPeerPageSize = 64
+
 func validPeerCandidates(page controlv1.ConnectorPeerPairCandidates, after string) bool {
-	if page.Items == nil || len(page.Items) > maxConnectorPeerOwners {
+	if page.Items == nil || len(page.Items) > connectorPeerPageSize {
 		return false
 	}
 	for _, item := range page.Items {
@@ -242,7 +256,7 @@ func validPeerCandidates(page controlv1.ConnectorPeerPairCandidates, after strin
 		}
 		after = item.PairId
 	}
-	return page.NextAfter == nil || len(page.Items) == maxConnectorPeerOwners && *page.NextAfter == after
+	return page.NextAfter == nil || len(page.Items) == connectorPeerPageSize && *page.NextAfter == after
 }
 
 func (b *Bound) peerNeedsPreparation(candidate controlv1.ConnectorPeerPairCandidate) bool {
@@ -285,7 +299,7 @@ func (b *Bound) reservePeerPreparation(ctx context.Context, candidate controlv1.
 	}
 	p := b.connectorPeers[candidate.PairId]
 	if p == nil {
-		if len(b.connectorPeers) >= maxConnectorPeerOwners {
+		if b.livePeerCountLocked() >= b.resourceLimits().ConnectorPeers {
 			return peerPreparation{}, false
 		}
 		p = b.newPeerOwnerLocked(ctx, candidate.PairId)
@@ -317,7 +331,7 @@ func (b *Bound) finishPeerPreparation(job peerPreparation) {
 	}
 }
 
-func (b *Bound) prepareConnectorPeer(job peerPreparation, control ConnectorPeerControl, token credentials.ServiceRunToken, serving *sync.WaitGroup, results chan<- error) {
+func (b *Bound) prepareConnectorPeer(job peerPreparation, control ConnectorPeerControl, token credentials.ServiceRunToken, serving *sync.WaitGroup, failed func(error)) {
 	ctx, candidate, p := job.ctx, job.candidate, job.peer
 	b.mu.Lock()
 	current := ctx.Err() == nil && !b.closed && !p.ownerRetired && p.ctx.Err() == nil && b.connectorPeers[candidate.PairId] == p && p.preparationDone == job.done
@@ -352,12 +366,7 @@ func (b *Bound) prepareConnectorPeer(job peerPreparation, control ConnectorPeerC
 				}
 				err = serviceWorkerError(err, context.Canceled)
 				if err != nil {
-					// a first failed owner fences new preparation, bounding
-					// this error queue by the same retained owner count.
-					b.mu.Lock()
-					b.closed = true
-					b.mu.Unlock()
-					results <- err
+					failed(err)
 				}
 			})
 		}

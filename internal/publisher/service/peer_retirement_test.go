@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -195,7 +194,7 @@ func TestConnectorPeerRetirementUnknownFencesActualReconciler(t *testing.T) {
 }
 
 func TestConnectorPeerRetirementJoinsHeldDeliveryAndConfirmation(t *testing.T) {
-	for _, boundary := range []string{"delivery", "confirmation", "capacity"} {
+	for _, boundary := range []string{"delivery", "confirmation", "large inventory"} {
 		t.Run(boundary, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				b, p, _, _, fixture := connectorPeerFixture(t, "127.0.0.1:1")
@@ -239,9 +238,9 @@ func TestConnectorPeerRetirementJoinsHeldDeliveryAndConfirmation(t *testing.T) {
 					}
 					return nil
 				}
-				if boundary == "capacity" {
+				if boundary == "large inventory" {
 					now := time.Now()
-					for i := range maxConnectorPeerOwners - 1 {
+					for i := range 128 {
 						if err := b.observePeerOwners(now, peerRetirementPage(fmt.Sprintf("cpp_%022d", i), now, now, now.Add(time.Minute))); err != nil {
 							t.Fatal(err)
 						}
@@ -255,17 +254,12 @@ func TestConnectorPeerRetirementJoinsHeldDeliveryAndConfirmation(t *testing.T) {
 				call = <-control.list
 				now := time.Now()
 				retiredPair := binding.pairID
-				if boundary == "capacity" {
-					retiredPair = "cpp_" + strings.Repeat("Z", 22)
-				}
 				call.page <- peerRetirementPage(retiredPair, now, now, now.Add(time.Minute))
 				<-canceled
 				synctest.Wait()
 				b.mu.Lock()
 				retired, joining, installed := p.ownerRetired || b.closed, p.preparationDone, p.installedUntil
-				if boundary != "capacity" {
-					b.prunePeerOwnersLocked(time.Now().Add(10 * time.Minute))
-				}
+				b.prunePeerOwnersLocked(time.Now().Add(10 * time.Minute))
 				retained := b.connectorPeers[binding.pairID] == p
 				b.mu.Unlock()
 				if !retired || joining == nil || !retained || !installed.IsZero() {
@@ -280,12 +274,6 @@ func TestConnectorPeerRetirementJoinsHeldDeliveryAndConfirmation(t *testing.T) {
 				default:
 				}
 				unblock()
-				if boundary == "capacity" {
-					if err := <-done; !errors.Is(err, errConnectorPeerOwnerCapacity) {
-						t.Fatal("capacity failed before joining its held delivery or lost its error", err)
-					}
-					return
-				}
 				<-control.list
 				b.mu.Lock()
 				if p.preparationDone != nil || !p.installedUntil.IsZero() {
@@ -305,6 +293,7 @@ func TestConnectorPeerRetirementJoinsHeldDeliveryAndConfirmation(t *testing.T) {
 func TestConnectorPeerRetirementFencesQueuedUnboundPreparation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, original, _, _, _ := connectorPeerFixture(t, "127.0.0.1:1")
+		b.resources.ConnectorWorkers = 4
 		binding := original.bindingSnapshot()
 		original.Close()
 		b.mu.Lock()
@@ -511,29 +500,46 @@ func TestConnectorPeerRetirementPruningPreservesOriginalReplayAndPositiveBounds(
 	})
 }
 
-func TestConnectorPeerRetirementCapacityFailsClosedWithoutEviction(t *testing.T) {
+func TestConnectorPeerRetirementDoesNotConsumeLiveCapacity(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		b, p, _, _, _ := connectorPeerFixture(t, "127.0.0.1:1")
 		binding := p.bindingSnapshot()
+		b.resources.ConnectorPeers = 1
 		now := time.Now()
-		for i := range maxConnectorPeerOwners - 1 {
+		for i := range 128 {
 			id := fmt.Sprintf("cpp_%022d", i)
 			if err := b.observePeerOwners(now, peerRetirementPage(id, now, now, now.Add(time.Minute))); err != nil {
 				t.Fatal(err)
 			}
 		}
 		unknown := "cpp_" + strings.Repeat("Z", 22)
-		if err := b.observePeerOwners(now, peerRetirementPage(unknown, now, now, now.Add(time.Minute))); !errors.Is(err, errConnectorPeerOwnerCapacity) {
-			t.Fatal("capacity did not return its actual fail-closed error", err)
+		if err := b.observePeerOwners(now, peerRetirementPage(unknown, now, now, now.Add(time.Minute))); err != nil {
+			t.Fatal(err)
 		}
 		b.mu.Lock()
-		fenced, count := b.closed, len(b.connectorPeers)
+		fenced, count, live, current := b.closed, len(b.connectorPeers), b.livePeerCountLocked(), p.currentLocked()
 		b.mu.Unlock()
-		if !fenced || count != maxConnectorPeerOwners {
-			t.Fatal("capacity evicted an owner fence or left installation open", fenced, count)
+		if fenced || count != 130 || live != 1 || !current {
+			t.Fatal("retirement inventory interrupted the live owner or lost fences", fenced, count, live)
 		}
-		if _, err := b.BindPeer(t.Context(), binding); err == nil {
-			t.Fatal("capacity failure allowed a late binding")
+		retired := binding
+		retired.pairID = unknown
+		if _, err := b.BindPeer(t.Context(), retired); err == nil {
+			t.Fatal("retained retirement allowed a late binding")
+		}
+		next := binding
+		next.pairID = "cpp_" + strings.Repeat("Y", 22)
+		if _, err := b.BindPeer(t.Context(), next); err == nil {
+			t.Fatal("new peer bypassed configured live capacity")
+		}
+		p.Close()
+		replacement, err := b.BindPeer(t.Context(), next)
+		if err != nil {
+			t.Fatal("joined peer did not release live capacity", err)
+		}
+		defer replacement.Close()
+		if _, err := b.BindPeer(t.Context(), retired); err == nil {
+			t.Fatal("reusing live capacity discarded a retirement fence")
 		}
 	})
 }

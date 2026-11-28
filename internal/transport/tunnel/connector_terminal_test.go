@@ -28,8 +28,9 @@ func terminalTestResult(request tunnelv1.ConnectorVisitorTerminalRequest, outcom
 }
 
 func TestConnectorTerminalCanceledHistoryDoesNotConsumeCurrentAllowance(t *testing.T) {
+	const streams = 300
 	client, server := newMemoryPair(t)
-	writer, control := permissionControlPair(t, client, server)
+	writer, control := permissionControlPair(t, client, server, streams)
 	readRequest := func() tunnelv1.ConnectorVisitorTerminalRequest {
 		t.Helper()
 		message, err := tunnelv1.ReadConnectorControlMessage(control)
@@ -41,7 +42,7 @@ func TestConnectorTerminalCanceledHistoryDoesNotConsumeCurrentAllowance(t *testi
 		}).TerminalRequest()
 	}
 	var canceled []tunnelv1.ConnectorVisitorTerminalRequest
-	for index := range MaxConnectorApplicationStreams + 1 {
+	for index := range streams + 1 {
 		ctx, cancel := context.WithCancel(tunnelContext(t))
 		key := tunnelv1.ConnectorVisitorTerminalKey{VisitorConnectionID: fmt.Sprintf("vc_%022d", index), DeliveryGeneration: 7}
 		done := tunnelWorker(t, func() { _ = writer.Close() }, func() terminalTestCall {
@@ -55,9 +56,9 @@ func TestConnectorTerminalCanceledHistoryDoesNotConsumeCurrentAllowance(t *testi
 			t.Fatal("canceled waiter acquired a terminal fact", result)
 		}
 	}
-	pending := make([]<-chan terminalTestCall, 0, MaxConnectorApplicationStreams)
-	requests := make([]tunnelv1.ConnectorVisitorTerminalRequest, 0, MaxConnectorApplicationStreams)
-	for index := range MaxConnectorApplicationStreams {
+	pending := make([]<-chan terminalTestCall, 0, streams)
+	requests := make([]tunnelv1.ConnectorVisitorTerminalRequest, 0, streams)
+	for index := range streams {
 		key := tunnelv1.ConnectorVisitorTerminalKey{VisitorConnectionID: fmt.Sprintf("vc_%022d", index+100), DeliveryGeneration: 7}
 		done := tunnelWorker(t, func() { _ = writer.Close() }, func() terminalTestCall {
 			exchange, err := writer.Abort(tunnelContext(t), key)
@@ -69,8 +70,13 @@ func TestConnectorTerminalCanceledHistoryDoesNotConsumeCurrentAllowance(t *testi
 	writer.mu.Lock()
 	count := len(writer.terminals)
 	writer.mu.Unlock()
-	if count != MaxConnectorApplicationStreams {
+	if count != streams {
 		t.Fatal("cancellation history reduced the concurrent allowance", count)
+	}
+	if _, err := writer.Complete(tunnelContext(t), tunnelv1.ConnectorVisitorTerminalKey{
+		VisitorConnectionID: "vc_zzzzzzzzzzzzzzzzzzzzzz", DeliveryGeneration: 7,
+	}); err == nil {
+		t.Fatal("terminal accounting exceeded its configured allowance")
 	}
 	renewal := tunnelWorker(t, func() { _ = writer.Close() }, func() error {
 		return writer.Renew(tunnelContext(t), connectorPermissionFixture())

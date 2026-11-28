@@ -795,7 +795,30 @@ func TestConnectorInvalidAdmissionOrServiceCertificateNeverForwardsOrRetries(t *
 func TestConnectorRevokedSessionStopsOnlyItsActiveStreams(t *testing.T) {
 	for _, transport := range []string{"quic", "wss"} {
 		t.Run(transport, func(t *testing.T) {
-			f := newConnectorFixture(t, transport)
+			dialer := transporttest.QUICTransport(t)
+			reconnecting := make(chan struct{})
+			var entered sync.Once
+			f := newConfiguredConnectorFixture(t, transport, "", func(f *connectorFixture, config *Config) {
+				gate := func(connector muxsession.Connector) muxsession.Connector {
+					return muxsession.ConnectorFunc(func(ctx context.Context, endpoint muxsession.Endpoint) (muxsession.Session, error) {
+						f.mu.Lock()
+						failed := f.failed[0] && endpoint == f.endpoints[0]
+						f.mu.Unlock()
+						if failed {
+							// hold the lost carrier's replacement at dialing. a
+							// protocol rejection racing shutdown is an independent
+							// failure, not evidence that live sibling streams stopped.
+							entered.Do(func() { close(reconnecting) })
+							<-ctx.Done()
+							return nil, context.Cause(ctx)
+						}
+						return connector.Connect(ctx, endpoint)
+					})
+				}
+				config.RelayQUIC = gate(muxsession.QUICConnector{TLSConfig: config.TransportTLS,
+					Config: muxsession.QUICConfig{Config: fixtureDatagramConfig()}, Dialer: dialer})
+				config.RelayWebSocket = gate(muxsession.WebSocketConnector{TLSConfig: config.TransportTLS})
+			})
 			healthy := f.local(t)
 			check := func(conn net.Conn) {
 				_, _ = conn.Write([]byte("live"))
@@ -815,6 +838,11 @@ func TestConnectorRevokedSessionStopsOnlyItsActiveStreams(t *testing.T) {
 			f.mu.Unlock()
 			for _, session := range lost {
 				_ = session.Close()
+			}
+			select {
+			case <-reconnecting:
+			case <-time.After(3 * time.Second):
+				t.Fatal("lost carrier did not enter replacement dialing")
 			}
 			check(revoked)
 			_, _ = healthy.Write([]byte("still live"))

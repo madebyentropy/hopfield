@@ -20,6 +20,10 @@ func publish(ctx context.Context, handler http.Handler, options tnl.Options) (*t
 		StateDir:          options.StateDir,
 		StateProtection:   options.StateProtection,
 		HTTPClient:        options.HTTPClient,
+		Resources: tnl.PublisherResources{
+			Streams: 16384, ConnectorPeers: 512,
+			Connector: tnl.ConnectorResources{Streams: 512, ReceiveBytes: 128 << 20},
+		},
 	})
 }
 

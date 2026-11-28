@@ -106,21 +106,21 @@
   },
   "dependencies": {
     "@opentelemetry/api": "1.10.0",
-    "@vercel/oidc": "4.0.7",
+    "@vercel/oidc": "4.0.9",
     "undici": "7.30.2",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@types/bun": "1.4.4",
     "@types/pg": "8.23.1",
-    "hono": "4.13.16",
+    "hono": "4.13.18",
     "ioredis": "5.11.1",
     "next": "16.4.6",
     "pg": "8.23.1",
     "postgres": "3.4.9",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "vite": "8.3.6"
+    "vite": "8.3.8"
   },
   "peerDependencies": {
     "ioredis": "^5.11.1",
