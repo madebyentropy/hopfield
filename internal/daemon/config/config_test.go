@@ -130,20 +130,27 @@ func TestDisablePreparedStatements(t *testing.T) {
 func TestParseProjectPublisherLimits(t *testing.T) {
 	const project = "tm_0123456789abcdefghijkl/keepalive"
 	t.Setenv("TNLD_PROJECT_PUBLISHER_LIMITS", project+"=1024")
-	cfg, err := Parse([]string{
+	args := []string{
 		"--role", "standalone", "--route53-server-zone-id", "ZSERVER",
 		"--database-url", "postgres://tnl:secret@database.example/tnl",
 		"--server-domain", "tnl.example.com", "--managed-domain", "tunnels.example.com",
 		"--control-proxy-provider", "single-xff",
 		"--acme-email", "operator@example.com", "--acme-accept-terms",
 		"--oidc-issuer", testOIDCIssuer, "--oidc-client-id", "server", "--storage-key", testStorageKey,
-	})
+	}
+	cfg, err := Parse(args)
 	if err != nil || cfg.ProjectPublisherLimits[project] != 1024 {
 		t.Fatalf("publisher limit = %v, %v", cfg.ProjectPublisherLimits, err)
 	}
-	cfg.ProjectPublisherLimits[project] = 0
-	if err := cfg.Validate(); err == nil {
-		t.Fatal("accepted a zero publisher limit")
+	cfg, err = Parse(append(args, "--project-publisher-limit", project+"=100000"))
+	if err != nil || cfg.ProjectPublisherLimits[project] != 100000 {
+		t.Fatalf("publisher limit above former ceiling = %v, %v", cfg.ProjectPublisherLimits, err)
+	}
+	for _, limit := range []int{0, -1} {
+		cfg.ProjectPublisherLimits[project] = limit
+		if err := cfg.Validate(); err == nil {
+			t.Fatalf("accepted a nonpositive publisher limit: %d", limit)
+		}
 	}
 }
 
