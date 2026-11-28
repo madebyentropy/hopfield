@@ -13,6 +13,7 @@ import type { PublisherStorageHost } from "./storage-host.js";
 import { preserveRequestHeaders } from "./request.js";
 import { httpsOriginSchema } from "../values.js";
 import { publicationRunSchema, publisherURLSchema } from "../publication_run.js";
+import type { publisherResourceSelection } from "../runtime_resources.js";
 import {
   exportedCertificateSchema,
   resolveServiceCertificate,
@@ -163,7 +164,7 @@ export interface PortablePublication extends Publication {
 
 export async function publishPortable(options: {
   readonly bridge: Pick<WasmBridge, "publish">;
-  readonly selection:
+  readonly selection: { readonly resources?: ReturnType<typeof publisherResourceSelection> } & (
     | {
         readonly project: string;
         readonly deployment: string;
@@ -171,7 +172,8 @@ export async function publishPortable(options: {
         readonly service?: string;
         readonly temporary?: ReturnType<typeof portablePublicationOptions>["temporary"];
       }
-    | { readonly service: string };
+    | { readonly service: string }
+  );
   readonly handler: FetchHandler;
   readonly storage: PublisherStorageHost;
   readonly signal: AbortSignal;

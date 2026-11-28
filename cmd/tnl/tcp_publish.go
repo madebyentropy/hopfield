@@ -51,8 +51,8 @@ func validateTCPPublishOptions(flags publishCommand, protocol controlv1.ServiceP
 	if flags.Requests != nil && *flags.Requests != 0 || flags.RateRequests != nil && *flags.RateRequests != 0 || flags.RatePer != "" || flags.RateBurst != nil && *flags.RateBurst != 0 {
 		return failure.Wrap("validate private publication limits", failure.InvalidTunnelFlags, errors.New("request totals and rates require HTTP; services support --concurrency"))
 	}
-	if flags.Concurrency != nil && (*flags.Concurrency < 1 || *flags.Concurrency > 4096) {
-		return failure.Wrap("validate private stream capacity", failure.InvalidTunnelFlags, errors.New("service concurrency must be between 1 and 4096"))
+	if flags.Concurrency != nil && (*flags.Concurrency < 1 || *flags.Concurrency > 1<<20) {
+		return failure.Wrap("validate private stream capacity", failure.InvalidTunnelFlags, errors.New("service concurrency must be between 1 and 1048576"))
 	}
 	return nil
 }

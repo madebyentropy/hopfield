@@ -91,9 +91,16 @@ type connectorTerminalRejection struct {
 	until   time.Time
 }
 
-func ServeConnectorPermissionControl(ctx context.Context, stream muxsession.Stream, scope tunnelv1.ConnectorControlScope, handlers ConnectorPermissionControlHandlers, suspension *ConnectorPermissionGate) (result error) {
+func ServeConnectorPermissionControl(ctx context.Context, stream muxsession.Stream, scope tunnelv1.ConnectorControlScope, handlers ConnectorPermissionControlHandlers, suspension *ConnectorPermissionGate, streams ...int) (result error) {
 	if ctx == nil || stream == nil || handlers == nil || suspension == nil || scope.Validate() != nil {
 		return errors.New("tunnel: connector control requires scope, handlers, stream, context, and suspension gate")
+	}
+	limit := DefaultConnectorApplicationStreams
+	if len(streams) > 1 || len(streams) == 1 && streams[0] <= 0 {
+		return errors.New("connector control stream capacity must be positive")
+	}
+	if len(streams) == 1 {
+		limit = streams[0]
 	}
 	life, cancel := context.WithCancelCause(ctx)
 	var mu sync.Mutex
@@ -129,7 +136,7 @@ func ServeConnectorPermissionControl(ctx context.Context, stream muxsession.Stre
 			fail(&ConnectorControlFailure{Origin: ConnectorControlOwnerStop, Err: err})
 		}
 	})
-	rejections := make(chan connectorTerminalRejection, MaxConnectorApplicationStreams)
+	rejections := make(chan connectorTerminalRejection, limit)
 	rejectionsDone := make(chan struct{})
 	go func() {
 		defer close(rejectionsDone)

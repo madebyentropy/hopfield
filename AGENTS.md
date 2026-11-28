@@ -481,6 +481,22 @@ and its support together instead of leaving forwarding facades. Before combining
 or retiring suites, preserve every unique assertion at the lowest sufficient
 owner and retain its Task selector, tier, fixtures, and execution evidence.
 
+## database locks
+
+- Name the invariant; lock the smallest key that protects it. Unrelated
+  publishers, service runs, and login subjects must progress independently.
+- Routine work shares authority locks; authority changes take exclusive locks.
+  Prefer unique constraints and conditional writes to inventory-wide locks.
+- Use a documented lock order. Keep transactions short and network I/O outside
+  them. Acquire shared counter and cursor locks at final publication, preserving
+  commit order so watches and pagination cannot skip changes.
+- Recheck authorization and credential and lease deadlines after waits, before
+  commit.
+- Test independent progress and conflicting exclusion, including expiration
+  during waits, rollback, and old/new writers.
+- Every runtime limit names its resource, scope, configuration, and exhaustion
+  behavior. Exhausting new-work capacity must not terminate unrelated live work.
+
 # development workflow
 
 - Open a PR for every change.

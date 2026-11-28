@@ -19,12 +19,6 @@ import (
 	"github.com/tnldotdev/tnl/pkg/protocol/tunnelv1"
 )
 
-const (
-	maxHTTPPendingRelay  = 256
-	maxHTTPPendingRun    = 512
-	maxHTTPPendingSource = 128
-)
-
 // boundVisitor is the existing run registry's owned entry. only public HTTP
 // visitors have staged admission; opaque streams keep their original lifetime.
 type boundVisitor struct {
@@ -137,7 +131,8 @@ func (b *Bound) reserveHTTP(ctx context.Context, ref tunnelv1.ServicePublisherCo
 	if ctx == nil || ctx.Err() != nil || stream == nil || header.PublicService == nil || b.active[stream] != nil {
 		return nil, tunnelv1.Unavailable
 	}
-	if !b.drainUntil.IsZero() || b.httpPending >= maxHTTPPendingRun || b.httpPendingRelays[ref.RelayServiceID] >= maxHTTPPendingRelay {
+	resources := b.resourceLimits()
+	if !b.drainUntil.IsZero() || b.httpPending >= resources.HTTPPending || b.httpPendingRelays[ref.RelayServiceID] >= resources.HTTPPendingRelay {
 		return nil, tunnelv1.CapacityExceeded
 	}
 	if b.httpPendingRelays == nil {
@@ -181,7 +176,7 @@ func (a *httpAdmission) verifySource(source netip.Addr) error {
 		a.ctx.Err() != nil || !b.currentLocked(a.ref) || !b.drainUntil.IsZero() || !time.Now().Before(a.setupUntil) {
 		return ErrPrivateStream
 	}
-	if b.httpPendingSources[network] >= maxHTTPPendingSource {
+	if b.httpPendingSources[network] >= b.resourceLimits().HTTPPendingSource {
 		return &tunnel.ProtocolError{Code: tunnelv1.CapacityExceeded}
 	}
 	b.httpPendingSources[network]++

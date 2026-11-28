@@ -820,8 +820,8 @@ func TestConnectorPermissionControlReservesCreditAgainstAllApplicationBackpressu
 				}
 			}()
 			payload := make([]byte, config.InitialStreamReceiveWindow)
-			filled := make(chan error, tunnel.MaxConnectorApplicationStreams)
-			excess := make(chan error, tunnel.MaxConnectorApplicationStreams)
+			filled := make(chan error, tunnel.DefaultConnectorApplicationStreams)
+			excess := make(chan error, tunnel.DefaultConnectorApplicationStreams)
 			if grown {
 				// consume credit just below quic-go's 25% aggregate update
 				// threshold before parking fresh streams. closing this warm-up
@@ -865,7 +865,7 @@ func TestConnectorPermissionControlReservesCreditAgainstAllApplicationBackpressu
 				_ = raw.Close()
 				_ = application.Close()
 			}
-			for range tunnel.MaxConnectorApplicationStreams {
+			for range tunnel.DefaultConnectorApplicationStreams {
 				raw, err := client.OpenStream(ctx)
 				if err != nil {
 					t.Fatal("control stream spent application capacity", err)
@@ -885,7 +885,7 @@ func TestConnectorPermissionControlReservesCreditAgainstAllApplicationBackpressu
 					excess <- err
 				})
 			}
-			for range tunnel.MaxConnectorApplicationStreams {
+			for range tunnel.DefaultConnectorApplicationStreams {
 				select {
 				case err := <-filled:
 					if err != nil {

@@ -9,7 +9,6 @@ import (
 	controlv1 "github.com/tnldotdev/tnl/pkg/api/control/public/v1"
 )
 
-var errConnectorPeerOwnerCapacity = errors.New("connector peer owner capacity exceeded")
 var errConnectorPeerRetirement = errors.New("connector peer retirement observation is inconsistent")
 
 func peerDeadline(a, b time.Time) time.Time {
@@ -27,6 +26,7 @@ func (b *Bound) observePeerOwners(started time.Time, page controlv1.ConnectorPee
 		return errConnectorPeerRetirement
 	}
 	b.mu.Lock()
+	b.prunePeerOwnersLocked(time.Now())
 	var retired []*PeerSession
 	var preparations []<-chan struct{}
 	var result error
@@ -34,14 +34,6 @@ func (b *Bound) observePeerOwners(started time.Time, page controlv1.ConnectorPee
 		if candidate.Disposition == controlv1.ConnectorPeerPairDispositionRetired {
 			p := b.connectorPeers[candidate.PairId]
 			if p == nil {
-				b.prunePeerOwnersLocked(time.Now())
-				if len(b.connectorPeers) >= maxConnectorPeerOwners {
-					// the reconciler must fail the run rather than leave a late
-					// installation unfenced. no existing owner/fence is evicted.
-					b.closed = true
-					result = errConnectorPeerOwnerCapacity
-					break
-				}
 				p = b.newPeerOwnerLocked(context.Background(), candidate.PairId)
 			}
 			observation := candidate.Retirement
@@ -90,7 +82,7 @@ func (b *Bound) observePeerOwners(started time.Time, page controlv1.ConnectorPee
 	}
 	if result != nil {
 		// all entered installations must encounter the run fence, including
-		// jobs unrelated to the observation that exhausted local capacity.
+		// jobs unrelated to the inconsistent retirement observation.
 		retired, preparations = nil, nil
 		for _, p := range b.connectorPeers {
 			retired = append(retired, p)

@@ -38,7 +38,8 @@ type directShutdownDecision struct {
 // layers, path selection, and terminal framing remain production operations.
 type directShutdownUDP struct {
 	net.PacketConn
-	sent, read atomic.Int64
+	sent, read         atomic.Int64
+	sentData, readData chan struct{}
 }
 
 func directShutdownData(packet []byte) bool {
@@ -53,7 +54,9 @@ func directShutdownData(packet []byte) bool {
 func (p *directShutdownUDP) WriteTo(packet []byte, addr net.Addr) (int, error) {
 	n, err := p.PacketConn.WriteTo(packet, addr)
 	if err == nil && directShutdownData(packet) {
-		p.sent.Add(1)
+		if p.sent.Add(1) == 1 {
+			close(p.sentData)
+		}
 	}
 	return n, err
 }
@@ -61,7 +64,9 @@ func (p *directShutdownUDP) WriteTo(packet []byte, addr net.Addr) (int, error) {
 func (p *directShutdownUDP) ReadFrom(packet []byte) (int, net.Addr, error) {
 	n, addr, err := p.PacketConn.ReadFrom(packet)
 	if err == nil && directShutdownData(packet[:n]) {
-		p.read.Add(1)
+		if p.read.Add(1) == 1 {
+			close(p.readData)
+		}
 	}
 	return n, addr, err
 }
@@ -823,7 +828,7 @@ func TestConnectorDirectTerminalCleanup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			udp[side] = &directShutdownUDP{PacketConn: packet}
+			udp[side] = &directShutdownUDP{PacketConn: packet, sentData: make(chan struct{}), readData: make(chan struct{})}
 			socket, err := peer.ListenSocketPacket(ctx, udp[side])
 			if err != nil {
 				t.Fatal(err)
@@ -898,8 +903,12 @@ func TestConnectorDirectTerminalCleanup(t *testing.T) {
 			t.Fatal(err)
 		}
 		for side := range 2 {
+			// receiving the echo need not join the sender's WriteTo return.
+			// wait for both actual socket observations within the same deadline.
+			ownerTeardownAwait(t, ctx, udp[side].sentData)
+			ownerTeardownAwait(t, ctx, udp[side].readData)
 			if udp[side].sent.Load() == 0 || udp[side].read.Load() == 0 || endpoints[side].ActivePath() != peer.Direct {
-				t.Fatal("direct selection had no actual bidirectional data evidence", side)
+				t.Fatalf("direct selection had no actual bidirectional data evidence: side=%d sent=%d read=%d path=%d", side, udp[side].sent.Load(), udp[side].read.Load(), endpoints[side].ActivePath())
 			}
 		}
 		stopApplication()

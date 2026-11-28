@@ -368,8 +368,8 @@ func enrolledServicePlan(ctx context.Context, flags EnrolledOptions, saved contr
 		return plan, failure.Wrap("select saved service policy", failure.PublisherSavedPolicy, errors.New("saved policy overrides supplied"))
 	}
 	if saved.Protocol != controlv1.ServiceProtocolHTTP && (flags.Limits.Requests != 0 || flags.Limits.RateRequests != 0 ||
-		flags.Limits.RatePer != 0 || flags.Limits.RateBurst != 0 || flags.Limits.Concurrency < 0 || flags.Limits.Concurrency > 4096 || flags.ReadinessPath != "") {
-		return plan, failure.Wrap("select enrolled capabilities", failure.PublisherGrantMismatch, errors.New("HTTP limits and readiness require HTTP; stream capacity must be between 1 and 4096"))
+		flags.Limits.RatePer != 0 || flags.Limits.RateBurst != 0 || flags.Limits.Concurrency < 0 || flags.Limits.Concurrency > 1<<20 || flags.ReadinessPath != "") {
+		return plan, failure.Wrap("select enrolled capabilities", failure.PublisherGrantMismatch, errors.New("HTTP limits and readiness require HTTP; stream capacity must be between 1 and 1048576"))
 	}
 	if flags.RequirePostQuantum != nil && *flags.RequirePostQuantum != saved.RequirePostQuantum {
 		return plan, failure.Wrap("select visitor TLS policy", failure.PublisherGrantMismatch, errors.New("saved service post-quantum requirement differs; update it with a manager sign-in"))

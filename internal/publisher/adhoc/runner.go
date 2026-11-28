@@ -43,6 +43,7 @@ type Options struct {
 	AccessMode          controlv1.VisitorAccessMode
 	IP                  []string
 	Limits              applicationlimits.Limits
+	Resources           publisherservice.ResourceLimits
 	OnAllocated         func(controlv1.Service) error
 	Ready               func() error
 	// shutdown deadline belongs to the caller's whole publication, including

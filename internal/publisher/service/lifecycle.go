@@ -8,6 +8,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/http"
+	"os"
 	"sync"
 	"time"
 
@@ -133,6 +134,7 @@ type RunConfig struct {
 	PeerSocket       *peer.Socket
 	Metadata         controlv1.ServiceMetadata
 	StreamCapacity   int32
+	Resources        ResourceLimits
 	Healthy          func(context.Context) bool
 	ObserveReadiness func(RunStatus)
 }
@@ -161,6 +163,16 @@ func (c RunConfig) hasFetchTarget() bool {
 // Publish keeps the managed certificate lifecycle, two independently claimed
 // relay slots and current control heartbeat together. live bytes are never replayed.
 func Publish(ctx context.Context, config RunConfig) (result error) {
+	if config.StreamCapacity < 0 || config.StreamCapacity > 1<<20 {
+		return ErrPrivateStream
+	}
+	if config.StreamCapacity != 0 {
+		config.Resources.Streams = int(config.StreamCapacity)
+	}
+	config.Resources, result = config.Resources.Resolve(os.LookupEnv)
+	if result != nil {
+		return result
+	}
 	if err := validateFeedbackPlatform(config.Feedback, config.Demo, config.PreviewID); err != nil {
 		return err
 	}
@@ -325,12 +337,7 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 	if len(config.PreferredRegions) != 0 {
 		declaration.PreferredRegions = &config.PreferredRegions
 	}
-	if config.StreamCapacity == 0 {
-		config.StreamCapacity = defaultStreamCapacity
-	}
-	if config.StreamCapacity < 1 || config.StreamCapacity > 4096 {
-		return ErrPrivateStream
-	}
+	config.StreamCapacity = int32(config.Resources.Streams)
 	if config.Healthy == nil {
 		config.Healthy = func(ctx context.Context) bool {
 			if servicestream.HandlerOnly || config.Handler != nil {
@@ -445,6 +452,7 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 		result = errors.Join(result, audit.Close(flush))
 	}()
 	bound.streamCapacity = int(config.StreamCapacity)
+	bound.resources = config.Resources
 	var certificateDone <-chan error
 	{
 		// synchronous discovery and preview setup still belong to the caller.
@@ -942,6 +950,10 @@ func serviceWorkerError(err, stopped error) error {
 // supplied connectors must preserve certificate verification for the assigned
 // server name even when they redirect the dial address to a local fixture.
 func (config RunConfig) connectionOptions(dialer muxsession.QUICDialer, udpErr error) (ConnectOptions, error) {
+	streams, err := config.Resources.RelayStreamCapacity()
+	if err != nil {
+		return ConnectOptions{}, err
+	}
 	roots := config.TransportTLS
 	if roots == nil {
 		roots = &tls.Config{MinVersion: tls.VersionTLS13}
@@ -957,12 +969,12 @@ func (config RunConfig) connectionOptions(dialer muxsession.QUICDialer, udpErr e
 		if udpErr != nil {
 			options.QUIC = muxsession.ConnectorFunc(func(context.Context, muxsession.Endpoint) (muxsession.Session, error) { return nil, udpErr })
 		} else {
-			options.QUIC = muxsession.QUICConnector{TLSConfig: roots, Config: muxsession.QUICConfig{Config: &quic.Config{EnableDatagrams: true}}, Dialer: dialer}
+			options.QUIC = muxsession.QUICConnector{TLSConfig: roots, Config: muxsession.QUICConfig{Config: &quic.Config{EnableDatagrams: true, MaxIncomingStreams: int64(streams)}}, Dialer: dialer}
 		}
 	}
 	if options.WebSocket == nil {
 		options.WebSocket = muxsession.WebSocketConnector{TLSConfig: roots, Config: muxsession.WebSocketConfig{
-			IPv4Only: config.RelayIPv4Only, DisableProxy: config.RelayIPv4Only,
+			IPv4Only: config.RelayIPv4Only, DisableProxy: config.RelayIPv4Only, MaxIncomingStreams: streams,
 		}}
 	}
 	return options, nil
