@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
@@ -51,14 +50,15 @@ func TestIntegrationPublisherPolicySharedStartup(t *testing.T) {
 			}
 			controls := make([]*Database, controlCount)
 			for index := range controls {
-				config := d.pool.Config()
-				config.MaxConns = 8
-				pool, err := pgxpool.NewWithConfig(t.Context(), config)
+				control, err := Open(t.Context(), d.pool.Config().ConnString(), testStorageKey, "", d.managedURLMode)
 				if err != nil {
 					t.Fatal(err)
 				}
-				t.Cleanup(pool.Close)
-				controls[index] = &Database{pool: pool, storageKey: d.storageKey, publicationAdmission: newPublicationAdmission(8)}
+				t.Cleanup(control.Close)
+				if control.pool.Config().MaxConns != 8 {
+					t.Fatal("startup proof requires the eight-connection serving pool")
+				}
+				controls[index] = control
 			}
 			keys := make([]ed25519.PrivateKey, publishers)
 			for index := range keys {
