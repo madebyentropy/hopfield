@@ -864,6 +864,16 @@ func TestConnectorReconnectUsesFreshProofAndRetainsSibling(t *testing.T) {
 	f := newConnectorFixture(t, "quic")
 	f.mu.Lock()
 	lost := append([]muxsession.Session(nil), f.sessions[0]...)
+	if len(f.peers) != 1 {
+		f.mu.Unlock()
+		t.Fatal("reconnect fixture did not retain one pair owner")
+	}
+	var publisher *fixtureConnectorPeer
+	for _, current := range f.peers {
+		publisher = current
+	}
+	previous := publisher.paths[0].Generation()
+	packets := publisher.packets
 	f.mu.Unlock()
 	for _, session := range lost {
 		_ = session.Close()
@@ -873,15 +883,16 @@ func TestConnectorReconnectUsesFreshProofAndRetainsSibling(t *testing.T) {
 		f.mu.Lock()
 		reconnected := len(f.sessions[0]) == 2
 		f.mu.Unlock()
-		if reconnected {
+		if reconnected && publisher.paths[0].Generation() != previous && packets.PathHealthy(peer.RelayA) {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatal("lost carrier was not reconnected")
+			t.Fatal("replacement hello did not become a healthy packet carrier")
 		}
 		time.Sleep(time.Millisecond)
 	}
 	local := f.local(t)
+	defer local.Close()
 	if _, err := local.Write([]byte("retained")); err != nil {
 		t.Fatal(err)
 	}
