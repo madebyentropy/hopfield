@@ -155,7 +155,7 @@ func TestIntegrationExactEndpointDNSDoesNotPlanWildcardReads(t *testing.T) {
 		t.Fatal(err)
 	}
 	owner := stdlib.OpenDB(*cfg)
-	defer owner.Close()
+	t.Cleanup(func() { _ = owner.Close() })
 	role := cfg.Database + "_exact_runtime"
 	runtimeURL := rollingMigrationRuntimeURL(t, owner, directURL, role)
 	if _, err := owner.ExecContext(t.Context(), `REVOKE ALL ON control.publisher_alias_wildcards,
