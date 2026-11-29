@@ -120,6 +120,24 @@ func lockServiceForPublication(ctx context.Context, tx pgx.Tx, id string) error 
 	return lockEnabledService(ctx, tx, id)
 }
 
+// preparation changes the run counter, not service authority. FOR UPDATE would
+// mark the old tuple key-updated and invalidate a waiting repeatable-read policy
+// observation's FOR KEY SHARE even though its policy facts did not change.
+// retain owner -> publication -> service ordering and exclusion with all other
+// service writers; authority mutations continue to take FOR UPDATE.
+//
+//go:embed batch/lock_service_run_preparation.sql
+var lockServiceRunPreparationSQL string
+
+func lockServiceForRunPreparation(ctx context.Context, tx pgx.Tx, id string) error {
+	if err := queueRunWriter(ctx, tx, id); err != nil {
+		return err
+	}
+	var found string
+	err := tx.QueryRow(ctx, lockServiceRunPreparationSQL, id).Scan(&found)
+	return publisherLookupError(err, ErrServiceAccess)
+}
+
 // run operations share the service row but still queue behind service edits and
 // capacity writers. the caller locks the particular run before changing it.
 func lockServiceForRun(ctx context.Context, tx pgx.Tx, id string) error {
@@ -150,6 +168,10 @@ func lockPublicServiceVisitorCapacity(ctx context.Context, tx pgx.Tx, id string)
 
 // policy observations do not reserve capacity or extend visitor deadlines.
 // explicit authority writers still exclude them with the service's FOR UPDATE.
+//
+//go:embed batch/lock_publisher_visitor_policy.sql
+var lockPublisherVisitorPolicySQL string
+
 func lockPublisherVisitorPolicy(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
 		return err
@@ -158,7 +180,7 @@ func lockPublisherVisitorPolicy(ctx context.Context, tx pgx.Tx, id string) error
 		return err
 	}
 	var found string
-	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id = $1 AND enabled AND deleted_at IS NULL FOR KEY SHARE`, id).Scan(&found)
+	err := tx.QueryRow(ctx, lockPublisherVisitorPolicySQL, id).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrServiceAccess
 	}

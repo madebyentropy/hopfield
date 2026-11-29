@@ -124,7 +124,7 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 		return result, err
 	}
 	defer rollback(ctx, tx, "prepare service run", &retErr)()
-	if err = lockServiceForPublication(ctx, tx, serviceID); err != nil {
+	if err = lockServiceForRunPreparation(ctx, tx, serviceID); err != nil {
 		return result, err
 	}
 	q := controlstatedb.New(tx)

@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +13,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgconn"
+	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
@@ -18,11 +22,48 @@ import (
 type publisherPolicyStoreFixture struct {
 	AdminStore
 	calls int
+	err   error
 }
 
 func (s *publisherPolicyStoreFixture) ReadPublisherVisitorPolicy(_ context.Context, _ visitorscope.Scope, _ string, _ int64, _ string, _ int64, _ time.Time, _ ...string) (controlv1.VisitorPolicyUpdate, error) {
 	s.calls++
-	return controlv1.VisitorPolicyUpdate{}, nil
+	return controlv1.VisitorPolicyUpdate{}, s.err
+}
+
+func TestPublisherVisitorPolicyFailureNamesObservation(t *testing.T) {
+	for _, unavailable := range []bool{false, true} {
+		t.Run(fmt.Sprintf("unavailable=%t", unavailable), func(t *testing.T) {
+			store := &publisherPolicyStoreFixture{err: &pgconn.PgError{Code: "40001", Message: "private-sql-detail"}}
+			if unavailable {
+				store.err = controlstate.ErrVisitorPolicy
+			}
+			var logs bytes.Buffer
+			previous := log.Writer()
+			log.SetOutput(&logs)
+			defer log.SetOutput(previous)
+			h := testHandler(t, Config{}, store, nil, nil, Stores{VisitorPolicy: store})
+			r := httptest.NewRequest("POST", "/v1/visitor-policy", strings.NewReader(
+				`{"resource":{"kind":"service","id":"svc_`+strings.Repeat("A", 22)+`"},"run_id":"run","run_number":"1","after_revision":"0"}`))
+			r.Header.Set("Authorization", "Bearer private-run-secret")
+			w := httptest.NewRecorder()
+			h.ServeHTTP(w, r)
+			want := http.StatusInternalServerError
+			if unavailable {
+				want = http.StatusServiceUnavailable
+			}
+			if w.Code != want || store.calls != 1 {
+				t.Fatal("policy failure changed HTTP classification", w.Code, store.calls)
+			}
+			if !unavailable && !strings.Contains(logs.String(), "read publisher visitor policy") {
+				t.Fatal("policy failure did not identify the observation")
+			}
+			for _, forbidden := range []string{"issue visitor permission", "token signing", "private-run-secret", "private-sql-detail"} {
+				if strings.Contains(w.Body.String()+logs.String(), forbidden) {
+					t.Fatal("policy failure mislabeled the operation or exposed private data", forbidden)
+				}
+			}
+		})
+	}
 }
 
 func TestPublisherVisitorPolicyGeneratedMaximumRequest(t *testing.T) {
