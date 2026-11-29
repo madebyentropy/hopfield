@@ -446,6 +446,11 @@ func TestConnectorRefreshRejectsAuthorityExpiredDuringSigning(t *testing.T) {
 					delay = time.Until(until)
 				}
 				time.Sleep(delay)
+				if boundary == "call timeout" {
+					// the clock reaching the deadline and the context timer
+					// publishing cancellation are separate runnable events.
+					<-renewalCall.Done()
+				}
 				resume()
 				synctest.Wait()
 				if boundary == "installation" {
@@ -463,11 +468,14 @@ func TestConnectorRefreshRejectsAuthorityExpiredDuringSigning(t *testing.T) {
 					return
 				}
 				if boundary == "call timeout" {
+					// a spent call returns to the existing polling cadence.
+					// wait for that observable request, not one scheduler turn.
 					select {
 					case <-retried:
-					default:
+					case <-time.After(connectorAuthorityRefreshDelay(time.Until(oldInstallation)) + 250*time.Millisecond):
 						t.Fatal("spent call was not retried under the original authority")
 					}
+					synctest.Wait()
 					if p.ctx.Err() != nil || !errors.Is(renewalCall.Err(), context.DeadlineExceeded) {
 						t.Fatal("short call timeout became terminal owner expiry", context.Cause(p.ctx))
 					}
