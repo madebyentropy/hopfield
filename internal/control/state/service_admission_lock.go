@@ -150,6 +150,10 @@ func lockPublicServiceVisitorCapacity(ctx context.Context, tx pgx.Tx, id string)
 
 // policy observations do not reserve capacity or extend visitor deadlines.
 // explicit authority writers still exclude them with the service's FOR UPDATE.
+//
+//go:embed batch/lock_publisher_visitor_policy.sql
+var lockPublisherVisitorPolicySQL string
+
 func lockPublisherVisitorPolicy(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
 		return err
@@ -158,7 +162,7 @@ func lockPublisherVisitorPolicy(ctx context.Context, tx pgx.Tx, id string) error
 		return err
 	}
 	var found string
-	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id = $1 AND enabled AND deleted_at IS NULL FOR KEY SHARE`, id).Scan(&found)
+	err := tx.QueryRow(ctx, lockPublisherVisitorPolicySQL, id).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrServiceAccess
 	}
