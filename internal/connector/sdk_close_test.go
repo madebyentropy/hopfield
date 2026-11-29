@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	connectorruntime "github.com/madebyentropy/tnl/internal/connector/runtime"
@@ -68,41 +69,54 @@ func TestConnectionSDKCloseFencesWaitersAndRetainsPeers(t *testing.T) {
 }
 
 func TestConnectionSDKCloseRetainsFailedCleanupForRetry(t *testing.T) {
-	f := newSDKFixture(t, true)
-	first, err := f.prepare(t.Context(), "first", "db")
-	if err != nil {
-		t.Fatal(err)
-	}
-	options := SDKCloseOptions{Registry: f.options.Registry, ParentPID: f.options.ParentPID, Handle: first.Owner.ConnectionHandle}
-	f.stopGate = make(chan struct{})
-	bounded, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
-	defer cancel()
-	if err := f.operations.closeSDK(bounded, options); !errors.Is(err, context.DeadlineExceeded) {
-		t.Fatal("cleanup did not retain failed join", err)
-	}
-	if f.owners[first.Owner.ConnectionHandle].closed {
-		t.Fatal("failed close claimed joined owner")
-	}
-	if err := sdkUpdate(t.Context(), f.options, func(r *sdkRegistry) error {
-		for _, record := range r.Owners {
-			if record.Owner.ConnectionHandle == first.Owner.ConnectionHandle && record.Failure == failure.ConnectionExpired {
-				return nil
-			}
+	synctest.Test(t, func(t *testing.T) {
+		f := newSDKFixture(t, true)
+		first, err := f.prepare(t.Context(), "first", "db")
+		if err != nil {
+			t.Fatal(err)
 		}
-		return errors.New("failed close lost its capability")
-	}); err != nil {
-		t.Fatal(err)
-	}
-	f.stopGate = nil
-	if err := f.operations.closeSDK(t.Context(), options); err != nil {
-		t.Fatal(err)
-	}
-	if !f.owners[first.Owner.ConnectionHandle].closed || f.stopped != 2 {
-		t.Fatal("retry did not join retained owner")
-	}
-	if err := f.operations.closeSDK(t.Context(), options); err != nil || f.stopped != 2 {
-		t.Fatal("joined close repeated cleanup", err)
-	}
+		options := SDKCloseOptions{Registry: f.options.Registry, ParentPID: f.options.ParentPID, Handle: first.Owner.ConnectionHandle}
+		f.stopGate, f.stopping = make(chan struct{}), make(chan struct{}, 1)
+		bounded, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
+		defer cancel()
+		closed := make(chan error, 1)
+		go func() { closed <- f.operations.closeSDK(bounded, options) }()
+		synctest.Wait()
+		select {
+		case <-f.stopping:
+		default:
+			t.Fatal("close did not enter cleanup")
+		}
+		if err := bounded.Err(); err != nil {
+			t.Fatal("deadline expired before cleanup was entered", err)
+		}
+		if err := <-closed; !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal("cleanup did not retain failed join", err)
+		}
+		if f.owners[first.Owner.ConnectionHandle].closed {
+			t.Fatal("failed close claimed joined owner")
+		}
+		if err := sdkUpdate(t.Context(), f.options, func(r *sdkRegistry) error {
+			for _, record := range r.Owners {
+				if record.Owner.ConnectionHandle == first.Owner.ConnectionHandle && record.Failure == failure.ConnectionExpired {
+					return nil
+				}
+			}
+			return errors.New("failed close lost its capability")
+		}); err != nil {
+			t.Fatal(err)
+		}
+		f.stopGate = nil
+		if err := f.operations.closeSDK(t.Context(), options); err != nil {
+			t.Fatal(err)
+		}
+		if !f.owners[first.Owner.ConnectionHandle].closed || f.stopped != 2 {
+			t.Fatal("retry did not join retained owner")
+		}
+		if err := f.operations.closeSDK(t.Context(), options); err != nil || f.stopped != 2 {
+			t.Fatal("joined close repeated cleanup", err)
+		}
+	})
 }
 
 func TestConnectionSDKPreparationErrorRetainsExactCloseReference(t *testing.T) {
