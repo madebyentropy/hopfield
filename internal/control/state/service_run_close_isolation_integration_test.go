@@ -120,7 +120,16 @@ func TestIntegrationRunCloseRetainsConflictingExclusion(t *testing.T) {
 			waitForPostgresBlock(t, ctx, f.database, int32(gate.Conn().PgConn().PID()), done)
 			if boundary == "same run" {
 				stop()
-				if err := awaitIntegrationResult(t, ctx, done); !failure.Only(err, context.Canceled) {
+				err := awaitIntegrationResult(t, ctx, done)
+				var cleanup *RollbackFailure
+				if errors.As(err, &cleanup) {
+					// canceling a prepared query can close its connection before
+					// statement cleanup. retain that failure, not just cancellation.
+					if !failure.Only(cleanup.OperationErr, context.Canceled) || cleanup.RollbackErr == nil {
+						t.Fatal("canceled close changed its operation or rollback failure", err)
+					}
+					t.Logf("canceled close retained rollback failure: %v", cleanup.RollbackErr)
+				} else if !failure.Only(err, context.Canceled) {
 					t.Fatal("canceled close lost its operation or cleanup failure", err)
 				}
 				var closed bool

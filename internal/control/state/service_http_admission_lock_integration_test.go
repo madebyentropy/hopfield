@@ -200,12 +200,9 @@ func TestIntegrationPublisherVisitorPolicyRetainsAuthorityAndRunGuards(t *testin
 				written <- err
 			})
 			writerPID := waitForPostgresBlock(t, ctx, d, observerPID, written)
-			expected := "pg_advisory_xact_lock(hashtextextended('tnl:service-publication:'"
+			expected := "-- name: LockServiceRun"
 			if operation == "service-disable" {
 				expected = "-- name: LockLocalTeamForMutation"
-			}
-			if operation == "run-renewal" {
-				expected = "-- name: LockServiceRun"
 			}
 			assertServiceHTTPAdmissionBlockedQuery(t, ctx, d, writerPID, expected)
 			var enabled, closed bool
