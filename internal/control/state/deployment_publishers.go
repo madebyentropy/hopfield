@@ -118,7 +118,10 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		if !bytes.Equal(actual[:], row.SecretDigest) {
 			return result, ErrPublisherEnrollment
 		}
-		result = DeploymentPublisherEnrollment{ID: row.ID, Services: services, Key: string(secret), DeploymentID: deployment.ID, ExpiresAt: row.ExpiresAt.Time.UTC(), MaxMembers: int(row.MaxMembers)}
+		result = DeploymentPublisherEnrollment{ID: row.ID, Services: map[string]string{}, Key: string(secret), DeploymentID: deployment.ID, ExpiresAt: row.ExpiresAt.Time.UTC(), MaxMembers: int(row.MaxMembers)}
+		for _, service := range services {
+			result.Services[service.binding.Service] = service.protocol
+		}
 	} else {
 		if !errors.Is(err, pgx.ErrNoRows) {
 			return result, err
@@ -205,7 +208,14 @@ func (d *Database) issueDeploymentPublisherEnrollment(ctx context.Context, tx pg
 	return result, nil
 }
 
-func (d *Database) currentPublisherEnrollmentServices(ctx context.Context, q *controlstatedb.Queries, enrollment controlstatedb.ControlDeploymentPublisherEnrollment, deployment controlstatedb.ControlDeployment) (map[string]string, error) {
+type deploymentPublisherEnrollmentService struct {
+	binding  controlstatedb.ControlAppliedProjectService
+	protocol string
+}
+
+// callers hold the deployment authority lock through commit. retain the exact
+// validated bindings for new-member grants instead of listing them a second time.
+func (d *Database) currentPublisherEnrollmentServices(ctx context.Context, q *controlstatedb.Queries, enrollment controlstatedb.ControlDeploymentPublisherEnrollment, deployment controlstatedb.ControlDeployment) ([]deploymentPublisherEnrollmentService, error) {
 	scopes, err := q.ListDeploymentPublisherEnrollmentServices(ctx, enrollment.ID)
 	if err != nil {
 		return nil, err
@@ -225,14 +235,14 @@ func (d *Database) currentPublisherEnrollmentServices(ctx context.Context, q *co
 	for _, binding := range bindings {
 		byName[binding.Service] = binding
 	}
-	result := map[string]string{}
+	result := make([]deploymentPublisherEnrollmentService, 0, len(scopes))
 	for _, scope := range scopes {
 		binding, bound := byName[scope.Service]
 		service, saved := configuration.Services[scope.Service]
 		if !bound || !saved || scope.RevokedAt.Valid || !binding.ServiceID.Valid || binding.ServiceID.String != scope.ServiceID || service.Protocol != scope.Protocol {
 			return nil, ErrPublisherEnrollment
 		}
-		result[scope.Service] = scope.Protocol
+		result = append(result, deploymentPublisherEnrollmentService{binding: binding, protocol: scope.Protocol})
 	}
 	return result, nil
 }
