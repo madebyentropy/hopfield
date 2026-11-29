@@ -1,6 +1,7 @@
 package state
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
@@ -45,5 +46,14 @@ func TestProfileServiceRunEndpointReadiness(t *testing.T) {
 	if err != nil || !result.Canonical || !result.Alias || session.prepared.RunHostname == "" {
 		t.Fatal("profile lost the canonical endpoint or publisher alias", result, err)
 	}
-	plan.explain(t)
+	installPreviousEndpointDNSFunction(t, tx)
+	current := plan.sql
+	t.Run("previous", func(t *testing.T) {
+		plan.sql = strings.ReplaceAll(current, "control.publisher_alias_dns_until(", "pg_temp.previous_endpoint_dns_until(")
+		plan.explain(t)
+	})
+	t.Run("cached", func(t *testing.T) {
+		plan.sql = current
+		plan.explain(t)
+	})
 }
