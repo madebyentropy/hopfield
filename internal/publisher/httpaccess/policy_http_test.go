@@ -10,6 +10,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
@@ -23,204 +24,210 @@ import (
 func TestPublisherVisitorPolicyHTTPLargeAndInvalid(t *testing.T) {
 	for _, fault := range []string{"large", "duplicate keys", "duplicate workloads", "duplicate registered key", "expired registered key", "prefixes", "events", "nil key", "short key", "overlong key", "bytes"} {
 		t.Run(fault, func(t *testing.T) {
-			body, private := policyfixture.Large(t, time.Now().UTC())
-			body.Policy.VisitorPolicyRevision = math.MaxInt64 - 256
-			if _, err := visitorlease.Decode(body); err != nil {
-				t.Fatal("large base is invalid before applying the boundary fault", err)
-			}
-			switch fault {
-			case "duplicate keys":
-				body.Policy.VerificationKeys = append(body.Policy.VerificationKeys, body.Policy.VerificationKeys[0])
-			case "duplicate workloads":
-				body.Policy.WorkloadLeases = append(body.Policy.WorkloadLeases, body.Policy.WorkloadLeases[0])
-			case "duplicate registered key":
-				body.Policy.RegisteredKeyLeases[1] = body.Policy.RegisteredKeyLeases[0]
-			case "expired registered key":
-				body.Policy.RegisteredKeyLeases[0].ExpiresAt = body.Policy.ObservedAt
-			case "prefixes":
-				body.Policy.Ip.Prefixes = append(body.Policy.Ip.Prefixes, body.Policy.Ip.Prefixes[0])
-			case "events":
-				body.Revisions = make([]int64, 257)
-			case "nil key":
-				body.Policy.VerificationKeys[0].PublicKey = nil
-			case "short key":
-				body.Policy.VerificationKeys[0].PublicKey = make([]byte, 31)
-			case "overlong key":
-				body.Policy.VerificationKeys[0].PublicKey = make([]byte, 33)
-			}
-			raw, err := json.Marshal(body)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if fault == "bytes" {
-				// the snapshot itself exceeds the former 2 MiB response limit.
-				// exercise trailing whitespace without spending the live request
-				// deadline scanning another 8 MiB under the race detector.
-				if len(raw) <= 2<<20 {
-					t.Fatal("fixture no longer exceeds the former response limit")
+			// retain the full wire fixtures without turning CPU contention into
+			// a request timeout. separate refresh tests exercise that deadline.
+			synctest.Test(t, func(t *testing.T) {
+				body, private := policyfixture.Large(t, time.Now().UTC())
+				body.Policy.VisitorPolicyRevision = math.MaxInt64 - 256
+				if _, err := visitorlease.Decode(body); err != nil {
+					t.Fatal("large base is invalid before applying the boundary fault", err)
 				}
-				raw = append(raw, []byte(strings.Repeat(" ", 4<<10))...)
-			}
-			delta := body
-			delta.SnapshotRequired = false
-			delta.AfterRevision = body.Policy.VisitorPolicyRevision
-			delta.Policy.VisitorPolicyRevision = math.MaxInt64
-			delta.Revisions = make([]int64, 256)
-			for i := range delta.Revisions {
-				delta.Revisions[i] = delta.AfterRevision + int64(i) + 1
-			}
-			deltaRaw, err := json.Marshal(delta)
-			if err != nil {
-				t.Fatal(err)
-			}
-			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				var request controlv1.PublisherVisitorPolicyRequest
-				if json.NewDecoder(r.Body).Decode(&request) != nil {
-					t.Error("publisher sent malformed policy request")
-					w.WriteHeader(400)
+				switch fault {
+				case "duplicate keys":
+					body.Policy.VerificationKeys = append(body.Policy.VerificationKeys, body.Policy.VerificationKeys[0])
+				case "duplicate workloads":
+					body.Policy.WorkloadLeases = append(body.Policy.WorkloadLeases, body.Policy.WorkloadLeases[0])
+				case "duplicate registered key":
+					body.Policy.RegisteredKeyLeases[1] = body.Policy.RegisteredKeyLeases[0]
+				case "expired registered key":
+					body.Policy.RegisteredKeyLeases[0].ExpiresAt = body.Policy.ObservedAt
+				case "prefixes":
+					body.Policy.Ip.Prefixes = append(body.Policy.Ip.Prefixes, body.Policy.Ip.Prefixes[0])
+				case "events":
+					body.Revisions = make([]int64, 257)
+				case "nil key":
+					body.Policy.VerificationKeys[0].PublicKey = nil
+				case "short key":
+					body.Policy.VerificationKeys[0].PublicKey = make([]byte, 31)
+				case "overlong key":
+					body.Policy.VerificationKeys[0].PublicKey = make([]byte, 33)
+				}
+				raw, err := json.Marshal(body)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if fault == "bytes" {
+					// the snapshot itself exceeds the former 2 MiB response limit.
+					// exercise trailing whitespace without spending the live request
+					// deadline scanning another 8 MiB under the race detector.
+					if len(raw) <= 2<<20 {
+						t.Fatal("fixture no longer exceeds the former response limit")
+					}
+					raw = append(raw, []byte(strings.Repeat(" ", 4<<10))...)
+				}
+				delta := body
+				delta.SnapshotRequired = false
+				delta.AfterRevision = body.Policy.VisitorPolicyRevision
+				delta.Policy.VisitorPolicyRevision = math.MaxInt64
+				delta.Revisions = make([]int64, 256)
+				for i := range delta.Revisions {
+					delta.Revisions[i] = delta.AfterRevision + int64(i) + 1
+				}
+				deltaRaw, err := json.Marshal(delta)
+				if err != nil {
+					t.Fatal(err)
+				}
+				server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					var request controlv1.PublisherVisitorPolicyRequest
+					if json.NewDecoder(r.Body).Decode(&request) != nil {
+						t.Error("publisher sent malformed policy request")
+						w.WriteHeader(400)
+						return
+					}
+					w.Header().Set("Content-Type", "application/json")
+					if (fault == "large" || fault == "bytes") && request.AfterRevision == delta.AfterRevision {
+						_, _ = w.Write(deltaRaw)
+					} else {
+						_, _ = w.Write(raw)
+					}
+				}))
+				defer server.Close()
+				client, err := clientcontrol.New(server.URL, server.Client(), "")
+				if err != nil {
+					t.Fatal(err)
+				}
+				policy, err := PreparePolicy(t.Context(), client, visitorscope.Scope{Kind: visitorscope.Service, ID: body.Policy.Resource.Id}, "srun_"+strings.Repeat("R", 22), 1, "fixture-run-secret", nil)
+				if fault != "large" && fault != "bytes" {
+					if policy != nil {
+						policy.Close()
+						t.Fatal("invalid policy became prepared")
+					}
+					if !errors.Is(err, visitorlease.ErrUpdate) {
+						t.Fatal("invalid policy items did not fail before installation", err)
+					}
 					return
 				}
-				w.Header().Set("Content-Type", "application/json")
-				if (fault == "large" || fault == "bytes") && request.AfterRevision == delta.AfterRevision {
-					_, _ = w.Write(deltaRaw)
-				} else {
-					_, _ = w.Write(raw)
-				}
-			}))
-			defer server.Close()
-			client, err := clientcontrol.New(server.URL, server.Client(), "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			policy, err := PreparePolicy(t.Context(), client, visitorscope.Scope{Kind: visitorscope.Service, ID: body.Policy.Resource.Id}, "srun_"+strings.Repeat("R", 22), 1, "fixture-run-secret", nil)
-			if fault != "large" && fault != "bytes" {
-				if policy != nil {
-					policy.Close()
-					t.Fatal("invalid policy became prepared")
-				}
-				if !errors.Is(err, visitorlease.ErrUpdate) {
-					t.Fatal("invalid policy items did not fail before installation", err)
-				}
-				return
-			}
-			if err != nil {
-				t.Fatal("actual publisher preparation rejected large HTTP policy", err)
-			}
-			defer policy.Close()
-			if err := policy.Refresh(t.Context()); err != nil {
-				t.Fatal("publisher could not install all 256 events with large state", err)
-			}
-			view, enabled, _ := policy.Lease().Current()
-			if !enabled || view.VisitorPolicyRevision != math.MaxInt64 {
-				t.Fatal("publisher preparation did not install complete policy history")
-			}
-			for _, key := range body.Policy.VerificationKeys {
-				if !view.HasSigningKey(key.Id) {
-					t.Fatal("publisher truncated verification keys")
-				}
-			}
-			for _, workload := range body.Policy.WorkloadLeases {
-				lease, ok := view.Workload(workload.SessionId)
-				if !ok || lease.KeySHA256 != workload.KeySha256 || !lease.ExpiresAt.Equal(workload.ExpiresAt) {
-					t.Fatal("publisher truncated or changed workload authority")
-				}
-			}
-			for _, parent := range body.Policy.RegisteredKeyLeases {
-				id := (visitortoken.RegisteredKey{GrantID: parent.GrantId, KeyID: parent.KeyId}).AuthorityID()
-				lease, ok := view.RegisteredKey(id)
-				if !ok || lease.KeySHA256 != parent.KeySha256 || !lease.ExpiresAt.Equal(parent.ExpiresAt) {
-					t.Fatal("publisher truncated or changed registered key authority")
-				}
-			}
-			authorityNow := view.AuthorityTime(time.Now())
-			permission := visitortoken.Permission{Scope: view.Scope, Hostname: view.Hostname, Port: view.Port, VisitorPolicyRevision: view.VisitorPolicyRevision,
-				Subject: visitortoken.Browser{IdentityID: "ident_" + strings.Repeat("C", 22), SessionID: "cs_" + strings.Repeat("D", 22)}, ExpiresAt: authorityNow.Add(time.Minute)}
-			token, err := visitortoken.Sign(view.Issuer, body.Policy.VerificationKeys[0].Id, private, permission, authorityNow)
-			if err != nil {
-				t.Fatal(err)
-			}
-			verified, err := visitortoken.VerifyBearer(token, view, time.Now())
-			if err != nil {
-				t.Fatal(err)
-			}
-			for i := range 2048 {
-				guard, err := policy.Lease().Bind(verified, netip.AddrFrom4([4]byte{192, 0, byte(i >> 8), byte(i)}), func() {})
 				if err != nil {
-					t.Fatal("publisher truncated hashed IP policy", err)
+					t.Fatal("actual publisher preparation rejected large HTTP policy", err)
 				}
-				guard.Close()
-			}
-			if guard, err := policy.Lease().Bind(verified, netip.MustParseAddr("198.51.100.1"), func() {}); guard != nil || !errors.Is(err, visitortoken.ErrPolicy) {
-				t.Fatal("publisher dropped the IP restriction")
-			}
+				defer policy.Close()
+				if err := policy.Refresh(t.Context()); err != nil {
+					t.Fatal("publisher could not install all 256 events with large state", err)
+				}
+				view, enabled, _ := policy.Lease().Current()
+				if !enabled || view.VisitorPolicyRevision != math.MaxInt64 {
+					t.Fatal("publisher preparation did not install complete policy history")
+				}
+				for _, key := range body.Policy.VerificationKeys {
+					if !view.HasSigningKey(key.Id) {
+						t.Fatal("publisher truncated verification keys")
+					}
+				}
+				for _, workload := range body.Policy.WorkloadLeases {
+					lease, ok := view.Workload(workload.SessionId)
+					if !ok || lease.KeySHA256 != workload.KeySha256 || !lease.ExpiresAt.Equal(workload.ExpiresAt) {
+						t.Fatal("publisher truncated or changed workload authority")
+					}
+				}
+				for _, parent := range body.Policy.RegisteredKeyLeases {
+					id := (visitortoken.RegisteredKey{GrantID: parent.GrantId, KeyID: parent.KeyId}).AuthorityID()
+					lease, ok := view.RegisteredKey(id)
+					if !ok || lease.KeySHA256 != parent.KeySha256 || !lease.ExpiresAt.Equal(parent.ExpiresAt) {
+						t.Fatal("publisher truncated or changed registered key authority")
+					}
+				}
+				authorityNow := view.AuthorityTime(time.Now())
+				permission := visitortoken.Permission{Scope: view.Scope, Hostname: view.Hostname, Port: view.Port, VisitorPolicyRevision: view.VisitorPolicyRevision,
+					Subject: visitortoken.Browser{IdentityID: "ident_" + strings.Repeat("C", 22), SessionID: "cs_" + strings.Repeat("D", 22)}, ExpiresAt: authorityNow.Add(time.Minute)}
+				token, err := visitortoken.Sign(view.Issuer, body.Policy.VerificationKeys[0].Id, private, permission, authorityNow)
+				if err != nil {
+					t.Fatal(err)
+				}
+				verified, err := visitortoken.VerifyBearer(token, view, time.Now())
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i := range 2048 {
+					guard, err := policy.Lease().Bind(verified, netip.AddrFrom4([4]byte{192, 0, byte(i >> 8), byte(i)}), func() {})
+					if err != nil {
+						t.Fatal("publisher truncated hashed IP policy", err)
+					}
+					guard.Close()
+				}
+				if guard, err := policy.Lease().Bind(verified, netip.MustParseAddr("198.51.100.1"), func() {}); guard != nil || !errors.Is(err, visitortoken.ErrPolicy) {
+					t.Fatal("publisher dropped the IP restriction")
+				}
+			})
 		})
 	}
 }
 
 func TestPublisherVisitorPolicyHTTPLargeSharedIngressService(t *testing.T) {
-	body, _ := policyfixture.Large(t, time.Now().UTC())
-	body.Policy.Port = 443
-	body.Policy.VisitorPolicyRevision = math.MaxInt64 - 256
-	// build fixture responses before the publisher's fetch-through-apply deadline.
-	// the real HTTP transfer, decoding and installation still spend that budget.
-	raw, err := json.Marshal(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(raw) <= 2<<20 {
-		t.Fatal("fixture no longer exceeds the former response limit")
-	}
-	delta := body
-	delta.SnapshotRequired = false
-	delta.AfterRevision = body.Policy.VisitorPolicyRevision
-	delta.Policy.VisitorPolicyRevision = math.MaxInt64
-	delta.Revisions = make([]int64, 256)
-	for index := range delta.Revisions {
-		delta.Revisions[index] = delta.AfterRevision + int64(index) + 1
-	}
-	deltaRaw, err := json.Marshal(delta)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var closing atomic.Bool
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var request controlv1.PublisherVisitorPolicyRequest
-		if json.NewDecoder(r.Body).Decode(&request) != nil || request.Resource != body.Policy.Resource || request.RunId != "srun_0123456789abcdefghijkl" || request.RunNumber != 1 {
-			t.Error("HTTP publisher sent the wrong service run identity")
-			w.WriteHeader(400)
-			return
+	synctest.Test(t, func(t *testing.T) {
+		body, _ := policyfixture.Large(t, time.Now().UTC())
+		body.Policy.Port = 443
+		body.Policy.VisitorPolicyRevision = math.MaxInt64 - 256
+		// retain the large real HTTP snapshot and delta without making this shape
+		// proof depend on wall-clock decoding speed under the race detector.
+		raw, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
 		}
-		response := raw
-		if request.AfterRevision != 0 {
-			response = deltaRaw
+		if len(raw) <= 2<<20 {
+			t.Fatal("fixture no longer exceeds the former response limit")
 		}
-		w.Header().Set("Content-Type", "application/json")
-		if _, err := w.Write(response); err != nil && !closing.Load() {
-			t.Error(err)
+		delta := body
+		delta.SnapshotRequired = false
+		delta.AfterRevision = body.Policy.VisitorPolicyRevision
+		delta.Policy.VisitorPolicyRevision = math.MaxInt64
+		delta.Revisions = make([]int64, 256)
+		for index := range delta.Revisions {
+			delta.Revisions[index] = delta.AfterRevision + int64(index) + 1
 		}
-	}))
-	defer server.Close()
-	client, err := clientcontrol.New(server.URL, server.Client(), "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	policy, err := PreparePolicy(t.Context(), client, visitorscope.Scope{Kind: visitorscope.Service, ID: body.Policy.Resource.Id}, "srun_0123456789abcdefghijkl", 1, "fixture-run-secret", nil)
-	if err != nil {
-		t.Fatal("HTTP service rejected a large policy", err)
-	}
-	defer func() {
-		// close cancels any background refresh that started after the required
-		// snapshot and delta. that request may reset its server-side write.
-		closing.Store(true)
-		policy.Close()
-	}()
-	if err := policy.Refresh(t.Context()); err != nil {
-		t.Fatal("large HTTP service delta was rejected", err)
-	}
-	view, enabled, _ := policy.Lease().Current()
-	if !enabled || view.Port != 443 || view.VisitorPolicyRevision != math.MaxInt64 {
-		t.Fatal("HTTP service preparation omitted its endpoint or policy history")
-	}
+		deltaRaw, err := json.Marshal(delta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var closing atomic.Bool
+		server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			var request controlv1.PublisherVisitorPolicyRequest
+			if json.NewDecoder(r.Body).Decode(&request) != nil || request.Resource != body.Policy.Resource || request.RunId != "srun_0123456789abcdefghijkl" || request.RunNumber != 1 {
+				t.Error("HTTP publisher sent the wrong service run identity")
+				w.WriteHeader(400)
+				return
+			}
+			response := raw
+			if request.AfterRevision != 0 {
+				response = deltaRaw
+			}
+			w.Header().Set("Content-Type", "application/json")
+			if _, err := w.Write(response); err != nil && !closing.Load() {
+				t.Error(err)
+			}
+		}))
+		defer server.Close()
+		client, err := clientcontrol.New(server.URL, server.Client(), "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		policy, err := PreparePolicy(t.Context(), client, visitorscope.Scope{Kind: visitorscope.Service, ID: body.Policy.Resource.Id}, "srun_0123456789abcdefghijkl", 1, "fixture-run-secret", nil)
+		if err != nil {
+			t.Fatal("HTTP service rejected a large policy", err)
+		}
+		defer func() {
+			// close cancels any background refresh that started after the required
+			// snapshot and delta. that request may reset its server-side write.
+			closing.Store(true)
+			policy.Close()
+		}()
+		if err := policy.Refresh(t.Context()); err != nil {
+			t.Fatal("large HTTP service delta was rejected", err)
+		}
+		view, enabled, _ := policy.Lease().Current()
+		if !enabled || view.Port != 443 || view.VisitorPolicyRevision != math.MaxInt64 {
+			t.Fatal("HTTP service preparation omitted its endpoint or policy history")
+		}
+	})
 }
 
 var _ PolicyClient = (*clientcontrol.Client)(nil)
