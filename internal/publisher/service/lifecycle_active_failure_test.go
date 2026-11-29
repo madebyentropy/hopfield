@@ -227,7 +227,8 @@ func newActiveHTTPFailureFixture(t *testing.T, options activeHTTPFailureOptions)
 	f := &activeHTTPFailureFixture{
 		t: t, ctx: ctx, draining: make(chan struct{}), entered: make(chan struct{}), appJoined: make(chan struct{}),
 		published: make(chan error, 1), publishJoined: make(chan struct{}),
-		body: strings.Repeat("complete visitor response\n", 32768),
+		visitorJoined: make(chan struct{}),
+		body:          strings.Repeat("complete visitor response\n", 32768),
 	}
 	release := make(chan struct{})
 	f.unblock = sync.OnceFunc(func() { close(release) })
@@ -448,7 +449,18 @@ func (f *activeHTTPFailureFixture) serveRelay(slot uint8, accept func() (muxsess
 	capacityJoined := make(chan struct{})
 	go func() { defer close(capacityJoined); _ = relay.ServeServiceCapacity(f.ctx) }()
 	defer func() { _ = relay.Close(); <-capacityJoined }()
-	if err := relay.HandlePublisherDrain(f.ctx, func(context.Context) error { return nil }); err == nil {
+	if err := relay.HandlePublisherDrain(f.ctx, func(ctx context.Context) error {
+		if slot == 0 {
+			// the real relay joins admitted streams before acknowledging drain.
+			// queued QUIC writes do not prove the visitor consumed the response.
+			select {
+			case <-f.visitorJoined:
+			case <-ctx.Done():
+				return context.Cause(ctx)
+			}
+		}
+		return nil
+	}); err == nil {
 		// writing the ACKs is not proof the publisher consumed them. retain the
 		// transport until its owner closes it after the drain exchange joins.
 		select {
@@ -528,7 +540,6 @@ func (f *activeHTTPFailureFixture) startVisitor() <-chan error {
 		f.t.Fatal(err)
 	}
 	response := make(chan error, 1)
-	f.visitorJoined = make(chan struct{})
 	go func() {
 		defer close(f.visitorJoined)
 		defer visitor.Close()
