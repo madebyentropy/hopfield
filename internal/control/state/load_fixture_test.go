@@ -23,6 +23,7 @@ var (
 	loadHistory    = flag.Int("tnl-load-history", 1, "warmup heartbeats per ready service")
 	loadDuration   = flag.Duration("tnl-load-duration", 0, "paced database load duration")
 	loadRetention  = flag.Duration("tnl-load-retention", 0, "service cleanup observation window")
+	loadWorkflows  = flag.Int("tnl-load-workflows", 32, "number of complete shared-service publisher workflows")
 )
 
 type controlLoadFixture struct {

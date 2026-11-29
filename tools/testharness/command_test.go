@@ -16,14 +16,14 @@ import (
 )
 
 func TestParseTestCommandSeparatesCompilationAndExecution(t *testing.T) {
-	plan, err := parseTestCommand([]string{"go", "test", "-race", "-v", "./first", "./second", "-run", "^TestSelected$/child", "-skip=^TestIgnored$", "-count=2", "-timeout=3m", "-args", "-tnl-test-tier=integration"})
+	plan, err := parseTestCommand([]string{"go", "test", "-race", "-v", "./first", "./second", "-run", "^TestSelected$/child", "-skip=^TestIgnored$", "-count=2", "-timeout=3m", "-shuffle=19", "-args", "-tnl-test-tier=integration"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(plan.packages, []string{"./first", "./second"}) || !reflect.DeepEqual(plan.buildFlags, []string{"-race"}) {
 		t.Fatalf("compilation inputs = %+v", plan)
 	}
-	want := []string{"-test.v=true", "-test.run=^TestSelected$/child", "-test.skip=^TestIgnored$", "-test.count=2", "-test.timeout=3m", "-tnl-test-tier=integration"}
+	want := []string{"-test.v=true", "-test.run=^TestSelected$/child", "-test.skip=^TestIgnored$", "-test.count=2", "-test.timeout=3m", "-test.shuffle=19", "-tnl-test-tier=integration"}
 	if !reflect.DeepEqual(plan.arguments, want) || plan.run != "^TestSelected$/child" || plan.skip != "^TestIgnored$" || !plan.explicitRun {
 		t.Fatalf("execution inputs = %+v", plan)
 	}

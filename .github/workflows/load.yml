@@ -41,7 +41,8 @@ jobs:
         env:
           DELAY: ${{ github.event_name == 'schedule' && '5ms' || inputs.delay || '0ms' }}
           PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
-        run: task go:test:load:database DELAY="$DELAY" PUBLIC_URLS="$PUBLIC_URLS"
+          WORKFLOWS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '64' || '32' }}
+        run: task go:test:load:database DELAY="$DELAY" PUBLIC_URLS="$PUBLIC_URLS" WORKFLOWS="$WORKFLOWS"
 
       - name: Profile shared-service endpoint readiness
         env:

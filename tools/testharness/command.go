@@ -52,7 +52,7 @@ func parseTestCommand(command []string) (testCommand, error) {
 			if !assigned {
 				value = "true"
 			}
-		case "run", "skip", "count", "timeout":
+		case "run", "skip", "count", "timeout", "shuffle":
 			if !assigned {
 				index++
 				if index == len(command) || strings.HasPrefix(command[index], "-") {
