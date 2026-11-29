@@ -144,7 +144,10 @@ func (f *controlLoadFixture) openControls(t *testing.T) {
 			t.Fatal(err)
 		}
 		t.Cleanup(pool.Close)
-		control := &Database{pool: pool, storageKey: f.database.storageKey, activity: activity, connections: connections}
+		control := &Database{
+			pool: pool, storageKey: f.database.storageKey, activity: activity, connections: connections,
+			publicationAdmission: newPublicationAdmission(config.MaxConns),
+		}
 		metrics.RegisterDatabase(control.PrometheusMetrics)
 		f.controls = append(f.controls, control)
 		f.metrics = append(f.metrics, metrics)
