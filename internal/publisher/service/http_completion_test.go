@@ -45,7 +45,7 @@ func TestServiceHTTPFailedIngressRefundsApplicationReservation(t *testing.T) {
 					return nil
 				}
 			})
-			for _, step := range []struct {
+			for index, step := range []struct {
 				path       string
 				credential bool
 				status     int
@@ -55,6 +55,14 @@ func TestServiceHTTPFailedIngressRefundsApplicationReservation(t *testing.T) {
 				{"/", true, http.StatusServiceUnavailable},
 				{"/", true, http.StatusInternalServerError},
 			} {
+				if index == 3 {
+					// failed ingress retires its visitor connection. prove the
+					// refund on a fresh connection without racing HTTP/2 GOAWAY.
+					client.CloseIdleConnections()
+					transport := client.Transport.(*http.Transport).Clone()
+					t.Cleanup(transport.CloseIdleConnections)
+					client = &http.Client{Transport: transport, Timeout: client.Timeout}
+				}
 				select {
 				case <-budget.Completed():
 					t.Fatal("internal, rejected, or failed ingress work spent the application total")
@@ -74,7 +82,7 @@ func TestServiceHTTPFailedIngressRefundsApplicationReservation(t *testing.T) {
 				_, err = io.Copy(io.Discard, response.Body)
 				response.Body.Close()
 				if err != nil || response.StatusCode != step.status {
-					t.Fatal(response.Status, err)
+					t.Fatalf("step %d: got %s, want %d: %v", index, response.Status, step.status, err)
 				}
 			}
 			serviceHTTPAwait(t, budget.Completed())

@@ -889,11 +889,17 @@ func (d *Database) CloseServiceRun(ctx context.Context, serviceID, runID, token 
 		return err
 	}
 	defer rollback(ctx, tx, "close service run", &retErr)()
-	if err = queueRunWriter(ctx, tx, serviceID); err != nil {
+	// close owns only this run. join the same authority queue as renewals,
+	// then lock the exact run before settling its aliases, slots, and orders.
+	// service edits and previous binaries' publication writers still exclude it.
+	if err = lockServiceOwner(ctx, tx, serviceID); err != nil {
+		return err
+	}
+	if err = queueRunReader(ctx, tx, serviceID); err != nil {
 		return err
 	}
 	q := controlstatedb.New(tx)
-	service, err := q.LockService(ctx, serviceID)
+	service, err := q.LockServiceForRunClosure(ctx, serviceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrServiceAccess
 	}

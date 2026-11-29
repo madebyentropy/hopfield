@@ -42,6 +42,7 @@ type fixtureConnectorPeer struct {
 	retirement      *connectorfixture.Retirement
 	retired         bool
 	session         muxsession.Session
+	packets         *peer.Endpoint
 	updates         chan tunnelv1.ConnectorPermissionUpdate
 	control         muxsession.Stream
 	renewalGate     [2]*fixtureTLSGate
@@ -233,6 +234,9 @@ func (f *connectorFixture) serveConnectorPeer(p *fixtureConnectorPeer, ready cha
 		return
 	}
 	defer packets.Close()
+	f.mu.Lock()
+	p.packets = packets
+	f.mu.Unlock()
 	transport := &quic.Transport{Conn: packets}
 	defer transport.Close()
 	listener, err := transport.Listen(&tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{muxsession.ALPN}, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
