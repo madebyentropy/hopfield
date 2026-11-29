@@ -126,7 +126,8 @@ func (d *Database) RedeemScopedDeploymentPublisherEnrollment(ctx context.Context
 	if enrollment.DeploymentID != gid || enrollment.RevokedAt.Valid || !until.After(clock.current()) || subtle.ConstantTimeCompare(actual[:], enrollment.SecretDigest) != 1 {
 		return result, ErrDeploymentPublisher
 	}
-	if _, err = d.currentPublisherEnrollmentServices(ctx, q, enrollment, deployment); err != nil {
+	services, err := d.currentPublisherEnrollmentServices(ctx, q, enrollment, deployment)
+	if err != nil {
 		if errors.Is(err, ErrPublisherEnrollment) {
 			return result, ErrDeploymentPublisher
 		}
@@ -186,12 +187,18 @@ func (d *Database) RedeemScopedDeploymentPublisherEnrollment(ctx context.Context
 	if err != nil {
 		return result, err
 	}
-	services, err := q.ListDeploymentPublisherServices(ctx, gid)
-	if err != nil {
-		return result, err
-	}
-	for _, s := range services {
-		if err = d.ensureDeploymentServiceGrant(ctx, tx, q, id, s, actor, now); err != nil {
+	for _, service := range services {
+		s := service.binding
+		// this member was inserted above, so it has no assignment to recover.
+		// keep the current service-protocol check before issuing its first grant.
+		allowed, err := q.DeploymentPublisherServiceAllowed(ctx, controlstatedb.DeploymentPublisherServiceAllowedParams{PublisherID: id, DeploymentID: gid, Service: s.Service, ServiceID: s.ServiceID.String})
+		if err != nil {
+			return result, err
+		}
+		if !allowed {
+			continue
+		}
+		if err = insertDeploymentServiceGrant(ctx, tx, q, id, s, service.protocol, actor, now); err != nil {
 			return result, err
 		}
 	}

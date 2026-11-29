@@ -285,6 +285,10 @@ func (d *Database) ensureDeploymentServiceGrant(ctx context.Context, tx pgx.Tx, 
 		publisher, s.DeploymentID, s.Service, s.ServiceID).Scan(&approvedProtocol); err != nil {
 		return publisherLookupError(err, ErrPublisherIdentity)
 	}
+	return insertDeploymentServiceGrant(ctx, tx, q, publisher, s, approvedProtocol, actor, now)
+}
+
+func insertDeploymentServiceGrant(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, publisher string, s controlstatedb.ControlAppliedProjectService, approvedProtocol, actor string, now time.Time) error {
 	protocols, err := normalizePublisherProtocols([]string{approvedProtocol})
 	if err != nil {
 		return err
