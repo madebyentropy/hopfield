@@ -16,6 +16,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/security/publisherproof"
 )
 
@@ -75,6 +76,8 @@ func (d *Database) RedeemDeploymentPublisherEnrollment(ctx context.Context, secr
 }
 
 func (d *Database) RedeemScopedDeploymentPublisherEnrollment(ctx context.Context, secret string, public ed25519.PublicKey, deploymentID, projectKey string, now time.Time) (result DeploymentPublisherIdentity, retErr error) {
+	ctx, finish := d.observeOperation(ctx, observability.OpRedeemDeploymentPublisherEnrollment)
+	defer func() { finish(retErr) }()
 	clock := newAuthorizationClock(now)
 	parts := strings.Split(secret, ".")
 	if len(secret) > 256 || len(parts) != 2 || !opaqueid.Valid(parts[0], opaqueid.PublisherEnrollmentPrefix) || len(public) != ed25519.PublicKeySize ||

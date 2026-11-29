@@ -74,6 +74,33 @@ func TestDiagnosticTransactionNamesAreFixed(t *testing.T) {
 	}
 }
 
+func TestDiagnosticPublicationLockNames(t *testing.T) {
+	for statement, want := range map[string]string{
+		queueRunReaderSQL: "LockServicePublicationForRead",
+		queueRunWriterSQL: "LockServicePublicationForMutation",
+	} {
+		if got := diagnosticQueryName(statement); got != want {
+			t.Fatalf("publication lock name = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestTransactionGuardsDiscardUnobservedSocketCleanup(t *testing.T) {
+	done := make(chan struct{})
+	activity := &queryActivity{guards: map[*pgx.Conn]*transactionGuards{
+		nil: {done: done, held: map[string]time.Time{"LockServicePublicationForRead": time.Now()}, started: time.Now()},
+	}}
+	activity.snapshot(time.Now())
+	if len(activity.guards) != 1 {
+		t.Fatal("live transaction disappeared before socket cleanup")
+	}
+	close(done)
+	activity.snapshot(time.Now())
+	if len(activity.guards) != 0 {
+		t.Fatal("socket cleanup retained unfinished transaction windows")
+	}
+}
+
 type beginActivityRecorder struct {
 	*queryActivity
 	names chan string

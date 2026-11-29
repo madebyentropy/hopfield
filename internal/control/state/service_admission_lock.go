@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
@@ -92,7 +93,12 @@ func lockServiceAdmission(ctx context.Context, tx pgx.Tx, id string) error {
 // a row lock alone lets a later reader join current readers while a writer
 // waits. queue publication work after the owner and before any service or run
 // row. the row locks still protect against writers outside publication.
-const queueRunReaderSQL = `SELECT pg_advisory_xact_lock_shared(hashtextextended('tnl:service-publication:' || $1::text,0))`
+//
+//go:embed batch/lock_service_publication_reader.sql
+var queueRunReaderSQL string
+
+//go:embed batch/lock_service_publication_writer.sql
+var queueRunWriterSQL string
 
 func queueRunReader(ctx context.Context, tx pgx.Tx, id string) error {
 	_, err := tx.Exec(ctx, queueRunReaderSQL, id)
@@ -103,7 +109,7 @@ func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-publication:' || $1::text,0))`, id)
+	_, err := tx.Exec(ctx, queueRunWriterSQL, id)
 	return err
 }
 

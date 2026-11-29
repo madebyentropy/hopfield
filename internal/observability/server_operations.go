@@ -9,16 +9,25 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+type controlOperationKey struct{}
+
+// CurrentControlOperation returns an authored operation, never a request value.
+func CurrentControlOperation(ctx context.Context) ServerOperation {
+	operation, _ := ctx.Value(controlOperationKey{}).(ServerOperation)
+	return operation
+}
+
 // ControlOperation starts before database work so driver spans inherit the
 // operation, rather than constructing a disconnected span after completion.
 func ControlOperation(ctx context.Context, operation ServerOperation) (context.Context, func(error)) {
-	if operation < OpCreateServiceRun || operation > OpPublisherRuntimeInvalid {
+	if operation < OpCreateServiceRun || operation > OpRevokePublisherIdentity {
 		return ctx, func(error) {}
 	}
 	name := operation.operation()
 	m := FromContext(ctx)
 	started := time.Now()
 	ctx, end := Start(ctx, name)
+	ctx = context.WithValue(ctx, controlOperationKey{}, operation)
 	var once sync.Once
 	return ctx, func(err error) {
 		once.Do(func() {
@@ -135,4 +144,18 @@ func (m *Metrics) ObserveDatabaseGuardContext(ctx context.Context, operation Dat
 	if m != nil {
 		m.databaseGuardDuration.With(Operation.Dimension(operation.operation()), OutcomeKey.Dimension(ErrorOutcome(err))).ObserveContext(ctx, elapsed.Seconds())
 	}
+}
+
+// ObserveDatabaseTransactionContext measures from the driver's BEGIN start to
+// the ending command's completion, excluding pool acquisition. outcome describes
+// that command, not whether the application chose to commit or roll back.
+func (m *Metrics) ObserveDatabaseTransactionContext(ctx context.Context, operation ServerOperation, err error, elapsed time.Duration) {
+	if m == nil {
+		return
+	}
+	name := operationName("unknown")
+	if operation >= OpCreateServiceRun && operation <= OpRevokePublisherIdentity {
+		name = operation.operation()
+	}
+	m.databaseTransactionDuration.With(Operation.Dimension(name), OutcomeKey.Dimension(ErrorOutcome(err))).ObserveContext(ctx, elapsed.Seconds())
 }

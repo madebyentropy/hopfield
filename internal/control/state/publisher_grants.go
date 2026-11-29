@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGrantRequest) (result string, retErr error) {
@@ -55,6 +56,8 @@ func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGr
 }
 
 func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor string, now time.Time) (retErr error) {
+	ctx, finish := d.observeOperation(ctx, observability.OpRevokePublisherIdentity)
+	defer func() { finish(retErr) }()
 	if !validStateText(editor) {
 		return ErrPublisherIdentity
 	}

@@ -37,8 +37,10 @@ type queryActivity struct {
 }
 
 type transactionGuards struct {
-	done <-chan struct{}
-	held map[string]time.Time
+	done      <-chan struct{}
+	held      map[string]time.Time
+	started   time.Time
+	operation observability.ServerOperation
 }
 
 type queryActivityKey struct{}
@@ -102,11 +104,23 @@ func (q *queryActivity) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data 
 		return
 	}
 	defer q.reapGuards()
+	if query.operation == "begin" && err == nil && conn.PgConn().TxStatus() != 'I' {
+		if q.guards == nil {
+			q.guards = make(map[*pgx.Conn]*transactionGuards)
+		}
+		q.guards[conn] = &transactionGuards{
+			done: conn.PgConn().CleanupDone(), held: make(map[string]time.Time),
+			started: query.started, operation: observability.CurrentControlOperation(ctx),
+		}
+	}
 	// these queries explicitly acquire guards held until the transaction ends.
 	// driver completion excludes the acquiring query's own wait; it cannot
 	// identify the exact instant PostgreSQL acquired or released a lock.
 	switch query.operation {
-	case "LockLocalTeamForSession", "LockRelayServicesForPlacement", "GetRelayLeaseForClaim", "GetRelayLeaseForReady", "LockIngressRoutingTableClock", "InsertFinalIngressRoutingTableEvent", "LockIngressLease":
+	case "LockLocalTeamForSession", "LockLocalTeamForMutation", "LockDeploymentPublisherEnrollment",
+		"LockServicePublicationForRead", "LockServicePublicationForMutation",
+		"LockRelayServicesForPlacement", "GetRelayLeaseForClaim", "GetRelayLeaseForReady",
+		"LockIngressRoutingTableClock", "InsertFinalIngressRoutingTableEvent", "LockIngressLease":
 		if err == nil && data.CommandTag.RowsAffected() > 0 && conn.PgConn().TxStatus() != 'I' {
 			if q.guards == nil {
 				q.guards = make(map[*pgx.Conn]*transactionGuards)
@@ -121,6 +135,9 @@ func (q *queryActivity) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data 
 	}
 	if query.operation == "commit" || query.operation == "rollback" || conn.IsClosed() {
 		if guards := q.guards[conn]; guards != nil {
+			if !guards.started.IsZero() {
+				metrics.ObserveDatabaseTransactionContext(ctx, guards.operation, err, now.Sub(guards.started))
+			}
 			for operation, started := range guards.held {
 				metrics.ObserveDatabaseGuardContext(ctx, diagnosticQueryNames.Lookup(operation), err, now.Sub(started))
 			}

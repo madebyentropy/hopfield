@@ -7,6 +7,7 @@ import (
 	"flag"
 	"fmt"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,6 +43,11 @@ type controlLoadFixture struct {
 
 func newControlLoadFixture(t *testing.T) *controlLoadFixture {
 	t.Helper()
+	return newControlLoadFixtureLayout(t, false)
+}
+
+func newControlLoadFixtureLayout(t *testing.T, shared bool) *controlLoadFixture {
+	t.Helper()
 	testutil.RequireTestTier(t, testutil.TestTierDatabaseLoad)
 	if *loadDelay < 0 || *loadDelay > 50*time.Millisecond {
 		t.Fatal("query delay must be between 0 and 50ms")
@@ -74,10 +80,28 @@ func newControlLoadFixture(t *testing.T) *controlLoadFixture {
 	}
 	for index := range f.routes {
 		name := fmt.Sprintf("load-%d", index)
-		service, err := database.CreateServiceAt(t.Context(), member.TeamID, actor, name, name, ServicePlacement{},
-			now, ServiceMetadata{}, &ProjectServiceConfiguration{Target: "http://127.0.0.1:3000", Public: new(true)})
-		if err != nil {
-			t.Fatal(err)
+		var service ServiceRecord
+		if shared && index > 0 {
+			service = f.services[0]
+		} else {
+			var err error
+			service, err = database.CreateServiceAt(t.Context(), member.TeamID, actor, name, name, ServicePlacement{},
+				now, ServiceMetadata{PublisherPool: shared}, &ProjectServiceConfiguration{Target: "http://127.0.0.1:3000", Public: new(true)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if shared {
+				_, parent, found := strings.Cut(service.Endpoint.Hostname, ".")
+				if !found {
+					t.Fatal("shared service has no hostname parent")
+				}
+				service, err = database.ConfigureService(t.Context(), service.ID, actor, service.ServiceMetadata,
+					&ProjectServiceConfiguration{Target: "http://127.0.0.1:3000", Public: new(true), RunAliasParent: parent},
+					ServiceUpdateConditions{UnconditionalConfiguration: true}, now)
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
 		}
 		enrollment, err := database.IssuePublisherEnrollment(t.Context(), CreatePublisherEnrollmentRequest{
 			Scope: PublisherScope{TeamID: member.TeamID, Kind: "service", ServiceID: service.ID},
@@ -99,11 +123,17 @@ func newControlLoadFixture(t *testing.T) *controlLoadFixture {
 	}
 	f.base = f.services[0]
 	f.delay = *loadDelay
+	f.openControls(t)
+	return f
+}
+
+func (f *controlLoadFixture) openControls(t *testing.T) {
+	t.Helper()
 	for range 2 {
 		metrics := observability.New("control")
 		activity, connections := new(queryActivity), new(connectionActivity)
 		activity.metrics.Store(metrics)
-		config := database.pool.Config()
+		config := f.database.pool.Config()
 		config.MaxConns = 8
 		config.ConnConfig.RuntimeParams["application_name"] = "tnl-load-test"
 		config.ConnConfig.Tracer = &queryDelayTracer{
@@ -114,7 +144,7 @@ func newControlLoadFixture(t *testing.T) *controlLoadFixture {
 			t.Fatal(err)
 		}
 		t.Cleanup(pool.Close)
-		control := &Database{pool: pool, storageKey: database.storageKey, activity: activity, connections: connections}
+		control := &Database{pool: pool, storageKey: f.database.storageKey, activity: activity, connections: connections}
 		metrics.RegisterDatabase(control.PrometheusMetrics)
 		f.controls = append(f.controls, control)
 		f.metrics = append(f.metrics, metrics)
@@ -131,7 +161,6 @@ func newControlLoadFixture(t *testing.T) *controlLoadFixture {
 			conn.Release()
 		}
 	}
-	return f
 }
 
 func (f *controlLoadFixture) request(index int) ServiceRunRequest {
@@ -230,7 +259,11 @@ func (f *controlLoadFixture) logStats(t *testing.T) {
 	if err := f.database.pool.QueryRow(ctx, `SELECT count(*) FROM control.public_service_visitors`).Scan(&visitors); err != nil || visitors != 0 {
 		t.Error("HTTP routing load wrote visitor coordination rows", visitors, err)
 	}
-	t.Logf("services=%d pools=2x8 extra_query_delay=%s", f.routes, f.delay)
+	services := make(map[string]struct{})
+	for _, service := range f.services {
+		services[service.ID] = struct{}{}
+	}
+	t.Logf("services=%d publishers=%d pools=2x8 extra_query_delay=%s", len(services), f.routes, f.delay)
 	for index := range f.controls {
 		after, err := f.metrics[index].Gather()
 		if err != nil {

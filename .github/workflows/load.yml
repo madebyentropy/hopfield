@@ -43,6 +43,11 @@ jobs:
           PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
         run: task go:test:load:database DELAY="$DELAY" PUBLIC_URLS="$PUBLIC_URLS"
 
+      - name: Profile shared-service endpoint readiness
+        env:
+          PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
+        run: task go:test:load:database RUN='^TestProfileServiceRunEndpointReadiness$' DELAY=0ms PUBLIC_URLS="$PUBLIC_URLS"
+
   runtime:
     name: Runtime workload (${{ matrix.scenario }})
     runs-on: ubuntu-latest

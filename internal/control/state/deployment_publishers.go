@@ -15,6 +15,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 var ErrDeploymentPublisherNotFound = errors.New("deployment publisher not found")
@@ -336,6 +337,8 @@ func deploymentPublisherStatus(ctx context.Context, q *controlstatedb.Queries, d
 }
 
 func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope DeploymentScope, selector, publisher string, now time.Time) (retErr error) {
+	ctx, finish := d.observeOperation(ctx, observability.OpRevokeDeploymentPublisher)
+	defer func() { finish(retErr) }()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
