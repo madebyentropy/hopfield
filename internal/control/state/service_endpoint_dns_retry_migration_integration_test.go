@@ -17,7 +17,7 @@ import (
 )
 
 func TestIntegrationServiceEndpointDNSRetryMigration(t *testing.T) {
-	for _, prior := range []int64{1, 2, 3, 4, 5, 6} {
+	for _, prior := range []int64{1, 2, 3, 4, 5, 6, 7} {
 		t.Run(fmt.Sprintf("from-v%d", prior), func(t *testing.T) {
 			checkPopulatedDNSSchemaUpgrade(t, prior)
 		})
@@ -141,7 +141,12 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 			t.Fatal(err)
 		}
 	}
-	runtime, err := pgxpool.New(ctx, runtimeURL)
+	runtimeConfig, err := pgxpool.ParseConfig(runtimeURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runtimeConfig.MaxConns = 1
+	runtime, err := pgxpool.NewWithConfig(ctx, runtimeConfig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -152,8 +157,23 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		if err := pool.QueryRow(ctx, `SELECT name FROM control.services WHERE id=$1`, serviceID).Scan(&name); err != nil || name != "app" {
 			t.Fatal("old service read", name, err)
 		}
+		if priorVersion >= 3 {
+			var published bool
+			if err := pool.QueryRow(ctx, `SELECT control.publisher_alias_dns_until(endpoint,$2)='infinity'::timestamptz
+				FROM control.service_endpoints endpoint WHERE hostname=$1`, aliasHost, now).Scan(&published); err != nil || !published {
+				t.Fatal("old prepared endpoint DNS read", published, err)
+			}
+		}
 	}
 	oldRead(runtime)
+	oldConnections := runtime.Stat().NewConnsCount()
+	var functionIdentity string
+	if priorVersion >= 4 {
+		if err := pool.QueryRow(ctx, `SELECT oid::text||'/'||proowner::text||'/'||COALESCE(proacl::text,'') FROM pg_proc
+			WHERE oid='control.publisher_alias_dns_until(control.service_endpoints,timestamptz)'::regprocedure`).Scan(&functionIdentity); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if version, err := readSchemaVersion(ctx, pool); err != nil || version != priorVersion {
 		t.Fatal("fixture is not on the previous schema", version, err)
 	}
@@ -194,6 +214,16 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	}
 	defer d.Close()
 	oldRead(runtime)
+	if runtime.Stat().NewConnsCount() != oldConnections {
+		t.Fatal("previous endpoint read did not survive on its open connection")
+	}
+	if priorVersion >= 4 {
+		var after string
+		if err := pool.QueryRow(ctx, `SELECT oid::text||'/'||proowner::text||'/'||COALESCE(proacl::text,'') FROM pg_proc
+			WHERE oid='control.publisher_alias_dns_until(control.service_endpoints,timestamptz)'::regprocedure`).Scan(&after); err != nil || after != functionIdentity {
+			t.Fatal("migration changed the existing function identity, owner, or grants", err)
+		}
+	}
 	if _, err := runtime.Exec(ctx, `SELECT control.touch_visitor_policy_watch($1)`, serviceID); err != nil {
 		t.Fatal("old write after migration", err)
 	}
