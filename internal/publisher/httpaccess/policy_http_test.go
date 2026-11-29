@@ -24,7 +24,7 @@ import (
 func TestPublisherVisitorPolicyHTTPLargeAndInvalid(t *testing.T) {
 	for _, fault := range []string{"large", "duplicate keys", "duplicate workloads", "duplicate registered key", "expired registered key", "prefixes", "events", "nil key", "short key", "overlong key", "bytes"} {
 		t.Run(fault, func(t *testing.T) {
-			// retain the full wire fixtures without turning CPU contention into
+			// retain the full wire fixtures without turning cpu contention into
 			// a request timeout. separate refresh tests exercise that deadline.
 			synctest.Test(t, func(t *testing.T) {
 				body, private := policyfixture.Large(t, time.Now().UTC())
