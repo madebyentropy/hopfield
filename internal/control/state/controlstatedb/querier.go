@@ -412,6 +412,9 @@ type Querier interface {
 	// run closure holds its parent first. lock shared orders in stable order before
 	// taking a fresh consumer snapshot, so concurrent final closes cannot miss both.
 	LockServiceCertificateOrdersForConsumer(ctx context.Context, serviceRunID string) ([]string, error)
+	// closing an exact run does not edit the saved service or sibling runs.
+	// retain tombstones so an exact-token retry can confirm terminal state.
+	LockServiceForRunClosure(ctx context.Context, id string) (ControlService, error)
 	LockServiceHTTPBrowserSession(ctx context.Context, tokenDigest []byte) ([]byte, error)
 	LockServiceRecoveryEpisode(ctx context.Context, id int64) (ControlServiceRecoveryEpisode, error)
 	LockServiceRun(ctx context.Context, arg LockServiceRunParams) (ControlServiceRun, error)

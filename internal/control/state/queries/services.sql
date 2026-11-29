@@ -6,6 +6,11 @@ VALUES (sqlc.arg(id), sqlc.arg(team_id), sqlc.arg(name), sqlc.arg(name_scope), s
 -- name: LockService :one
 SELECT * FROM control.services WHERE id = sqlc.arg(id) FOR UPDATE;
 
+-- name: LockServiceForRunClosure :one
+-- closing an exact run does not edit the saved service or sibling runs.
+-- retain tombstones so an exact-token retry can confirm terminal state.
+SELECT * FROM control.services WHERE id = sqlc.arg(id) FOR SHARE;
+
 -- name: ObservePublisherEnrollmentService :one
 -- redemption checks the approved service but only writes the enrollment and
 -- the new publisher. serialize with service edits, not sibling observations.

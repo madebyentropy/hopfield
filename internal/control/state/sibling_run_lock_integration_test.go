@@ -108,7 +108,7 @@ func TestIntegrationSiblingRunOperationsDuringHeartbeat(t *testing.T) {
 	}
 }
 
-func TestIntegrationQueuedRunClosePrecedesNewSiblingHeartbeat(t *testing.T) {
+func TestIntegrationSiblingRunClosePrecedesItsLateHeartbeat(t *testing.T) {
 	f, _, _ := newRunAliasServiceFixture(t)
 	a, b := f.publish(t, f.service), f.publish(t, f.service)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -132,24 +132,23 @@ func TestIntegrationQueuedRunClosePrecedesNewSiblingHeartbeat(t *testing.T) {
 		return done
 	}
 	reader := renew(b)
-	readerPID := waitForPostgresBlock(t, ctx, f.database, int32(gate.Conn().PgConn().PID()), reader)
+	waitForPostgresBlock(t, ctx, f.database, int32(gate.Conn().PgConn().PID()), reader)
 	closeA := make(chan error, 1)
 	workers.Go(func() { closeA <- f.database.CloseServiceRun(ctx, a.ServiceID, a.RunID, a.Token, f.now) })
-	writerPID := waitForPostgresBlock(t, ctx, f.database, readerPID, closeA)
-	// this heartbeat must queue behind the already waiting close, even though
-	// the active reader is for b and its service row lock is compatible.
+	if err := awaitIntegrationResult(t, ctx, closeA); err != nil {
+		t.Fatal("sibling heartbeat excluded an independent close", err)
+	}
+	// the close commits without waiting for b. a later heartbeat for a must
+	// observe its terminal state even while b's heartbeat remains blocked.
 	late := renew(a)
-	waitForPostgresBlock(t, ctx, f.database, writerPID, late)
+	if err := awaitIntegrationResult(t, ctx, late); !errors.Is(err, ErrServiceAccess) {
+		t.Fatal("late heartbeat did not observe run closure", err)
+	}
 	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for _, done := range []chan error{reader, closeA} {
-		if err := awaitIntegrationResult(t, ctx, done); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := awaitIntegrationResult(t, ctx, late); !errors.Is(err, ErrServiceAccess) {
-		t.Fatal("late heartbeat did not observe run closure", err)
+	if err := awaitIntegrationResult(t, ctx, reader); err != nil {
+		t.Fatal(err)
 	}
 }
 
