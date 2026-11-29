@@ -1227,6 +1227,36 @@
       ]
     },
     {
+      "name": "tnl_control_publication_admission_duration_seconds",
+      "semantics": "Process-local publication admission wait by fixed work class and admission result; excludes pool acquisition and authorization.",
+      "kind": "histogram",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.operation",
+        "tnl.outcome",
+        "tnl.reason"
+      ],
+      "explicit_bounds": [
+        0.001,
+        0.0025,
+        0.005,
+        0.01,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        20,
+        30,
+        60,
+        120
+      ]
+    },
+    {
       "name": "tnl_control_publisher_runtime_duration_seconds",
       "semantics": "Signed publisher runtime inspect/start/renew/stop decisions; identity dimensions attach only after proof verification.",
       "kind": "histogram",

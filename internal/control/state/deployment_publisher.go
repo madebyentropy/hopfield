@@ -84,6 +84,11 @@ func (d *Database) RedeemScopedDeploymentPublisherEnrollment(ctx context.Context
 		deploymentID != "" && !opaqueid.Valid(deploymentID, "dpl_") || projectKey != "" && !naming.ValidProjectKey(projectKey) {
 		return result, ErrDeploymentPublisher
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionEnrollment, "deployment-enrollment", parts[0])
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err

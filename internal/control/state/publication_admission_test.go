@@ -1,0 +1,220 @@
+package state
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/sha256"
+	"errors"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/security/credentials"
+)
+
+func TestPublicationAdmissionBounds(t *testing.T) {
+	for _, test := range []struct {
+		connections int32
+		active, all int
+	}{{1, 1, 64}, {2, 1, 128}, {3, 1, 192}, {8, 6, 512}} {
+		a := newPublicationAdmission(test.connections)
+		if a.concurrency != test.active || a.capacity != test.all {
+			t.Fatal("admission did not retain the configured pool budget", test)
+		}
+	}
+}
+
+func TestPublicationAdmissionKeyOrderAndIndependentProgress(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newPublicationAdmission(4)
+		a.capacity = 4
+		key := sha256.Sum256([]byte("hot key"))
+		hold, err := a.acquire(t.Context(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hold()
+		queue := func() chan func() {
+			done := make(chan func(), 1)
+			go func() {
+				release, err := a.acquire(t.Context(), key)
+				if err != nil {
+					t.Error(err)
+				}
+				done <- release
+			}()
+			synctest.Wait()
+			return done
+		}
+		first, second := queue(), queue()
+		independent, err := a.acquire(t.Context(), sha256.Sum256([]byte("independent")))
+		if err != nil {
+			t.Fatal("hot-key waiters consumed independent concurrency", err)
+		}
+		if release, err := a.acquire(t.Context(), sha256.Sum256([]byte("excess"))); release != nil || err != ErrPublicationAdmissionFull {
+			t.Fatal("admission exceeded its active plus queued bound", err)
+		}
+		independent()
+		if len(a.active) != 1 || len(a.pending) != 2 {
+			t.Fatal("queued hot keys occupied concurrency slots")
+		}
+		hold()
+		synctest.Wait()
+		releaseFirst := <-first
+		select {
+		case <-second:
+			t.Fatal("same-key callers bypassed arrival order")
+		default:
+		}
+		releaseFirst()
+		synctest.Wait()
+		releaseSecond := <-second
+		releaseFirst()
+		if len(a.active) != 1 {
+			t.Fatal("duplicate release retired another caller's admission")
+		}
+		releaseSecond()
+		if len(a.active) != 0 || len(a.pending) != 0 {
+			t.Fatal("finished callers retained queue memory")
+		}
+	})
+}
+
+func TestPublicationAdmissionCancellationAndOriginalClock(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newPublicationAdmission(3)
+		key := sha256.Sum256([]byte("key"))
+		hold, err := a.acquire(t.Context(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer hold()
+		for _, deadline := range []bool{false, true} {
+			cause := errors.New("caller stopped waiting")
+			call, cancel := context.WithCancelCause(t.Context())
+			clock := newAuthorizationClock(time.Now())
+			done := make(chan error, 1)
+			go func() {
+				release, err := a.acquire(call, key)
+				if release != nil {
+					release()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+			if len(a.pending) != 1 || len(a.active) != 1 {
+				t.Fatal("waiter acquired a slot before its predecessor finished")
+			}
+			time.Sleep(time.Second)
+			if !clock.current().Equal(clock.entered.Add(time.Second)) {
+				t.Fatal("admission wait was omitted from the authorization clock")
+			}
+			if deadline {
+				cause = context.DeadlineExceeded
+			}
+			cancel(cause)
+			synctest.Wait()
+			if err := <-done; err != cause {
+				t.Fatal("admission lost the caller's original cause", err)
+			}
+			if len(a.active) != 1 || len(a.pending) != 0 {
+				t.Fatal("canceled waiter consumed memory or released active work")
+			}
+		}
+	})
+}
+
+func TestPublicationAdmissionCancelRacesHandoff(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for range 100 {
+			a := newPublicationAdmission(3)
+			key := sha256.Sum256([]byte("key"))
+			hold, err := a.acquire(t.Context(), key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() {
+				release, err := a.acquire(ctx, key)
+				if release != nil {
+					release()
+				}
+				done <- err
+			}()
+			synctest.Wait()
+			go hold()
+			go cancel()
+			synctest.Wait()
+			if err := <-done; err != nil && err != context.Canceled {
+				t.Fatal(err)
+			}
+			if len(a.active) != 0 || len(a.pending) != 0 {
+				t.Fatal("handoff raced cancellation and leaked admission")
+			}
+		}
+	})
+}
+
+func TestPublicationAdmissionRefusesBeforePoolAcquisition(t *testing.T) {
+	a := newPublicationAdmission(3)
+	a.capacity = 1
+	hold, err := a.acquire(t.Context(), sha256.Sum256([]byte("occupied")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
+	// a nil pool proves every selected operation refuses before SQL acquisition.
+	d := &Database{publicationAdmission: a, activity: new(queryActivity)}
+	metrics := observability.New("control")
+	defer metrics.Shutdown(context.Background())
+	d.activity.metrics.Store(metrics)
+	service, run := mustOpaqueID(t, opaqueid.ServicePrefix), mustOpaqueID(t, opaqueid.ServiceRunPrefix)
+	publisher := PublisherIdentity{
+		ID: mustOpaqueID(t, opaqueid.PublisherIdentityPrefix), GrantID: mustOpaqueID(t, opaqueid.PublisherGrantPrefix),
+		KeyID: mustOpaqueID(t, opaqueid.PublisherIdentityKeyPrefix), Scope: PublisherScope{Kind: "service", ServiceID: service},
+	}
+	token, _, err := credentials.NewServiceRunToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for name, call := range map[string]func() error{
+		"prepare": func() error {
+			_, err := d.PrepareServiceRun(t.Context(), service, publisher, "request", now, ServiceRunRequest{})
+			return err
+		},
+		"start": func() error {
+			_, err := d.StartServiceRun(t.Context(), service, run, 1, publisher, now)
+			return err
+		},
+		"close": func() error { return d.CloseServiceRun(t.Context(), service, run, token.String(), now) },
+		"enrollment": func() error {
+			_, err := d.RedeemDeploymentPublisherEnrollment(t.Context(),
+				mustOpaqueID(t, opaqueid.PublisherEnrollmentPrefix)+".secret", make(ed25519.PublicKey, ed25519.PublicKeySize), now)
+			return err
+		},
+		"audit": func() error {
+			_, err := d.IngestServiceRunObservations(t.Context(), service, run, token.String(), 1,
+				serviceaudit.Batch{Events: []serviceaudit.Observation{{
+					EventID: serviceaudit.NewID(), ServiceKind: "service", ServiceID: service, RunID: run, RunNumber: 1,
+					EventType: "http.decision", Outcome: "allowed", SourceIP: "192.0.2.10", OccurredAt: now,
+					VisitorConnectionID: mustOpaqueID(t, opaqueid.VisitorConnectionPrefix),
+				}}}, now)
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if err := call(); err != ErrPublicationAdmissionFull || !IsUnavailable(err) {
+				t.Fatal("selected operation did not refuse before pool acquisition", err)
+			}
+		})
+	}
+	families := exportedDurationMetrics(t, metrics)
+	for _, kind := range []string{"prepare", "start", "close", "enrollment", "audit"} {
+		assertDurationCount(t, families, "tnl_control_publication_admission_duration_seconds", kind, "rejected", 1)
+	}
+}

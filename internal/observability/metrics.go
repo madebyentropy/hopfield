@@ -62,6 +62,7 @@ type Metrics struct {
 	certificateDuration         *histogram
 	certificateMilestone        *histogram
 	controlOperations           *histogram
+	controlAdmission            *histogram
 	publisherruntime            *histogram
 	ingressOperations           *histogram
 	relayOperations             *histogram
@@ -141,6 +142,7 @@ func (metrics *Metrics) initInstruments(role Role) {
 	metrics.certificateDuration = newHistogram(m, "tnl_control_certificate_work_duration_seconds", "Certificate worker advance and save duration; count is the number of claimed iterations.", DurationBucketsSeconds(), CertificateKind, Operation, OutcomeKey)
 	metrics.certificateMilestone = newHistogram(m, "tnl_control_certificate_milestone_age_seconds", "Time from issuance creation to certificate availability or DNS cleanup; availability does not imply installation.", []float64{1, 5, 10, 20, 30, 45, 60, 90, 120, 300, 600}, CertificateKind, Event)
 	metrics.controlOperations = newHistogram(m, "tnl_control_operation_duration_seconds", "Completed control state operation duration by fixed operation and outcome.", DurationBucketsSeconds(), Operation, OutcomeKey)
+	metrics.controlAdmission = newHistogram(m, "tnl_control_publication_admission_duration_seconds", "Process-local publication admission wait by fixed work class and admission result; excludes pool acquisition and authorization.", DurationBucketsSeconds(), Operation, OutcomeKey)
 	metrics.publisherruntime = newHistogram(m, "tnl_control_publisher_runtime_duration_seconds", "Signed publisher runtime inspect/start/renew/stop decisions; identity dimensions attach only after proof verification.", DurationBucketsSeconds(), Operation, OutcomeKey, TeamID, DeploymentID, PublisherIdentityID, ReportedDeploymentID, ReplicaKey)
 	metrics.ingressOperations = newHistogram(m, "tnl_ingress_operation_duration_seconds", "Completed ingress operation duration by fixed operation and outcome.", DurationBucketsSeconds(), Operation, OutcomeKey)
 	metrics.relayOperations = newHistogram(m, "tnl_relay_operation_duration_seconds", "Completed relay operation duration by fixed operation and outcome.", DurationBucketsSeconds(), Operation, OutcomeKey)

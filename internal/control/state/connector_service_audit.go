@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
 )
@@ -52,12 +53,11 @@ func (d *Database) IngestServiceRunObservations(ctx context.Context, serviceID, 
 	if err != nil || number < 1 {
 		return result, ErrServiceAccess
 	}
-	select {
-	case d.publisherAuditSlots <- struct{}{}:
-		defer func() { <-d.publisherAuditSlots }()
-	case <-ctx.Done():
-		return result, context.Cause(ctx)
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionAudit, "run", runID)
+	if err != nil {
+		return result, err
 	}
+	defer release()
 	// a conflicting insert is rolled back as a whole. recheck the original
 	// run and batch before comparing stored IDs; never retry an ambiguous commit.
 	result, err = d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, now, true)
