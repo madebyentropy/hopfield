@@ -41,8 +41,12 @@ func (h *handler) ReadPublisherVisitorPolicy(w http.ResponseWriter, r *http.Requ
 	}
 	result, err := store.ReadPublisherVisitorPolicy(r.Context(), scope, body.RunId, body.RunNumber, credential, body.AfterRevision, observed, body.Hostname)
 	if err != nil {
-		writeVisitorTokenProblem(r.Context(), w, err)
+		writeVisitorPolicyProblem(r.Context(), w, err)
 		return
 	}
 	writeJSON(w, 200, result)
+}
+
+func writeVisitorPolicyProblem(ctx context.Context, w http.ResponseWriter, err error) {
+	writeVisitorPreparationProblem(ctx, w, "read publisher visitor policy", "visitor policy is unavailable; retry preparation", err)
 }

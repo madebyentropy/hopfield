@@ -169,14 +169,18 @@ func parseVisitorTokenSource(raw json.RawMessage) (controlstate.VisitorTokenSour
 }
 
 func writeVisitorTokenProblem(ctx context.Context, w http.ResponseWriter, err error) {
+	writeVisitorPreparationProblem(ctx, w, "issue visitor permission", "visitor token signing is unavailable; retry preparation", err)
+}
+
+func writeVisitorPreparationProblem(ctx context.Context, w http.ResponseWriter, operation, unavailable string, err error) {
 	switch {
 	case errors.Is(err, controlstate.ErrVisitorPermission), errors.Is(err, controlstate.ErrPublisherIdentity), errors.Is(err, controlstate.ErrWorkloadDenied), errors.Is(err, controlstate.ErrPreviewAccess), errors.Is(err, controlstate.ErrServiceAccess):
 		writeProblem(w, 403, controlv1.Forbidden, "visitor access denied")
 	case errors.Is(err, controlstate.ErrVisitorSigningKey), errors.Is(err, controlstate.ErrVisitorPolicy):
-		writeProblem(w, 503, controlv1.Unavailable, "visitor token signing is unavailable; retry preparation")
+		writeProblem(w, 503, controlv1.Unavailable, unavailable)
 	case errors.Is(err, clientauthority.ErrUnavailable):
 		writeProblem(w, http.StatusServiceUnavailable, controlv1.Unavailable, "browser sign-in refresh is unavailable; retry preparation")
 	default:
-		writeControlStateProblem(ctx, w, "issue visitor permission", err)
+		writeControlStateProblem(ctx, w, operation, err)
 	}
 }
