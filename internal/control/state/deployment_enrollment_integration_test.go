@@ -34,11 +34,12 @@ func TestIntegrationDeploymentEnrollmentReusesOnlyValidatedBindings(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
-	// each binding is listed once and only captured services need a current
-	// protocol check. unrelated deployment services must not add grant lookups.
+	// validation lists bindings once; the unchanged deployment-wide audit lists
+	// them once more. grant creation must not add a third list or inspect
+	// unapproved services. only captured services need a current protocol check.
 	families := exportedDurationMetrics(t, metrics)
 	for operation, count := range map[string]uint64{
-		"ListDeploymentPublisherServices": 1, "ListDeploymentPublisherEnrollmentServices": 1,
+		"ListDeploymentPublisherServices": 2, "ListDeploymentPublisherEnrollmentServices": 1,
 		"DeploymentPublisherServiceAllowed": 2, "InsertPublisherGrant": 2,
 	} {
 		assertDurationCount(t, families, "tnl_database_query_duration_seconds", operation, "success", count)
@@ -52,6 +53,14 @@ func TestIntegrationDeploymentEnrollmentReusesOnlyValidatedBindings(t *testing.T
 	if err := d.pool.QueryRow(t.Context(), `SELECT count(*) FROM control.deployment_publisher_service_grants WHERE publisher_identity_id=$1`,
 		member.PublisherIdentityID).Scan(&assignments); err != nil || assignments != len(grants) {
 		t.Fatal("new member assignments did not match its grants", assignments, err)
+	}
+	// the second binding list preserves audit records for every deployment
+	// service, including cache, without granting the member access to cache.
+	var audited int
+	if err := d.pool.QueryRow(t.Context(), `SELECT count(DISTINCT service_id) FROM control.service_audit_events
+		WHERE publisher_identity_id=$1 AND event_type='deployment.update'`,
+		member.PublisherIdentityID).Scan(&audited); err != nil || audited != 3 {
+		t.Fatal("enrollment lost deployment-wide audit records", audited, err)
 	}
 	for _, grant := range grants {
 		var name, service, deployment, protocol string
