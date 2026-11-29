@@ -56,3 +56,39 @@ func TestPortInventoryRemovesDisappearedPoolsAndExpiresWithoutRefreshingTimestam
 		t.Fatal("empty inventory retained a pool")
 	}
 }
+
+func TestDatabaseTransactionOperationLabels(t *testing.T) {
+	m := New("control")
+	defer m.Shutdown(context.Background())
+	if CurrentControlOperation(t.Context()) != 0 {
+		t.Fatal("request without a control operation inherited one")
+	}
+	for _, operation := range []ServerOperation{
+		OpCreateServiceRun, OpHeartbeatServiceRun, OpCloseServiceRun,
+		OpRedeemDeploymentPublisherEnrollment, OpRevokeDeploymentPublisher, OpRevokePublisherIdentity,
+	} {
+		ctx, finish := ControlOperation(WithMetrics(t.Context(), m), operation)
+		if CurrentControlOperation(ctx) != operation {
+			t.Fatal("control operation was not carried to database work")
+		}
+		m.ObserveDatabaseTransactionContext(ctx, CurrentControlOperation(ctx), nil, time.Millisecond)
+		finish(nil)
+	}
+	m.ObserveDatabaseTransactionContext(t.Context(), OpRelayOpenVisitorStream, context.DeadlineExceeded, time.Millisecond)
+	family := metricFamily(t, m, "tnl_database_transaction_duration_seconds")
+	if len(family.Metric) != 7 {
+		t.Fatal("missing bounded transaction labels", family)
+	}
+	for _, sample := range family.Metric {
+		if len(sample.Label) != 2 {
+			t.Fatal("transaction metric included request identity")
+		}
+		if sample.GetHistogram().GetSampleCount() != 1 {
+			t.Fatal("transaction metric count changed")
+		}
+	}
+	text := metricsText(t, m)
+	if !strings.Contains(text, `tnl_operation="unknown",tnl_outcome="timeout"`) {
+		t.Fatal("unsupported operation did not use the fixed fallback")
+	}
+}

@@ -1616,6 +1616,36 @@
       ]
     },
     {
+      "name": "tnl_database_transaction_duration_seconds",
+      "semantics": "Driver-observed interval from BEGIN start through the ending command; excludes pool acquisition. Outcome describes the ending command, not the application result.",
+      "kind": "histogram",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.operation",
+        "tnl.outcome",
+        "tnl.reason"
+      ],
+      "explicit_bounds": [
+        0.001,
+        0.0025,
+        0.005,
+        0.01,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        20,
+        30,
+        60,
+        120
+      ]
+    },
+    {
       "name": "tnl_diagnostic_samples_total",
       "semantics": "Diagnostic samples delivered to logs or dropped by the sampling budget, by fixed kind.",
       "kind": "counter",

@@ -67,6 +67,7 @@ type Metrics struct {
 	relayOperations             *histogram
 	databaseQueryDuration       *histogram
 	databaseGuardDuration       *histogram
+	databaseTransactionDuration *histogram
 	databaseAcquireDuration     *histogram
 	databaseFailures            *counter
 	recoveryDuration            *histogram
@@ -147,6 +148,7 @@ func (metrics *Metrics) initInstruments(role Role) {
 	metrics.relayCompletions = newCounter(m, "tnl_relay_visitor_stream_completions_total", "Opened visitor streams whose relay copy ended, not application request outcomes.", OutcomeKey)
 	metrics.databaseQueryDuration = newHistogram(m, "tnl_database_query_duration_seconds", "Completed request-pool SQL duration observed by the driver, excluding pool acquisition.", DurationBucketsSeconds(), Operation, OutcomeKey)
 	metrics.databaseGuardDuration = newHistogram(m, "tnl_database_guard_held_duration_seconds", "Driver-observed interval from successful guard query completion through transaction completion; not exact PostgreSQL lock time.", DurationBucketsSeconds(), Operation, OutcomeKey)
+	metrics.databaseTransactionDuration = newHistogram(m, "tnl_database_transaction_duration_seconds", "Driver-observed interval from BEGIN start through the ending command; excludes pool acquisition. Outcome describes the ending command, not the application result.", DurationBucketsSeconds(), Operation, OutcomeKey)
 	metrics.databaseAcquireDuration = newHistogram(m, "tnl_database_pool_acquire_duration_seconds", "Time to acquire a request-pool connection, including waits and failed acquisitions.", DurationBucketsSeconds(), OutcomeKey)
 	metrics.databaseFailures = newCounter(m, "tnl_database_failures_total", "Request-pool failures by fixed boundary and outcome; acquire has no SQL operation name.", Operation, OutcomeKey)
 	metrics.recoveryDuration = newHistogram(m, "tnl_control_service_recovery_duration_seconds", "Duration of newly committed service recovery observations on this control process.", DurationBucketsSeconds())
