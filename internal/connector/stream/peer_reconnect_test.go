@@ -228,6 +228,10 @@ func TestConnectorReconnectRetainsOperationAcrossLostHelloAndActivationReplies(t
 func TestConnectorReconnectCancellationAndAuthorityDeadline(t *testing.T) {
 	for _, boundary := range []string{"backoff", "connect", "expiry"} {
 		t.Run(boundary, func(t *testing.T) {
+			if boundary == "expiry" {
+				testConnectorReconnectDeadline(t)
+				return
+			}
 			f := newConnectorFixture(t, "quic")
 			var armed atomic.Bool
 			entered := make(chan struct{}, 2)
@@ -252,11 +256,6 @@ func TestConnectorReconnectCancellationAndAuthorityDeadline(t *testing.T) {
 			armed.Store(true)
 			p.mu.Lock()
 			old := p.paths[0].leg
-			if boundary == "expiry" {
-				p.preparedUntil = time.Now().Add(400 * time.Millisecond)
-				p.notifyLocked()
-			}
-			deadline := p.preparedUntil
 			p.mu.Unlock()
 			_ = old.session.Close()
 			if boundary != "backoff" {
@@ -264,16 +263,6 @@ func TestConnectorReconnectCancellationAndAuthorityDeadline(t *testing.T) {
 				case <-entered:
 				case <-time.After(time.Second):
 					t.Fatal("connect not reached")
-				}
-			}
-			if boundary == "expiry" {
-				select {
-				case <-p.ctx.Done():
-				case <-time.After(time.Second):
-					t.Fatal("reconnect extended authority")
-				}
-				if time.Now().Before(deadline) {
-					t.Fatal("fixture did not reach expiry")
 				}
 			}
 			closed := make(chan struct{})
