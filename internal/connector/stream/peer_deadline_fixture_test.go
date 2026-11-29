@@ -8,6 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/internal/transport/peer"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
@@ -72,11 +73,19 @@ func testConnectorReconnectDeadline(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				defer previous.Close()
+				defer func() {
+					if err := previous.Close(); err != nil {
+						t.Error("close original deadline-test leg", err)
+					}
+				}()
 				assertLegRetryHello(t, p.ctx, session)
 				p.key = key
 				p.paths[0] = connectorPath{leg: previous, carrier: peer.NewCarrierSlot()}
-				defer p.paths[0].carrier.Close()
+				defer func() {
+					if err := p.paths[0].carrier.Close(); err != nil {
+						t.Error("close deadline-test carrier slot", err)
+					}
+				}()
 				p.session = deadlineWatchSession{done: make(chan struct{})}
 				deadline := time.Now().Add(400 * time.Millisecond)
 				if fence == "owner" {
@@ -124,9 +133,12 @@ func testConnectorReconnectDeadline(t *testing.T) {
 				time.Sleep(time.Nanosecond)
 				synctest.Wait()
 				result := <-done
-				if result.disposition != retirePath || result.err == nil ||
-					!errors.Is(result.err, ErrServiceConnection) && !errors.Is(result.err, context.Canceled) && !errors.Is(result.err, context.DeadlineExceeded) {
-					t.Fatal("replacement did not retire at its original deadline", result)
+				// the watch and dial deadline can stop the owner in either order.
+				// both outcomes must stop replacement without hiding another fault.
+				stopped := result.disposition == retirePath || result.disposition == terminateConnection
+				if !stopped || result.err == nil ||
+					!failure.Only(result.err, ErrServiceConnection) && !failure.Only(result.err, context.Canceled) && !failure.Only(result.err, context.DeadlineExceeded) {
+					t.Fatalf("replacement did not stop at its original deadline: disposition=%d error=%v", result.disposition, result.err)
 				}
 				p.mu.Lock()
 				unchanged := p.paths[0].leg == previous && p.until.Equal(originalUntil) && p.preparedUntil.Equal(originalPrepared)
