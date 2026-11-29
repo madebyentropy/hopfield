@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
@@ -22,58 +23,106 @@ func (c renewalControl) RenewConnectorPeerPair(ctx context.Context, service stri
 }
 
 func TestConnectorRefreshRenewsPinnedPairWithoutReselectionOrPermissionRPC(t *testing.T) {
-	f := newConnectorFixture(t, "quic")
-	var selections, permissions, renewals atomic.Int64
-	control, err := NewControlWithConfig(ControlConfig{Signer: f.ConnectorSigner, Pair: f.PrepareConnectorPeerPair, RebindPair: f.RebindConnectorPeerPair, RetirePair: f.RetireConnectorPeerPair,
-		Resolve: func(ctx context.Context, service string) (Run, error) {
-			if selections.Add(1) != 1 {
-				return Run{}, ErrServiceConnection
+	t.Run("bootstrap", func(t *testing.T) {
+		f := newConnectorFixture(t, "quic")
+		var selections, permissions atomic.Int64
+		control, err := NewControlWithConfig(ControlConfig{Signer: f.ConnectorSigner, Pair: f.PrepareConnectorPeerPair, RebindPair: f.RebindConnectorPeerPair, RetirePair: f.RetireConnectorPeerPair,
+			Resolve: func(ctx context.Context, service string) (Run, error) {
+				if selections.Add(1) != 1 {
+					return Run{}, ErrServiceConnection
+				}
+				return f.ResolveService(ctx, service)
+			},
+			Permission: func(ctx context.Context, service string) (controlv1.VisitorTokenResponse, error) {
+				if permissions.Add(1) != 1 {
+					return controlv1.VisitorTokenResponse{}, ErrServiceConnection
+				}
+				return f.VisitorPermission(ctx, service)
+			},
+			RenewPair: f.RenewConnectorPeerPair, Close: f.Close})
+		if err != nil {
+			t.Fatal(err)
+		}
+		config := f.config
+		config.Control = control
+		setup, stop := context.WithTimeout(t.Context(), 3*time.Second)
+		defer stop()
+		p, err := prepareConnectorConnection(t.Context(), setup, config, f.device)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer p.Close(context.WithoutCancel(t.Context()))
+		if selections.Load() != 1 || permissions.Load() != 1 {
+			t.Fatal("preparation repeated selection or permission")
+		}
+	})
+	t.Run("renewal", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			p := newConnectorDeadlineOwner(t)
+			var selections, permissions, renewals atomic.Int64
+			control, err := NewControlWithConfig(ControlConfig{
+				Signer: func(context.Context, string) (Signer, error) { return p.signer, nil },
+				Resolve: func(context.Context, string) (Run, error) {
+					selections.Add(1)
+					return Run{}, ErrServiceConnection
+				},
+				Permission: func(context.Context, string) (controlv1.VisitorTokenResponse, error) {
+					permissions.Add(1)
+					return controlv1.VisitorTokenResponse{}, ErrServiceConnection
+				},
+				Pair: func(context.Context, string, controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPair, error) {
+					return controlv1.ConnectorPeerPair{}, ErrServiceConnection
+				},
+				RenewPair: func(context.Context, string, controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
+					renewals.Add(1)
+					renewal := controlv1.ConnectorPeerPairRenewal{
+						Pair: p.pair, RunValidUntil: p.run.ValidUntil, VisitorPermission: p.permission,
+						Protocol: controlv1.ServiceProtocol(p.run.Protocol), TrustRevision: p.run.TrustRevision, Endpoint: *p.run.Endpoint,
+					}
+					renewal.Pair.ObservedAt = time.Now()
+					return renewal, nil
+				},
+				RebindPair: func(context.Context, string, string, controlv1.ConnectorPeerPairRebindRequest) (controlv1.ConnectorPeerPairRebindState, error) {
+					return controlv1.ConnectorPeerPairRebindState{}, ErrServiceConnection
+				},
+				RetirePair: func(context.Context, string, string, controlv1.ConnectorPeerPairRetireRequest) (controlv1.ConnectorPeerPairRetirement, error) {
+					return controlv1.ConnectorPeerPairRetirement{}, ErrServiceConnection
+				},
+				Close: func(context.Context) error { return nil },
+			})
+			if err != nil {
+				t.Fatal(err)
 			}
-			return f.ResolveService(ctx, service)
-		},
-		Permission: func(ctx context.Context, service string) (controlv1.VisitorTokenResponse, error) {
-			if permissions.Add(1) != 1 {
-				return controlv1.VisitorTokenResponse{}, ErrServiceConnection
+			p.config.Control = control
+			p.mu.Lock()
+			// the same publisher report must not recover time already spent by its
+			// first observation, even when the later control reply has less transit.
+			p.preparedUntil = p.preparedUntil.Add(-time.Second)
+			installation, pair, changed := p.preparedUntil, p.pair, p.changed
+			p.mu.Unlock()
+			done := make(chan struct{})
+			go func() { defer close(done); p.refresh() }()
+			defer func() { p.cancel(context.Canceled); <-done }()
+			select {
+			case <-changed:
+			case <-p.ctx.Done():
+				t.Fatal("renewal required a separate selection or permission RPC", context.Cause(p.ctx))
+			case <-time.After(3 * time.Second):
+				t.Fatal("pair renewal did not publish its coherent authority")
 			}
-			return f.VisitorPermission(ctx, service)
-		},
-		RenewPair: func(ctx context.Context, service string, body controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
-			renewals.Add(1)
-			return f.RenewConnectorPeerPair(ctx, service, body)
-		}, Close: f.Close})
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := f.config
-	config.Control = control
-	setup, stop := context.WithTimeout(t.Context(), 3*time.Second)
-	defer stop()
-	p, err := prepareConnectorConnection(t.Context(), setup, config, f.device)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer p.Close(context.WithoutCancel(t.Context()))
-	p.mu.Lock()
-	// the same publisher report must not recover time already spent by its
-	// first observation, even when the later control reply has less transit.
-	p.preparedUntil = p.preparedUntil.Add(-time.Second)
-	installation, pair, changed := p.preparedUntil, p.pair, p.changed
-	p.mu.Unlock()
-	select {
-	case <-changed:
-	case <-p.ctx.Done():
-		t.Fatal("renewal required a separate selection or permission RPC", context.Cause(p.ctx))
-	case <-time.After(3 * time.Second):
-		t.Fatal("pair renewal did not publish its coherent authority")
-	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if selections.Load() != 1 || permissions.Load() != 1 || renewals.Load() != 1 || p.pair.PairId != pair.PairId || p.pair.Key != pair.Key {
-		t.Fatal("refresh reselected authority or changed the pinned pair")
-	}
-	if p.preparedUntil.After(installation) {
-		t.Fatal("pair renewal extended an unchanged publisher installation report")
-	}
+			p.mu.Lock()
+			defer p.mu.Unlock()
+			if selections.Load() != 0 || permissions.Load() != 0 || renewals.Load() != 1 || p.pair.PairId != pair.PairId || p.pair.Key != pair.Key {
+				t.Fatal("refresh reselected authority or changed the pinned pair")
+			}
+			if !p.pair.ObservedAt.After(pair.ObservedAt) || !p.run.ValidUntil.Equal(p.until) || !p.permission.ExpiresAt.Equal(p.until) {
+				t.Fatal("refresh did not install one coherent renewal observation")
+			}
+			if p.preparedUntil.After(installation) {
+				t.Fatal("pair renewal extended an unchanged publisher installation report")
+			}
+		})
+	})
 }
 
 func TestConnectorPairRenewalRepeatsExactProofAndSpendsTransit(t *testing.T) {
