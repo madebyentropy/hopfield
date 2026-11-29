@@ -19,6 +19,8 @@ func TestDatabaseUnavailabilityRequiresEveryIndependentCause(t *testing.T) {
 	}{
 		{nil, false},
 		{outage, true},
+		{ErrPublicationAdmissionFull, true},
+		{errors.Join(ErrPublicationAdmissionFull, errors.New("independent fault")), false},
 		{fmt.Errorf("query: %w", outage), true},
 		{&net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}, true},
 		{&pgconn.PgError{Code: "08006"}, true},

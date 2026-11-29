@@ -69,7 +69,7 @@ type Database struct {
 	oidcAdmissions          map[string]configuredAdmission
 	projectPublisherLimits  map[string]int
 	pool                    *pgxpool.Pool
-	publisherAuditSlots     chan struct{}
+	publicationAdmission    *publicationAdmission
 	storageKey              *storagekey.Keyring
 	managedURLMode          naming.ManagedURLMode
 	diagnosticsMu           sync.Mutex
@@ -233,9 +233,7 @@ func (p PoolConfig) Open(ctx context.Context, currentStorageKey, previousStorage
 	}
 	database := &Database{
 		pool: pool, storageKey: keyring, managedURLMode: mode, activity: activity, connections: connections,
-		// leave room for watch comparisons and run updates when one team's
-		// audit writers are queued on its commit-order lock.
-		publisherAuditSlots: make(chan struct{}, max(1, config.MaxConns-2)),
+		publicationAdmission: newPublicationAdmission(config.MaxConns),
 	}
 	var missingGuestKey bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.guest_trials

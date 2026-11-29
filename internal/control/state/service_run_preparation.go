@@ -114,6 +114,11 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 	if !servicePublisherSelectionMatches(p, serviceID) || len(key) == 0 || len(key) > 128 {
 		return result, ErrServiceAccess
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionPrepare, "service", serviceID)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
@@ -884,6 +889,11 @@ func (d *Database) CloseServiceRun(ctx context.Context, serviceID, runID, token 
 	if err != nil || !opaqueid.Valid(runID, opaqueid.ServiceRunPrefix) {
 		return ErrServiceAccess
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionClose, "run", runID)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err

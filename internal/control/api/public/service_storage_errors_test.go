@@ -59,6 +59,9 @@ func TestServiceOperationsSeparateStorageOutageAndFault(t *testing.T) {
 				code   controlv1.ProblemCode
 			}{
 				{"database unavailable", outage, 503, controlv1.Unavailable},
+				{"publication queue full", controlstate.ErrPublicationAdmissionFull, 503, controlv1.Unavailable},
+				{"publication queue full with outage", errors.Join(controlstate.ErrPublicationAdmissionFull, outage), 503, controlv1.Unavailable},
+				{"publication queue full with independent fault", errors.Join(controlstate.ErrPublicationAdmissionFull, fault), 500, controlv1.Internal},
 				{"wrapped outage", fmt.Errorf("storage: %w", outage), 503, controlv1.Unavailable},
 				{"connection refused", &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED}, 503, controlv1.Unavailable},
 				{"independent known outages", errors.Join(outage, syscall.ECONNRESET), 503, controlv1.Unavailable},
@@ -104,6 +107,13 @@ func TestServiceOperationsSeparateStorageOutageAndFault(t *testing.T) {
 					}
 					if response.Header().Get("WWW-Authenticate") != "" {
 						t.Fatal("service storage failure became an authentication challenge")
+					}
+					wantRetry := ""
+					if test.status == 503 && errors.Is(test.err, controlstate.ErrPublicationAdmissionFull) {
+						wantRetry = "1"
+					}
+					if response.Header().Get("Retry-After") != wantRetry {
+						t.Fatal("admission refusal lost its retry hint or changed another failure's response")
 					}
 					if test.status < 500 {
 						if logs.Len() != 0 {

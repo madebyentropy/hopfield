@@ -63,6 +63,11 @@ func writeControlStateProblem(ctx context.Context, response http.ResponseWriter,
 	case errors.Is(err, controlstate.ErrInsufficientRelayServices):
 		writeProblem(response, http.StatusServiceUnavailable, controlv1.PlacementUnavailable, "relay placement is unavailable")
 	case controlstate.IsUnavailable(err):
+		if errors.Is(err, controlstate.ErrPublicationAdmissionFull) {
+			response.Header().Set("Retry-After", "1")
+			writeUnavailableProblem(ctx, response, failure.Operation(operation), "control is busy; retry this operation", failure.ServerUnavailable, err)
+			return
+		}
 		writeUnavailableProblem(ctx, response, failure.Operation(operation), "control storage is unavailable", failure.ServerUnavailable, err)
 	default:
 		writeInternalStateProblem(ctx, response, operation, err)

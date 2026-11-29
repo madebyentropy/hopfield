@@ -23,6 +23,11 @@ func (d *Database) StartServiceRun(ctx context.Context, service, id string, numb
 	if _, err := checkedServiceRunBinding(service, id, number); err != nil || !servicePublisherSelectionMatches(publisher, service) {
 		return result, ErrServiceAccess
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionStart, "run", id)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	first, err := d.startServiceRunAttempt(ctx, service, id, number, publisher, clock)
 	// the attempt's rollback has joined before this decision. no publisher,
 	// service, placement or reservation lock crosses into system cleanup.
