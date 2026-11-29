@@ -7,10 +7,12 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"reflect"
 	"runtime"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
@@ -364,38 +366,47 @@ func TestConnectorRefreshReloadsChangedServiceRevision(t *testing.T) {
 }
 
 func TestConnectorRefreshRejectsAuthorityExpiredDuringSigning(t *testing.T) {
-	for _, boundary := range []string{"run", "renewed run", "pair", "permission", "installation"} {
+	for _, boundary := range []string{"run", "renewed run", "pair", "permission", "installation", "call timeout"} {
 		t.Run(boundary, func(t *testing.T) {
-			f := newConnectorFixture(t, "quic")
-			var armed, blocked atomic.Bool
-			entered, release := make(chan struct{}), make(chan struct{})
-			resume := sync.OnceFunc(func() { close(release) })
-			var once sync.Once
-			var deadline time.Time
-			recovering := make(chan struct{})
-			var recoveringOnce sync.Once
-			signer := f.device
-			signer.Sign = func(message []byte) []byte {
-				if blocked.Load() {
-					once.Do(func() { close(entered) })
-					<-release
+			synctest.Test(t, func(t *testing.T) {
+				p := newConnectorDeadlineOwner(t)
+				var blocked atomic.Bool
+				entered, release := make(chan struct{}), make(chan struct{})
+				resume := sync.OnceFunc(func() { close(release) })
+				var once sync.Once
+				var deadline time.Time
+				recovering, retried := make(chan struct{}), make(chan struct{})
+				sign := p.signer.Sign
+				p.signer.Sign = func(message []byte) []byte {
+					if blocked.Load() {
+						once.Do(func() { close(entered) })
+						<-release
+					}
+					return sign(message)
 				}
-				return f.device.Sign(message)
-			}
-			control, err := NewControlWithConfig(ControlConfig{
-				Signer:  f.ConnectorSigner,
-				Resolve: f.ResolveService, Pair: f.PrepareConnectorPeerPair, Permission: f.VisitorPermission,
-				RetirePair: f.RetireConnectorPeerPair,
-				RebindPair: func(ctx context.Context, _, _ string, _ controlv1.ConnectorPeerPairRebindRequest) (controlv1.ConnectorPeerPairRebindState, error) {
-					recoveringOnce.Do(func() { close(recovering) })
-					<-ctx.Done()
-					return controlv1.ConnectorPeerPairRebindState{}, context.Cause(ctx)
-				},
-				RenewPair: func(ctx context.Context, service string, request controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
-					renewal, err := f.RenewConnectorPeerPair(ctx, service, request)
-					if armed.Load() {
+				calls := 0
+				var renewalCall context.Context
+				p.config.Control = renewalControl{
+					Control: recoveryPhaseControl{call: func(controlv1.ConnectorPeerPairRebindRequest) (controlv1.ConnectorPeerPairRebindState, error) {
+						close(recovering)
+						<-p.ctx.Done()
+						return controlv1.ConnectorPeerPairRebindState{}, context.Cause(p.ctx)
+					}},
+					renew: func(ctx context.Context, _ string, _ controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
+						calls++
+						if calls > 1 {
+							close(retried)
+							<-ctx.Done()
+							return controlv1.ConnectorPeerPairRenewal{}, context.Cause(ctx)
+						}
+						renewalCall = ctx
+						renewal := controlv1.ConnectorPeerPairRenewal{
+							Pair: p.pair, RunValidUntil: p.run.ValidUntil, VisitorPermission: p.permission,
+							Protocol: controlv1.ServiceProtocol(p.run.Protocol), TrustRevision: p.run.TrustRevision, Endpoint: *p.run.Endpoint,
+						}
+						renewal.Pair.ObservedAt = time.Now()
 						deadline = time.Now().Add(200 * time.Millisecond)
-						if boundary == "renewed run" {
+						if boundary == "renewed run" || boundary == "call timeout" {
 							renewal.RunValidUntil = deadline
 						}
 						if boundary == "pair" {
@@ -410,68 +421,67 @@ func TestConnectorRefreshRejectsAuthorityExpiredDuringSigning(t *testing.T) {
 							renewal.VisitorPermission.ExpiresAt = deadline
 						}
 						blocked.Store(true)
+						return renewal, nil
+					},
+				}
+				p.mu.Lock()
+				oldRun, oldPair, oldPermission, oldInstallation := p.run.ValidUntil, p.until, p.permission.ExpiresAt, p.preparedUntil
+				oldOpening := p.openings[0]
+				p.mu.Unlock()
+				done := make(chan struct{})
+				go func() { defer close(done); p.refresh() }()
+				defer func() { resume(); p.cancel(context.Canceled); <-done }()
+				<-entered
+				if boundary == "run" {
+					// expire the last confirmed run while signing is paused.
+					p.mu.Lock()
+					p.run.ValidUntil, oldRun = deadline, deadline
+					p.notifyLocked()
+					p.mu.Unlock()
+				}
+				delay := time.Until(deadline)
+				if boundary == "call timeout" {
+					// this independent budget must not become an authority denial.
+					until, _ := renewalCall.Deadline()
+					delay = time.Until(until)
+				}
+				time.Sleep(delay)
+				resume()
+				synctest.Wait()
+				if boundary == "installation" {
+					select {
+					case <-recovering:
+					default:
+						t.Fatal("expired installation did not request a replacement binding")
 					}
-					return renewal, err
-				}, Close: f.Close,
+					p.mu.Lock()
+					retained := p.ownerCurrentLocked() && !p.currentLocked() && p.recoveryState == connectorRebinding && len(p.openings) == 0 && !p.preparedUntil.After(time.Now())
+					p.mu.Unlock()
+					if !retained {
+						t.Fatal("late installation signing either revived packet delivery or retired valid owner authority")
+					}
+					return
+				}
+				if boundary == "call timeout" {
+					select {
+					case <-retried:
+					default:
+						t.Fatal("spent call was not retried under the original authority")
+					}
+					if p.ctx.Err() != nil || !errors.Is(renewalCall.Err(), context.DeadlineExceeded) {
+						t.Fatal("short call timeout became terminal owner expiry", context.Cause(p.ctx))
+					}
+				} else if !errors.Is(context.Cause(p.ctx), ErrServiceConnection) {
+					t.Fatal("expired replacement authority was not rejected", context.Cause(p.ctx))
+				}
+				p.mu.Lock()
+				unchanged := p.run.ValidUntil.Equal(oldRun) && p.until.Equal(oldPair) && p.permission.ExpiresAt.Equal(oldPermission) && p.preparedUntil.Equal(oldInstallation) &&
+					len(p.openings) == 1 && reflect.DeepEqual(p.openings[0], oldOpening)
+				p.mu.Unlock()
+				if !unchanged {
+					t.Fatal("late signing replaced the last confirmed authority or openings")
+				}
 			})
-			if err != nil {
-				t.Fatal(err)
-			}
-			config := f.config
-			config.Control = control
-			setup, stop := context.WithTimeout(t.Context(), 3*time.Second)
-			p, err := prepareConnectorConnection(t.Context(), setup, config, signer)
-			stop()
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer p.Close(context.WithoutCancel(t.Context()))
-			defer resume()
-			p.mu.Lock()
-			oldRun, oldPair, oldPermission, oldInstallation := p.run.ValidUntil, p.until, p.permission.ExpiresAt, p.preparedUntil
-			p.mu.Unlock()
-			armed.Store(true)
-			select {
-			case <-entered:
-			case <-time.After(3 * time.Second):
-				t.Fatal("refresh did not reach background signing")
-			}
-			if boundary == "run" {
-				// expire the last confirmed run while signing is paused.
-				p.mu.Lock()
-				deadline = time.Now().Add(200 * time.Millisecond)
-				p.run.ValidUntil = deadline
-				oldRun = deadline
-				p.notifyLocked()
-				p.mu.Unlock()
-			}
-			<-time.After(time.Until(deadline))
-			resume()
-			if boundary == "installation" {
-				select {
-				case <-recovering:
-				case <-time.After(time.Second):
-					t.Fatal("expired installation did not request a replacement binding")
-				}
-				p.mu.Lock()
-				retained := p.ownerCurrentLocked() && !p.currentLocked() && p.recoveryState == connectorRebinding && len(p.openings) == 0 && !p.preparedUntil.After(time.Now())
-				p.mu.Unlock()
-				if !retained {
-					t.Fatal("late installation signing either revived packet delivery or retired valid owner authority")
-				}
-				return
-			}
-			select {
-			case <-p.ctx.Done():
-			case <-time.After(time.Second):
-				t.Fatal("expired replacement authority was published")
-			}
-			p.mu.Lock()
-			unchanged := p.run.ValidUntil.Equal(oldRun) && p.until.Equal(oldPair) && p.permission.ExpiresAt.Equal(oldPermission) && p.preparedUntil.Equal(oldInstallation)
-			p.mu.Unlock()
-			if !unchanged {
-				t.Fatal("late signing replaced the last confirmed authority")
-			}
 		})
 	}
 }
