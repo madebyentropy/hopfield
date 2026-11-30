@@ -386,7 +386,17 @@ func TestIntegrationVisitorTrafficDuringSiblingPreparation(t *testing.T) {
 				}
 				_, err = routes.HeartbeatServiceRun(ctx, shared.Id, siblingRun.ServiceRunId, credentials.ServiceRunToken(siblingRun.RunToken),
 					controlv1.ServiceRunHeartbeat{Healthy: true, StreamCapacity: 4})
-				if !failure.Only(err, clientcontrol.ErrNotFound) {
+				var denied *clientcontrol.ProblemError
+				parts, joined := err.(interface{ Unwrap() []error })
+				denialOnly := joined && errors.Is(err, clientcontrol.ErrNotFound) && errors.As(err, &denied) &&
+					denied.Status == http.StatusNotFound && denied.Problem.Code == controlv1.NotFound
+				if denialOnly {
+					denialOnly = len(parts.Unwrap()) == 2
+					for _, cause := range parts.Unwrap() {
+						denialOnly = denialOnly && (failure.Only(cause, clientcontrol.ErrNotFound) || failure.Only(cause, denied))
+					}
+				}
+				if !denialOnly {
 					t.Fatal("retired publisher retained renewal authority or lost the denial", err)
 				}
 				actor.resumeShared()
