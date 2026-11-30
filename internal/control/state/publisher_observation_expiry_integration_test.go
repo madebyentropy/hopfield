@@ -125,11 +125,12 @@ func TestIntegrationPublisherObservationsIncludeAllWaitsInExpiry(t *testing.T) {
 				done := make(chan error, 1)
 				workers.Go(func() {
 					call := context.WithValue(ctx, observationWaitKey{}, true)
+					at := time.Now()
 					if operation == "watch" {
-						done <- control.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, now)
+						done <- control.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, at)
 					} else {
 						_, err := control.ReadPublisherVisitorPolicy(call, visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID},
-							f.run.RunID, f.run.RunNumber, f.run.Token, 0, now)
+							f.run.RunID, f.run.RunNumber, f.run.Token, 0, at)
 						done <- err
 					}
 				})
@@ -144,7 +145,9 @@ func TestIntegrationPublisherObservationsIncludeAllWaitsInExpiry(t *testing.T) {
 						t.Fatal(ctx.Err())
 					}
 				}
-				timer := time.NewTimer(time.Until(expires))
+				// do not test equality between PostgreSQL's microsecond storage
+				// and separately sampled request/timer clocks. cross the deadline.
+				timer := time.NewTimer(time.Until(expires.Add(10 * time.Millisecond)))
 				defer timer.Stop()
 				select {
 				case <-timer.C:
