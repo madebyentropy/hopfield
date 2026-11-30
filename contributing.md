@@ -80,7 +80,8 @@ cases keep watches and renewals running across sibling startup and replacement.
 `CONTROLS` selects one or two serving pools; `POOL_CONNS` selects 8, 16, or 32
 connections per pool while lifecycle admission stays at six calls per control.
 `DELAY` adds time after each successful database command; it does not emulate
-network RTT. These state tests do not exercise HTTP batching or visitor transport.
+network RTT. State comparisons share one bounded pass per control. Separate HTTP
+integration covers actual request batching; neither suite qualifies visitor transport.
 
 ## edit generated sources
 

@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
@@ -49,7 +50,17 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newAuditCompositionRelays(t, d, time.Now())
+	for _, name := range []string{"watch-a", "watch-b"} {
+		run, err := opaqueid.New(opaqueid.RelayRunPrefix)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: name, RelayID: name,
+			RelayRunID: run, ProtocolVersion: 1, RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+			InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 64, StreamCapacity: 64}, time.Now(), time.Hour); err != nil {
+			t.Fatal(err)
+		}
+	}
 	enroll := func(index int) controlstate.PublisherIdentity {
 		t.Helper()
 		enrollment, err := d.IssuePublisherEnrollment(ctx, controlstate.CreatePublisherEnrollmentRequest{
@@ -70,7 +81,7 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 		}
 		return publisher
 	}
-	const total = 8
+	const total = 32
 	publishers := make([]controlstate.PublisherIdentity, total+1)
 	subscriptions := make([]controlv1.PublisherWatchRun, total)
 	for index := range publishers {

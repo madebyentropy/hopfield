@@ -177,6 +177,11 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	scope := DeploymentScope{TeamID: request.TeamID, ProjectKey: request.ProjectKey, ActorID: request.ActorID}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
+	watches := make([]*mixedPublisherWatches, controlCount)
+	for index, control := range controls {
+		watches[index] = startMixedPublisherWatches(ctx, control)
+		defer watches[index].join()
+	}
 	workers := newIntegrationWorkers(t, cancel)
 	defer workers.stop()
 	start := make(chan struct{})
@@ -392,7 +397,7 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 							if run.RunHostname == "" || len(run.Connections) != 2 {
 								err = errors.New("run omitted its alias or assignments")
 							}
-							activity = startMixedPublisherActivity(ctx, control, run)
+							activity = startMixedPublisherActivity(ctx, watches[selected], run)
 							activities[index] = append(activities[index], activity)
 						}
 						return err
@@ -531,9 +536,13 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	offered = time.Now()
 	close(start)
 	workers.Wait()
+	for _, watch := range watches {
+		watch.join()
+	}
 	logMixedStage(t, "workflow", summarizeMixedWorkflow(results, names))
 	logMixedStage(t, "offered-to-ready", summarizeMixedStage(readiness, "offered-to-ready"))
 	reportMixedActivities(t, activities, results)
+	reportMixedWatchComparisons(t, watches)
 	for _, name := range names {
 		totals := summarizeMixedStage(results, name)
 		logMixedStage(t, name, totals)

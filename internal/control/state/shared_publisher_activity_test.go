@@ -21,13 +21,130 @@ type mixedPublisherActivity struct {
 	margins  []time.Duration
 }
 
-func startMixedPublisherActivity(ctx context.Context, control *Database, run ServiceRunState) *mixedPublisherActivity {
+// comparisons belong to a control, not to each publisher. share its one-second
+// pass and 512-run chunks as the HTTP owner does, without importing handlers
+// into state or implementing another HTTP lifecycle here.
+type mixedPublisherWatches struct {
+	control *Database
+	mu      sync.Mutex
+	runs    map[string]struct{ seen, current ConnectorPeerWatchVersion }
+	results []mixedWorkflowResult
+	stop    chan struct{}
+	done    chan struct{}
+	once    sync.Once
+}
+
+func startMixedPublisherWatches(ctx context.Context, control *Database) *mixedPublisherWatches {
+	w := &mixedPublisherWatches{control: control,
+		runs: make(map[string]struct{ seen, current ConnectorPeerWatchVersion }),
+		stop: make(chan struct{}), done: make(chan struct{})}
+	go func() {
+		defer close(w.done)
+		tick := time.NewTicker(250 * time.Millisecond)
+		defer tick.Stop()
+		for mixedActivityWait(ctx, w.stop, tick.C) {
+			w.mu.Lock()
+			batch := make([]ConnectorPeerWatchVersion, 0, len(w.runs))
+			for _, run := range w.runs {
+				batch = append(batch, run.seen)
+			}
+			w.mu.Unlock()
+			if len(batch) == 0 {
+				continue
+			}
+			var changes []ConnectorPeerWatchVersion
+			err := mixedActivityCall(ctx, &w.results, "watch-compare", time.Second, func(call context.Context) error {
+				for len(batch) != 0 {
+					n := min(len(batch), MaxConnectorPeerWatchBatch)
+					current, err := control.CompareConnectorPeerWatchVersions(call, batch[:n])
+					if err != nil {
+						return err
+					}
+					changes = append(changes, current...)
+					batch = batch[n:]
+				}
+				return nil
+			})
+			if err != nil {
+				continue // the failed pass stays in results even after recovery.
+			}
+			w.mu.Lock()
+			for _, change := range changes {
+				if run, live := w.runs[change.RunID]; live {
+					run.current = change
+					w.runs[change.RunID] = run
+				}
+			}
+			w.mu.Unlock()
+		}
+	}()
+	return w
+}
+
+func (w *mixedPublisherWatches) register(seen ConnectorPeerWatchVersion) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.runs[seen.RunID] = struct{ seen, current ConnectorPeerWatchVersion }{seen, seen}
+}
+
+func (w *mixedPublisherWatches) current(id string) ConnectorPeerWatchVersion {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.runs[id].current
+}
+
+func (w *mixedPublisherWatches) acknowledge(seen ConnectorPeerWatchVersion) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	run := w.runs[seen.RunID]
+	run.seen = seen
+	w.runs[seen.RunID] = run
+}
+
+func (w *mixedPublisherWatches) unregister(id string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	delete(w.runs, id)
+}
+
+func (w *mixedPublisherWatches) join() {
+	w.once.Do(func() { close(w.stop) })
+	<-w.done
+}
+
+func reportMixedWatchComparisons(t *testing.T, watches []*mixedPublisherWatches) {
+	t.Helper()
+	var results []mixedWorkflowResult
+	for control, watch := range watches {
+		if len(watch.runs) != 0 {
+			t.Errorf("control=%d shutdown retained %d watched runs", control, len(watch.runs))
+		}
+		results = append(results, watch.results...)
+		for _, result := range watch.results {
+			if err := result.stopErr; err != nil {
+				var detail *WatchComparisonFailure
+				if errors.As(err, &detail) {
+					t.Errorf("control=%d continuous comparison: phase=%s acquire=%s work=%s deadline=%t error=%v",
+						control, detail.Phase, detail.Acquire, detail.Work, errors.Is(err, context.DeadlineExceeded), err)
+				} else {
+					t.Errorf("control=%d continuous comparison: %v", control, err)
+				}
+			}
+		}
+	}
+	if len(results) == 0 {
+		t.Error("continuous workload completed without a shared watch comparison")
+	}
+	logMixedStage(t, "continuous-watch-compare", summarizeMixedStage(results, "watch-compare"))
+}
+
+func startMixedPublisherActivity(ctx context.Context, watches *mixedPublisherWatches, run ServiceRunState) *mixedPublisherActivity {
 	a := &mixedPublisherActivity{stop: make(chan struct{}), watched: make(chan error, 1), renewed: make(chan error, 1)}
 	a.workers.Go(func() {
 		seen := ConnectorPeerWatchVersion{RunID: run.RunID, Revision: -1}
 		authorize := func(name string) error {
 			return mixedActivityCall(ctx, &a.watches, name, 3*time.Second, func(call context.Context) error {
-				return control.AuthorizeConnectorPeerWatch(call, run.ServiceID, run.RunID, run.RunNumber, run.Token, time.Now())
+				return watches.control.AuthorizeConnectorPeerWatch(call, run.ServiceID, run.RunID, run.RunNumber, run.Token, time.Now())
 			})
 		}
 		err := authorize("watch-initial")
@@ -35,28 +152,21 @@ func startMixedPublisherActivity(ctx context.Context, control *Database, run Ser
 		if err != nil {
 			return
 		}
+		watches.register(seen)
+		defer watches.unregister(run.RunID)
 		tick := time.NewTicker(250 * time.Millisecond)
 		defer tick.Stop()
 		quiet := time.Now().Add(15 * time.Second)
 		for mixedActivityWait(ctx, a.stop, tick.C) {
-			var changes []ConnectorPeerWatchVersion
-			err := mixedActivityCall(ctx, &a.watches, "watch-compare", time.Second, func(call context.Context) (err error) {
-				changes, err = control.CompareConnectorPeerWatchVersions(call, []ConnectorPeerWatchVersion{seen})
-				return err
-			})
-			if err != nil {
-				// do not erase a failed request when a later one succeeds.
-				continue
-			}
-			if len(changes) == 0 && time.Now().Before(quiet) {
+			current := watches.current(run.RunID)
+			if current == seen && time.Now().Before(quiet) {
 				continue
 			}
 			if err := authorize("watch-recheck"); err != nil {
 				continue
 			}
-			if len(changes) == 1 {
-				seen = changes[0]
-			}
+			seen = current
+			watches.acknowledge(seen)
 			quiet = time.Now().Add(15 * time.Second)
 		}
 	})
@@ -148,7 +258,7 @@ func reportMixedActivities(t *testing.T, activities [][]*mixedPublisherActivity,
 	t.Helper()
 	var watchOverlap, renewalOverlap int
 	var minimumMargin time.Duration
-	for _, name := range []string{"watch-initial", "watch-compare", "watch-recheck", "renewal"} {
+	for _, name := range []string{"watch-initial", "watch-recheck", "renewal"} {
 		var results []mixedWorkflowResult
 		for publisher, phases := range activities {
 			for phase, activity := range phases {
