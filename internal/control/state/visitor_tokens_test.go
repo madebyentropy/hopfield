@@ -32,6 +32,8 @@ func TestVisitorPreparationRetryErrorClassification(t *testing.T) {
 		{"wrapped deadlock", fmt.Errorf("wrapped: %w", deadlock), 8},
 		{"serialization with failed rollback", &RollbackFailure{serialization, errors.New("cleanup")}, 1},
 		{"deadlock during rollback", &RollbackFailure{context.DeadlineExceeded, deadlock}, 1},
+		{"serialization with failed batch cleanup", &WatchBatchCloseFailure{serialization, errors.New("cleanup")}, 1},
+		{"deadlock during batch cleanup", &WatchBatchCloseFailure{nil, deadlock}, 1},
 		{"busy row", &pgconn.PgError{Code: "55P03"}, 8},
 		{"unrelated PostgreSQL", &pgconn.PgError{Code: "23505"}, 1},
 		{"unrelated text", errors.New("40001 40P01"), 1},

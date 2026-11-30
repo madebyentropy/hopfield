@@ -1,0 +1,91 @@
+package state
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+// WatchBatchCloseFailure separates a failed authorization from failure to drain
+// its batch. a retry must not discard this independent cleanup failure.
+type WatchBatchCloseFailure struct {
+	OperationErr error
+	CloseErr     error
+}
+
+func (*WatchBatchCloseFailure) Error() string { return "publisher watch batch cleanup failed" }
+func (e *WatchBatchCloseFailure) Unwrap() []error {
+	if e.OperationErr == nil {
+		return []error{e.CloseErr}
+	}
+	return []error{e.OperationErr, e.CloseErr}
+}
+
+// watchAuthorizationReader prepends owner and service locks to the generated
+// exact-run read. PostgreSQL executes the three statements in order; all later
+// permission and expiry checks still use the ordinary transaction and queries.
+// only this first read is pipelined, never different runs or their commits.
+type watchAuthorizationReader struct {
+	pgx.Tx
+	activity  *queryActivity
+	serviceID string
+	pending   bool
+}
+
+func (r *watchAuthorizationReader) QueryRow(ctx context.Context, sql string, args ...any) pgx.Row {
+	if !r.pending {
+		return r.Tx.QueryRow(ctx, sql, args...)
+	}
+	r.pending = false
+	batch := new(pgx.Batch)
+	batch.Queue(lockServiceOwnerSQL, r.serviceID, false)
+	batch.Queue(lockServiceRunAuthoritySQL, r.serviceID)
+	batch.Queue(sql, args...)
+	// pgx batches have no individual query callbacks. the observed run-read
+	// duration includes its preceding owner/service locks and the whole exchange.
+	query := ctx
+	if r.activity != nil {
+		query = r.activity.TraceQueryStart(ctx, r.Tx.Conn(), pgx.TraceQueryStartData{SQL: sql})
+	}
+	return &watchAuthorizationRow{
+		results: r.Tx.SendBatch(ctx, batch), activity: r.activity, query: query, conn: r.Tx.Conn(),
+	}
+}
+
+type watchAuthorizationRow struct {
+	results  pgx.BatchResults
+	activity *queryActivity
+	query    context.Context
+	conn     *pgx.Conn
+}
+
+func (r *watchAuthorizationRow) Scan(dest ...any) (retErr error) {
+	defer func() {
+		// drain before rollback or reuse, including failed row scans. keep an
+		// independent close failure rather than turning it into access denial.
+		if closeErr := r.results.Close(); closeErr != nil {
+			if closeErr != retErr {
+				retErr = &WatchBatchCloseFailure{OperationErr: retErr, CloseErr: closeErr}
+			}
+		}
+		if r.activity != nil {
+			var tag pgconn.CommandTag
+			if retErr == nil {
+				tag = pgconn.NewCommandTag("SELECT 1")
+			}
+			r.activity.TraceQueryEnd(r.query, r.conn, pgx.TraceQueryEndData{CommandTag: tag, Err: retErr})
+		}
+	}()
+	for range 2 {
+		tag, err := r.results.Exec()
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrServiceAccess
+		}
+	}
+	// map a missing run before joining any independent batch-close error.
+	return publisherLookupError(r.results.QueryRow().Scan(dest...), ErrServiceAccess)
+}

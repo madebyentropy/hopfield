@@ -19,6 +19,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
@@ -357,6 +358,85 @@ func (s *stalledWatchAuthorization) AuthorizeConnectorPeerWatch(ctx context.Cont
 	return nil
 }
 
+type timedWatchAuthorization struct {
+	watchTestStore
+	deadlines []time.Time
+	elapsed   []time.Duration
+	delay     time.Duration
+}
+
+func (s *timedWatchAuthorization) AuthorizeConnectorPeerWatch(ctx context.Context, _ string, _ string, _ int64, _ string, _ time.Time) error {
+	s.authCalls++
+	deadline, _ := ctx.Deadline()
+	s.deadlines = append(s.deadlines, deadline)
+	started := time.Now()
+	defer func() { s.elapsed = append(s.elapsed, time.Since(started)) }()
+	timer := time.NewTimer(s.delay)
+	defer timer.Stop()
+	select {
+	case <-timer.C:
+		return ctx.Err()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func TestPublisherWatchBatchKeepsOriginalAuthorizationDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		previousBudget := watchUnbatchedLogBudget
+		watchUnbatchedLogBudget = operatorlog.NewBudget(4, 16)
+		defer func() { watchUnbatchedLogBudget = previousBudget }()
+		var logs bytes.Buffer
+		previous := log.Writer()
+		log.SetOutput(&logs)
+		defer log.SetOutput(previous)
+		// short individual authorizations can consume the batch's deadline.
+		// this models elapsed work, not PostgreSQL execution or network latency.
+		store := &timedWatchAuthorization{delay: 49 * time.Millisecond}
+		watch := NewPublisherWatch(store)
+		runs := make([]controlv1.PublisherWatchRun, maxPublisherWatchRuns)
+		for index := range runs {
+			runs[index] = controlv1.PublisherWatchRun{
+				ServiceId: publisherCORSService, ServiceRunId: fmt.Sprintf("srun_%022d", index),
+				RunNumber: 1, RunToken: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+			}
+		}
+		body, err := json.Marshal(controlv1.PublisherWatchRequest{Runs: runs})
+		if err != nil {
+			t.Fatal(err)
+		}
+		request := httptest.NewRequest(http.MethodPost, "/v1/publisher/watch", bytes.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		response := httptest.NewRecorder()
+		started := time.Now()
+		testHandler(t, Config{PublisherWatch: watch}, nil, nil, nil).ServeHTTP(response, request)
+		if response.Code != http.StatusServiceUnavailable || time.Since(started) != publisherWatchAuth {
+			t.Fatalf("batch escaped its original deadline: status=%d elapsed=%s", response.Code, time.Since(started))
+		}
+		if store.authCalls < 2 || store.authCalls >= len(runs) || len(watch.waits) != 0 ||
+			len(store.batches) != 0 || strings.Contains(response.Body.String(), "changes") {
+			t.Fatal("incomplete authorization registered a wait, returned hints, or attempted the remaining scopes")
+		}
+		for index, deadline := range store.deadlines {
+			if deadline != started.Add(publisherWatchAuth) || store.elapsed[index] > store.delay {
+				t.Fatal("an individual authorization reset the deadline or exceeded its modeled work")
+			}
+		}
+		for _, field := range []string{
+			"scopes=64", "attempted=62", "authorized=61", "denied=0", "unattempted=2", "elapsed_ms=3000",
+		} {
+			if !strings.Contains(logs.String(), field) {
+				t.Errorf("batch failure omitted %s: %s", field, logs.String())
+			}
+		}
+		if strings.Contains(logs.String(), publisherCORSService) || strings.Contains(logs.String(), runs[0].RunToken) {
+			t.Fatal("batch timing logged a scope or credential")
+		}
+		t.Logf("offered=%d attempted=%d completed=%d elapsed=%s longest_authorization=%s final_authorization=%s",
+			len(runs), store.authCalls, store.authCalls-1, time.Since(started), slices.Max(store.elapsed), store.elapsed[len(store.elapsed)-1])
+	})
+}
+
 func TestPublisherWatchAuthorizationTimeoutReturnsUnavailable(t *testing.T) {
 	storageErr := errors.New("private database detail")
 	for _, tc := range []struct {
@@ -426,6 +506,38 @@ func TestPublisherWatchReportsRollbackAfterRequestEnds(t *testing.T) {
 	})
 	if w.Body.Len() != 0 || !strings.Contains(logs.String(), "authorize publisher watch rollback") || strings.Contains(logs.String(), "private cleanup failure") {
 		t.Fatal("ended watch wrote a response or lost safe rollback diagnostics")
+	}
+}
+
+func TestPublisherWatchReportsBatchCleanupAfterDeadlineOrCancellation(t *testing.T) {
+	for _, ended := range []bool{false, true} {
+		t.Run(fmt.Sprintf("request_ended=%t", ended), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				request, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				auth, stop := context.WithTimeout(request, publisherWatchAuth)
+				defer stop()
+				if ended {
+					cancel()
+				}
+				<-auth.Done()
+				var logs bytes.Buffer
+				previous := log.Writer()
+				log.SetOutput(&logs)
+				defer log.SetOutput(previous)
+				response := httptest.NewRecorder()
+				watchAuthorizationProblem(request, auth, response, "authorize publisher watch", &controlstate.WatchBatchCloseFailure{
+					OperationErr: auth.Err(), CloseErr: errors.New("private batch cleanup failure"),
+				})
+				if ended && response.Body.Len() != 0 || !ended && response.Code != http.StatusServiceUnavailable {
+					t.Fatal("batch cleanup changed the watch's cancellation or timeout response", response.Code)
+				}
+				if !strings.Contains(logs.String(), "authorize publisher watch batch cleanup") ||
+					strings.Contains(logs.String(), "private batch cleanup failure") {
+					t.Fatal("batch cleanup was lost or exposed private details", logs.String())
+				}
+			})
+		})
 	}
 }
 

@@ -171,9 +171,23 @@ type queryDelayTracer struct {
 
 func (r *queryDelayTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryEndData) {
 	r.connectionTracer.TraceQueryEnd(ctx, conn, data)
+	r.delayRoundTrip(ctx, data.Err)
+}
+
+func (r *queryDelayTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return ctx
+}
+
+func (*queryDelayTracer) TraceBatchQuery(context.Context, *pgx.Conn, pgx.TraceBatchQueryData) {}
+
+func (r *queryDelayTracer) TraceBatchEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchEndData) {
+	r.delayRoundTrip(ctx, data.Err)
+}
+
+func (r *queryDelayTracer) delayRoundTrip(ctx context.Context, err error) {
 	// optional client-side round-trip model, not a network emulator. query
 	// timings exclude their own delay; lock-held windows include earlier delays.
-	if r.delay > 0 && data.Err == nil {
+	if r.delay > 0 && err == nil {
 		timer := time.NewTimer(r.delay)
 		defer timer.Stop()
 		select {

@@ -33,9 +33,9 @@ const (
 var errPublisherWatchStopped = errors.New("publisher watch stopped")
 var watchUnbatchedLogBudget = operatorlog.NewBudget(4, 16)
 
-func reportUnbatchedWatchFailure(ctx context.Context, operation failure.Operation, id string, err error) {
+func reportUnbatchedWatchFailure(ctx context.Context, operation failure.Operation, id string, err error, fields ...slog.Attr) {
 	if suppressed, allowed := watchUnbatchedLogBudget.Take(ctx, observability.WatchUnavailable); allowed {
-		operatorlog.ReportFields(ctx, operation, failure.ServerAPIInternal, id, err, slog.Int64("suppressed", suppressed))
+		operatorlog.ReportFields(ctx, operation, failure.ServerAPIInternal, id, err, append(fields, slog.Int64("suppressed", suppressed))...)
 	}
 }
 
@@ -230,12 +230,59 @@ func (watch *PublisherWatch) authorize(ctx context.Context, run controlv1.Publis
 	return ctx.Err()
 }
 
-func watchAuthorizationProblem(request, auth context.Context, w http.ResponseWriter, operation string, err error) {
+type watchAuthorizationProgress struct {
+	scopes, attempted, authorized, denied int
+	started                               time.Time
+	database                              *controlstate.WatchAuthorizationDiagnostics
+}
+
+func newWatchAuthorization(ctx context.Context, scopes int) (context.Context, context.CancelFunc, *watchAuthorizationProgress) {
+	started := time.Now()
+	auth, stop := context.WithTimeout(ctx, publisherWatchAuth)
+	auth, database := controlstate.WithWatchAuthorizationDiagnostics(auth)
+	return auth, stop, &watchAuthorizationProgress{scopes: scopes, started: started, database: database}
+}
+
+func (p *watchAuthorizationProgress) authorize(ctx context.Context, watch *PublisherWatch, run controlv1.PublisherWatchRun) error {
+	p.attempted++
+	err := watch.authorize(ctx, run)
+	if err == nil {
+		p.authorized++
+	} else if watchAuthorityDenied(err) {
+		p.denied++
+	}
+	return err
+}
+
+func (p *watchAuthorizationProgress) fields() []slog.Attr {
+	database := p.database.Snapshot()
+	elapsed := time.Since(p.started)
+	// other time includes retry backoff, validation and driver bookkeeping.
+	other := max(0, elapsed-database.Acquire-database.Query-database.Rollback)
+	return []slog.Attr{
+		slog.Int("scopes", p.scopes), slog.Int("attempted", p.attempted),
+		slog.Int("authorized", p.authorized), slog.Int("denied", p.denied),
+		slog.Int("unattempted", p.scopes-p.attempted), slog.Int64("elapsed_ms", elapsed.Milliseconds()),
+		slog.Int("db_attempts", database.Attempts), slog.Int("db_retries", database.Retries),
+		slog.Int("db_failed_attempts", database.FailedAttempts), slog.String("db_phase", database.Phase),
+		slog.Int("pool_acquires", database.Acquires), slog.Int64("pool_acquire_ms", database.Acquire.Milliseconds()),
+		slog.Int("db_exchanges", database.Queries), slog.Int64("db_query_ms", database.Query.Milliseconds()),
+		slog.Int("db_rollbacks", database.Rollbacks), slog.Int64("db_rollback_ms", database.Rollback.Milliseconds()),
+		slog.Int64("other_ms", other.Milliseconds()),
+	}
+}
+
+func watchAuthorizationProblem(request, auth context.Context, w http.ResponseWriter, operation string, err error, fields ...slog.Attr) {
 	operationErr := err
 	rollback, failed := err.(*controlstate.RollbackFailure)
+	var batchCleanup *controlstate.WatchBatchCloseFailure
+	batchFailed := errors.As(err, &batchCleanup)
 	reportRollback := func(id string) {
 		if failed {
-			operatorlog.ReportContext(request, failure.Operation(operation+" rollback"), failure.ServerAPIInternal, id, rollback.RollbackErr)
+			operatorlog.ReportFields(request, failure.Operation(operation+" rollback"), failure.ServerAPIInternal, id, rollback.RollbackErr, fields...)
+		}
+		if batchFailed {
+			operatorlog.ReportFields(request, failure.Operation(operation+" batch cleanup"), failure.ServerAPIInternal, id, batchCleanup.CloseErr, fields...)
 		}
 	}
 	if request.Err() != nil {
@@ -245,17 +292,20 @@ func watchAuthorizationProblem(request, auth context.Context, w http.ResponseWri
 	if failed {
 		operationErr = rollback.OperationErr
 	}
+	if batchFailed {
+		operationErr = batchCleanup.OperationErr
+	}
 	// an exhausted server-side observation budget grants nothing. let the
 	// publisher retry without treating database contention as a terminal fault.
 	if auth.Err() == context.DeadlineExceeded && failure.Only(operationErr, context.DeadlineExceeded) {
 		id := writeProblem(w, http.StatusServiceUnavailable, controlv1.Unavailable, "publisher watch authorization timed out")
-		reportUnbatchedWatchFailure(request, failure.Operation(operation), id, operationErr)
+		reportUnbatchedWatchFailure(request, failure.Operation(operation), id, operationErr, fields...)
 		reportRollback(id)
 		return
 	}
-	if !failed && errors.Is(err, controlstate.ErrPublisherWatchContended) {
+	if !failed && !batchFailed && errors.Is(err, controlstate.ErrPublisherWatchContended) {
 		id := writeProblem(w, http.StatusServiceUnavailable, controlv1.Unavailable, "publisher watch authorization temporarily unavailable")
-		reportUnbatchedWatchFailure(request, failure.Operation(operation), id, err)
+		reportUnbatchedWatchFailure(request, failure.Operation(operation), id, err, fields...)
 		return
 	}
 	serviceRunProblem(request, w, operation, err)
@@ -298,16 +348,16 @@ func (h *handler) WatchPublisherRuns(w http.ResponseWriter, r *http.Request) {
 	}
 	seen := make([]controlstate.ConnectorPeerWatchVersion, 0, len(body.Runs))
 	changes := make([]controlstate.ConnectorPeerWatchVersion, 0, len(body.Runs))
-	auth, stop := context.WithTimeout(r.Context(), publisherWatchAuth)
+	auth, stop, progress := newWatchAuthorization(r.Context(), len(body.Runs))
 	for _, run := range body.Runs {
-		err := watch.authorize(auth, run)
+		err := progress.authorize(auth, watch, run)
 		if watchAuthorityDenied(err) {
 			changes = append(changes, controlstate.ConnectorPeerWatchVersion{RunID: run.ServiceRunId, Revision: -1})
 			continue
 		}
 		if err != nil {
 			stop()
-			watchAuthorizationProblem(r.Context(), auth, w, "authorize publisher watch", err)
+			watchAuthorizationProblem(r.Context(), auth, w, "authorize publisher watch", err, progress.fields()...)
 			return
 		}
 		revision := int64(-1)
@@ -335,17 +385,23 @@ func (h *handler) WatchPublisherRuns(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		auth, stop := context.WithTimeout(r.Context(), publisherWatchAuth)
+		scopes := 0
+		for _, change := range result.changes {
+			if change.Revision >= 0 {
+				scopes++
+			}
+		}
+		auth, stop, progress := newWatchAuthorization(r.Context(), scopes)
 		defer stop()
 		for _, change := range result.changes {
 			if change.Revision >= 0 {
 				run := body.Runs[index[change.RunID]]
-				err := watch.authorize(auth, run)
+				err := progress.authorize(auth, watch, run)
 				if watchAuthorityDenied(err) {
 					change.Revision = -1
 					change.PolicyBookmark = ""
 				} else if err != nil {
-					watchAuthorizationProblem(r.Context(), auth, w, "recheck publisher watch", err)
+					watchAuthorizationProblem(r.Context(), auth, w, "recheck publisher watch", err, progress.fields()...)
 					return
 				}
 			}

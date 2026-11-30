@@ -189,7 +189,7 @@ func TestIntegrationConnectorPeerPairPublicDevice(t *testing.T) {
 	}
 	path := "/v1/services/" + service.ID + "/connector-peer-pairs"
 	sign(&request)
-	watchClient, comparing := newConnectorPeerWatchFixture(t, url)
+	watchClient, comparing, _ := newConnectorPeerWatchFixture(t, url)
 	subscription := controlv1.PublisherWatchRun{ServiceId: run.ServiceID, ServiceRunId: run.RunID, RunNumber: run.RunNumber, RunToken: run.Token}
 	watchCall := func(subscription controlv1.PublisherWatchRun, want int64) string {
 		t.Helper()
@@ -265,7 +265,7 @@ func TestIntegrationConnectorPeerPairPublicDevice(t *testing.T) {
 	if changedPolicy == bookmark {
 		t.Fatal("policy-only commit was lost")
 	}
-	watchClient, _ = newConnectorPeerWatchFixture(t, url)
+	watchClient, _, _ = newConnectorPeerWatchFixture(t, url)
 	if watchCall(subscription, 1) != changedPolicy {
 		t.Fatal("a restarted watch did not recover the unacknowledged policy")
 	}
@@ -653,7 +653,7 @@ func (s observingPublisherWatchStore) CompareConnectorPeerWatchVersions(ctx cont
 	return result, err
 }
 
-func newConnectorPeerWatchFixture(t *testing.T, url string) (*clientcontrol.Client, <-chan publisherWatchComparison) {
+func newConnectorPeerWatchFixture(t *testing.T, url string) (*clientcontrol.Client, <-chan publisherWatchComparison, *controlstate.Database) {
 	t.Helper()
 	reader, err := controlstate.Open(t.Context(), url, "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "", naming.ManagedURLModeGenerated)
 	if err != nil {
@@ -678,5 +678,5 @@ func newConnectorPeerWatchFixture(t *testing.T, url string) (*clientcontrol.Clie
 	if err != nil {
 		t.Fatal(err)
 	}
-	return client, store.compared
+	return client, store.compared, reader
 }

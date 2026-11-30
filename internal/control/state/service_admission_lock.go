@@ -7,7 +7,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func lockEnabledService(ctx context.Context, tx pgx.Tx, id string) error {
@@ -26,36 +25,16 @@ func lockServiceOwner(ctx context.Context, tx pgx.Tx, id string) error {
 	return lockServiceOwnerForOperation(ctx, tx, id, false)
 }
 
+// resolve immutable ownership and join its authority queue in one round trip.
+// the query keeps the same team advisory/row locks and exclusive trial lock.
+//
+//go:embed batch/lock_service_owner.sql
+var lockServiceOwnerSQL string
+
 func lockServiceOwnerForOperation(ctx context.Context, tx pgx.Tx, id string, mutation bool) error {
-	var teamID, guestID pgtype.Text
-	err := tx.QueryRow(ctx, `SELECT team_id,guest_id FROM control.services WHERE id=$1`, id).Scan(&teamID, &guestID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrServiceAccess
-	}
-	if err != nil {
-		return err
-	}
 	var locked string
-	if guestID.Valid && !teamID.Valid {
-		err = tx.QueryRow(ctx, `SELECT id FROM control.guest_trials WHERE id=$1 FOR UPDATE`, guestID.String).Scan(&locked)
-	} else if teamID.Valid && !guestID.Valid {
-		// queue with authority writers before taking the team row, so repeated
-		// service admissions cannot keep bypassing a waiting mutation.
-		guard := controlstatedb.New(tx).LockLocalTeamForSession
-		if mutation {
-			guard = controlstatedb.New(tx).LockLocalTeamForMutation
-		}
-		locked, err = guard(ctx, teamID.String)
-	} else {
-		return ErrServiceAccess
-	}
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrServiceAccess
-	}
-	if err != nil {
-		return err
-	}
-	return nil
+	err := tx.QueryRow(ctx, lockServiceOwnerSQL, id, mutation).Scan(&locked)
+	return publisherLookupError(err, ErrServiceAccess)
 }
 
 // cleanup joins the same authority queue as admission, but leaves busy owners

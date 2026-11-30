@@ -1,6 +1,7 @@
 package state
 
 import (
+	"context"
 	"testing"
 
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
@@ -8,8 +9,13 @@ import (
 
 func assertAssignmentTotals(t *testing.T, db controlstatedb.DBTX, want int64) {
 	t.Helper()
+	assertAssignmentTotalsContext(t, t.Context(), db, want)
+}
+
+func assertAssignmentTotalsContext(t *testing.T, ctx context.Context, db controlstatedb.DBTX, want int64) {
+	t.Helper()
 	var mismatches, total int64
-	err := db.QueryRow(t.Context(), `
+	err := db.QueryRow(ctx, `
 		WITH actual AS (
 			SELECT connections.relay_service_id, count(*) AS assignment_count
 			FROM control.service_connection_slots AS connections

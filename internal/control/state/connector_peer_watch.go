@@ -63,13 +63,25 @@ func (d *Database) AuthorizeConnectorPeerWatch(ctx context.Context, serviceID, r
 	// authorization span, not the shared HTTP request.
 	ctx, finish := observability.Start(ctx, "publisher.watch.authorize")
 	defer func() { finish(retErr) }()
+	diagnostics := watchAuthorizationDiagnostics(ctx)
+	retry := false
 	_, err := retryVisitorPreparation(ctx, now, func(at time.Time) (struct{}, error) {
-		return struct{}{}, d.authorizeConnectorPeerWatch(ctx, serviceID, runID, number, token, at)
+		diagnostics.attempt(retry)
+		retry = true
+		err := d.authorizeConnectorPeerWatch(ctx, serviceID, runID, number, token, at)
+		if err != nil {
+			diagnostics.failedAttempt()
+		}
+		return struct{}{}, err
 	})
 	return classifyPublisherWatchError(err)
 }
 
 func classifyPublisherWatchError(err error) error {
+	var batchCleanup *WatchBatchCloseFailure
+	if errors.As(err, &batchCleanup) {
+		return err
+	}
 	var pgErr *pgconn.PgError
 	if errors.As(err, &pgErr) && pgErr != nil && failure.Only(err, pgErr) {
 		switch pgErr.Code {
@@ -87,10 +99,8 @@ func (d *Database) authorizeConnectorPeerWatch(ctx context.Context, serviceID, r
 		return err
 	}
 	defer rollback(ctx, tx, "authorize connector peer watch", &retErr)()
-	if err := lockServiceForRun(ctx, tx, serviceID); err != nil {
-		return err
-	}
-	run, err := d.serviceRunObservationAuthorization(ctx, tx, controlstatedb.New(tx), serviceID, runID, token, clock)
+	reader := &watchAuthorizationReader{Tx: tx, activity: d.activity, serviceID: serviceID, pending: true}
+	run, err := d.serviceRunObservationAuthorization(ctx, tx, controlstatedb.New(reader), serviceID, runID, token, clock)
 	if err != nil {
 		return err
 	}

@@ -110,6 +110,15 @@ func TestIntegrationPublisherPolicySnapshotAfterSiblingPrepare(t *testing.T) {
 // exact-run renewal is a different conflict from sibling preparation. a full
 // observation retry must still authorize the renewed run from a fresh snapshot.
 func TestIntegrationPublisherPolicyRetriesExactRunRenewal(t *testing.T) {
+	testPublisherObservationRetriesExactRunRenewal(t, "policy")
+}
+
+func TestIntegrationPublisherWatchRetriesExactRunRenewal(t *testing.T) {
+	testPublisherObservationRetriesExactRunRenewal(t, "watch")
+}
+
+func testPublisherObservationRetriesExactRunRenewal(t *testing.T, operation string) {
+	t.Helper()
 	f := newServicePublicationFixture(t)
 	d := f.database
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -138,6 +147,7 @@ func TestIntegrationPublisherPolicyRetriesExactRunRenewal(t *testing.T) {
 	workers := newIntegrationWorkers(t, cancel)
 	defer workers.stop()
 	renewed, read := make(chan error, 1), make(chan error, 1)
+	var watchTiming WatchAuthorizationTiming
 	workers.Go(func() {
 		_, err := d.HeartbeatServiceRun(ctx, f.service.ID, f.run.RunID, f.run.Token, f.now,
 			ServiceRunHealth{Healthy: true, StreamCapacity: 64})
@@ -147,6 +157,13 @@ func TestIntegrationPublisherPolicyRetriesExactRunRenewal(t *testing.T) {
 	workers.Go(func() {
 		call, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
+		if operation == "watch" {
+			call, detail := WithWatchAuthorizationDiagnostics(call)
+			err := reader.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, f.now)
+			watchTiming = detail.Snapshot()
+			read <- err
+			return
+		}
 		_, err := reader.ReadPublisherVisitorPolicy(call, visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID},
 			f.run.RunID, f.run.RunNumber, f.run.Token, 0, f.now)
 		read <- err
@@ -159,7 +176,7 @@ func TestIntegrationPublisherPolicyRetriesExactRunRenewal(t *testing.T) {
 		t.Fatal("exact-run renewal failed", err)
 	}
 	if err := awaitIntegrationResult(t, ctx, read); err != nil {
-		t.Fatal("policy observation did not retry the exact-run conflict", err)
+		t.Fatalf("%s observation did not retry the exact-run conflict: %v", operation, err)
 	}
 	workers.Wait()
 	close(failures)
@@ -173,6 +190,10 @@ func TestIntegrationPublisherPolicyRetriesExactRunRenewal(t *testing.T) {
 	if conflicts != 1 {
 		t.Fatalf("expected one synchronized exact-run conflict, got %d", conflicts)
 	}
+	if operation == "watch" && (watchTiming.Attempts != 2 || watchTiming.Retries != 1 || watchTiming.FailedAttempts != 1) {
+		t.Fatal("watch retry timing lost an attempt", watchTiming)
+	}
+	t.Logf("%s observation recovered after one ObserveServiceRun SQLSTATE=40001 conflict", operation)
 }
 
 type policyQueryFailure struct{ operation, code string }
@@ -188,12 +209,26 @@ func (r *policyConflictTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn,
 }
 
 func (r *policyConflictTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryEndData) {
+	r.record(ctx.Value(policyConflictQueryKey{}).(string), data.Err)
+}
+
+func (*policyConflictTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	return ctx
+}
+
+func (r *policyConflictTracer) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	r.record(diagnosticQueryName(data.SQL), data.Err)
+}
+
+func (*policyConflictTracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
+
+func (r *policyConflictTracer) record(operation string, err error) {
 	var pgErr *pgconn.PgError
-	if errors.As(data.Err, &pgErr) && pgErr != nil {
-		r.t.Logf("policy query=%s SQLSTATE=%s", ctx.Value(policyConflictQueryKey{}), pgErr.Code)
+	if errors.As(err, &pgErr) && pgErr != nil {
+		r.t.Logf("observation query=%s SQLSTATE=%s", operation, pgErr.Code)
 		if r.failures != nil {
 			select {
-			case r.failures <- policyQueryFailure{operation: ctx.Value(policyConflictQueryKey{}).(string), code: pgErr.Code}:
+			case r.failures <- policyQueryFailure{operation: operation, code: pgErr.Code}:
 			default:
 				r.t.Error("policy conflict recorder exhausted")
 			}
