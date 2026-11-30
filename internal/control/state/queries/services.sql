@@ -223,12 +223,20 @@ VALUES (sqlc.arg(preferred_regions), convert_from(sqlc.arg(traffic_limits)::byte
     sqlc.arg(require_post_quantum), 'prepared', sqlc.arg(now), sqlc.arg(publisher_expires_at),sqlc.arg(now),sqlc.arg(publisher_expires_at)) RETURNING *;
 
 -- name: LockServiceRun :one
-SELECT * FROM control.service_runs
-WHERE id = sqlc.arg(id) AND service_id = sqlc.arg(service_id) FOR UPDATE;
+-- queue only this run before its row lock. late observations must not bypass
+-- a waiting renewal or close; sibling runs have different guards.
+WITH guard AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-run:' || sqlc.arg(id)::text,0))
+)
+SELECT run.* FROM control.service_runs run CROSS JOIN guard
+WHERE run.id = sqlc.arg(id) AND run.service_id = sqlc.arg(service_id) FOR UPDATE OF run;
 
 -- name: ObserveServiceRun :one
-SELECT * FROM control.service_runs
-WHERE id = sqlc.arg(id) AND service_id = sqlc.arg(service_id) FOR SHARE;
+WITH guard AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock_shared(hashtextextended('tnl:service-run:' || sqlc.arg(id)::text,0))
+)
+SELECT run.* FROM control.service_runs run CROSS JOIN guard
+WHERE run.id = sqlc.arg(id) AND run.service_id = sqlc.arg(service_id) FOR SHARE OF run;
 
 -- name: LockServiceRunsForClose :many
 SELECT * FROM control.service_runs

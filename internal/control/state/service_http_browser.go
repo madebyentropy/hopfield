@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	_ "embed"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
@@ -126,26 +127,75 @@ func selectServiceHTTPHostname(ctx context.Context, q *controlstatedb.Queries, s
 	return endpoint.CertificateHostname, nil
 }
 
-func (d *Database) lockServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth ServiceHTTPRun, now time.Time) error {
+func (d *Database) lockServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth ServiceHTTPRun, clock authorizationClock) (run controlstatedb.ControlServiceRun, err error) {
 	if !auth.valid() {
-		return ErrServiceAccess
+		return run, ErrServiceAccess
 	}
-	// consuming a handoff or revoking a browser credential changes authority.
-	// use the existing fair owner queue so late readers cannot bypass logout
-	// while it waits for an exact run or credential observation to finish.
-	if err := lockServiceOwnerForOperation(ctx, tx, auth.Subject.ID, true); err != nil {
-		return err
-	}
-	var service string
-	if err := tx.QueryRow(ctx, lockServiceRunAuthoritySQL, auth.Subject.ID).Scan(&service); err != nil {
-		return publisherLookupError(err, ErrServiceAccess)
+	if err := lockServiceForRun(ctx, tx, auth.Subject.ID); err != nil {
+		return run, err
 	}
 	q := controlstatedb.New(tx)
-	run, err := d.serviceRunAuthorization(ctx, tx, q, auth.Subject.ID, auth.RunID, auth.Token.String(), now)
+	run, err = d.serviceRunAuthorization(ctx, tx, q, auth.Subject.ID, auth.RunID, auth.Token.String(), clock)
+	if err != nil {
+		return run, err
+	}
+	return run, validateServiceHTTPRun(ctx, q, auth, run, clock.current())
+}
+
+//go:embed batch/lock_browser_credential_reader.sql
+var lockBrowserCredentialReaderSQL string
+
+//go:embed batch/lock_browser_credential_writer.sql
+var lockBrowserCredentialWriterSQL string
+
+// cookie readers and logout queue on the credential, not its owner's entire
+// team. take this after owner authority and before service/run locks so a
+// queued logout cannot be bypassed by another read of the same credential.
+// retain exact-run mutation locks for exclusion with previous serving binaries.
+func lockBrowserCredential(ctx context.Context, tx pgx.Tx, service string, digest []byte, mutation bool) error {
+	if len(digest) != sha256.Size {
+		return ErrVisitorSignIn
+	}
+	if err := lockServiceOwner(ctx, tx, service); err != nil {
+		return err
+	}
+	statement := lockBrowserCredentialReaderSQL
+	if mutation {
+		statement = lockBrowserCredentialWriterSQL
+	}
+	_, err := tx.Exec(ctx, statement, digest)
+	return err
+}
+
+// flush deferred work before rechecking fixed authority deadlines. time spent in
+// pool, row, credential and publication waits belongs to the same request clock.
+func (d *Database) commitServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth ServiceHTTPRun, run controlstatedb.ControlServiceRun, clock authorizationClock, until time.Time) error {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return err
+	}
+	permission, err := serviceRunPublisherPermission(ctx, tx, run, clock.current())
 	if err != nil {
 		return err
 	}
-	return validateServiceHTTPRun(ctx, q, auth, run, now)
+	if err := validateServiceHTTPRun(ctx, controlstatedb.New(tx), auth, run, clock.current()); err != nil {
+		return err
+	}
+	until = minTime(until, minTime(run.PublisherExpiresAt.Time, minTime(run.ServingUntil.Time, run.CertificateExpiresAt.Time)))
+	if permission.Valid && permission.InfinityModifier == 0 {
+		until = minTime(until, permission.Time)
+	}
+	if !until.After(clock.current()) {
+		return ErrServiceAccess
+	}
+	commit, stop := context.WithDeadline(ctx, clock.started.Add(until.Sub(clock.entered)))
+	defer stop()
+	if err := tx.Commit(commit); err != nil {
+		return err
+	}
+	if !until.After(clock.current()) {
+		return ErrServiceAccess
+	}
+	return nil
 }
 
 // a session or feedback decision observes the exact ready run. handoff
@@ -271,6 +321,7 @@ func (d *Database) ConsumeBrowserLogin(ctx context.Context, state string, bindin
 }
 
 func (d *Database) IssueBrowserHandoff(ctx context.Context, attempt BrowserLoginAttempt, session BrowserAccessSession, now time.Time) (result BrowserHandoff, retErr error) {
+	clock := newAuthorizationClock(now)
 	if attempt.Subject.Kind != visitorscope.Service || !attempt.Subject.Valid() || len(attempt.ServiceRunIDs) == 0 || !session.ExpiresAt.After(now) || session.RefreshToken == "" || d.storageKey == nil {
 		return result, ErrPreviewAccess
 	}
@@ -279,11 +330,12 @@ func (d *Database) IssueBrowserHandoff(ctx context.Context, attempt BrowserLogin
 		return result, err
 	}
 	defer rollback(ctx, tx, "issue managed browser handoff", &retErr)()
-	if err = lockServiceAdmission(ctx, tx, attempt.Subject.ID); err != nil {
+	if err = lockServiceForRun(ctx, tx, attempt.Subject.ID); err != nil {
 		return result, err
 	}
 	q := controlstatedb.New(tx)
-	if _, err = currentVisitorSession(ctx, q, session.AccessToken, session.IdentityID, session.ParentControlSessionID, now); err != nil {
+	sessionUntil, err := currentVisitorSession(ctx, q, session.AccessToken, session.IdentityID, session.ParentControlSessionID, clock.current())
+	if err != nil {
 		return result, err
 	}
 	sessionID, _, err := credentials.ParseAccessToken(credentials.AccessToken(session.AccessToken))
@@ -295,10 +347,10 @@ func (d *Database) IssueBrowserHandoff(ctx context.Context, attempt BrowserLogin
 		return result, err
 	}
 	ctx = WithControlPrincipal(ctx, ControlPrincipal{SessionID: controlSession.ID, IdentityID: session.IdentityID})
-	if _, err = d.serviceHTTPIdentityPermission(ctx, tx, attempt.Subject.ID, session.IdentityID, now); err != nil {
+	if _, err = d.serviceHTTPIdentityPermission(ctx, tx, attempt.Subject.ID, session.IdentityID, clock.current()); err != nil {
 		return result, err
 	}
-	endpoint, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: attempt.Subject.ID, Hostname: attempt.Hostname, Now: timestamptz(now)})
+	endpoint, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: attempt.Subject.ID, Hostname: attempt.Hostname, Now: timestamptz(clock.current())})
 	if err != nil {
 		return result, err
 	}
@@ -325,7 +377,7 @@ func (d *Database) IssueBrowserHandoff(ctx context.Context, attempt BrowserLogin
 	if err != nil {
 		return result, err
 	}
-	hosts, err := q.ReadyServiceBrowserHosts(ctx, controlstatedb.ReadyServiceBrowserHostsParams{ServiceID: attempt.Subject.ID, PreviewID: attempt.PreviewID, Now: timestamptz(now)})
+	hosts, err := q.ReadyServiceBrowserHosts(ctx, controlstatedb.ReadyServiceBrowserHostsParams{ServiceID: attempt.Subject.ID, PreviewID: attempt.PreviewID, Now: timestamptz(clock.current())})
 	if err != nil {
 		return result, err
 	}
@@ -362,7 +414,10 @@ func (d *Database) IssueBrowserHandoff(ctx context.Context, attempt BrowserLogin
 		return result, err
 	}
 	result.ReturnPath = attempt.ReturnPath
-	return result, tx.Commit(ctx)
+	if err := commitPublicServiceVisitor(ctx, tx, clock, minTime(until, sessionUntil)); err != nil {
+		return BrowserHandoff{}, err
+	}
+	return result, nil
 }
 
 // callers validate their exact current service run before consulting the
@@ -477,6 +532,7 @@ func (d *Database) serviceHTTPIdentityPermission(ctx context.Context, tx pgx.Tx,
 }
 
 func (d *Database) RedeemServiceBrowserHandoff(ctx context.Context, auth ServiceHTTPRun, ticket string, now time.Time) (result controlv1.BrowserHandoffResponse, retErr error) {
+	clock := newAuthorizationClock(now)
 	digest, err := browserDigest(ticket)
 	if err != nil {
 		return result, ErrVisitorSignIn
@@ -486,10 +542,18 @@ func (d *Database) RedeemServiceBrowserHandoff(ctx context.Context, auth Service
 		return result, err
 	}
 	defer rollback(ctx, tx, "redeem managed browser handoff", &retErr)()
-	if err = d.lockServiceHTTPRun(ctx, tx, auth, now); err != nil {
+	var sessionDigest []byte
+	if err := tx.QueryRow(ctx, `SELECT session_digest FROM control.service_http_browser_handoffs WHERE token_digest=$1 AND service_id=$2`, digest, auth.Subject.ID).Scan(&sessionDigest); err != nil {
+		return result, publisherLookupError(err, ErrVisitorSignIn)
+	}
+	if err := lockBrowserCredential(ctx, tx, auth.Subject.ID, sessionDigest, false); err != nil {
 		return result, err
 	}
-	row, err := controlstatedb.New(tx).RedeemServiceHTTPBrowserHandoff(ctx, controlstatedb.RedeemServiceHTTPBrowserHandoffParams{TokenDigest: digest, ServiceID: auth.Subject.ID, Hostname: auth.Hostname, ServiceRunID: auth.RunID, Now: timestamptz(now)})
+	run, err := d.lockServiceHTTPRun(ctx, tx, auth, clock)
+	if err != nil {
+		return result, err
+	}
+	row, err := controlstatedb.New(tx).RedeemServiceHTTPBrowserHandoff(ctx, controlstatedb.RedeemServiceHTTPBrowserHandoffParams{TokenDigest: digest, ServiceID: auth.Subject.ID, Hostname: auth.Hostname, ServiceRunID: auth.RunID, Now: timestamptz(clock.current())})
 	if err != nil {
 		return result, publisherLookupError(err, ErrVisitorSignIn)
 	}
@@ -497,11 +561,19 @@ func (d *Database) RedeemServiceBrowserHandoff(ctx context.Context, auth Service
 	if err != nil {
 		return result, err
 	}
-	if _, err = d.serviceBrowserPermission(ctx, tx, auth.Subject.ID, auth.Hostname, row.SessionDigest, now); err != nil {
+	permission, err := d.serviceBrowserPermission(ctx, tx, auth.Subject.ID, auth.Hostname, row.SessionDigest, clock.current())
+	if err != nil {
+		return result, err
+	}
+	until := minTime(row.ExpiresAt.Time, row.HandoffExpiresAt.Time)
+	if permission.ExpiresAt != nil {
+		until = minTime(until, *permission.ExpiresAt)
+	}
+	if err := d.commitServiceHTTPRun(ctx, tx, auth, run, clock, until); err != nil {
 		return result, err
 	}
 	result = controlv1.BrowserHandoffResponse{CookieSecret: string(cookie), ReturnPath: row.ReturnPath, NextUrl: &row.RedirectUrl, Bridge: &row.Bridge, ExpiresAt: row.ExpiresAt.Time}
-	return result, tx.Commit(ctx)
+	return result, nil
 }
 
 func (d *Database) ServiceBrowserSession(ctx context.Context, auth ServiceHTTPRun, secret string, revoke bool, now time.Time) (result VisitorPermission, retErr error) {
@@ -515,8 +587,12 @@ func (d *Database) ServiceBrowserSession(ctx context.Context, auth ServiceHTTPRu
 		return result, err
 	}
 	defer rollback(ctx, tx, "check managed browser session", &retErr)()
+	if err := lockBrowserCredential(ctx, tx, auth.Subject.ID, digest, revoke); err != nil {
+		return result, err
+	}
 	if revoke {
-		if err = d.lockServiceHTTPRun(ctx, tx, auth, clock.current()); err != nil {
+		run, err := d.lockServiceHTTPRun(ctx, tx, auth, clock)
+		if err != nil {
 			return result, err
 		}
 		if err := controlstatedb.New(tx).RevokeServiceHTTPBrowserSession(ctx, controlstatedb.RevokeServiceHTTPBrowserSessionParams{ServiceID: auth.Subject.ID, Hostname: auth.Hostname, CookieDigest: digest, Now: timestamptz(clock.current())}); err != nil {
@@ -525,7 +601,7 @@ func (d *Database) ServiceBrowserSession(ctx context.Context, auth ServiceHTTPRu
 			}
 			return result, err
 		}
-		return result, tx.Commit(ctx)
+		return result, d.commitServiceHTTPRun(ctx, tx, auth, run, clock, run.PublisherExpiresAt.Time)
 	}
 	run, err := d.observeServiceHTTPRun(ctx, tx, auth, clock)
 	if err != nil {
@@ -538,17 +614,11 @@ func (d *Database) ServiceBrowserSession(ctx context.Context, auth ServiceHTTPRu
 	if err != nil {
 		return VisitorPermission{}, err
 	}
-	if _, err := serviceRunPublisherPermission(ctx, tx, run, clock.current()); err != nil {
-		return VisitorPermission{}, err
-	}
-	if err := validateServiceHTTPRun(ctx, controlstatedb.New(tx), auth, run, clock.current()); err != nil {
-		return VisitorPermission{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return VisitorPermission{}, err
-	}
 	if result.ExpiresAt == nil || !result.ExpiresAt.After(clock.current()) {
 		return VisitorPermission{}, ErrVisitorSignIn
+	}
+	if err := d.commitServiceHTTPRun(ctx, tx, auth, run, clock, *result.ExpiresAt); err != nil {
+		return VisitorPermission{}, err
 	}
 	return result, nil
 }

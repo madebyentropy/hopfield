@@ -417,6 +417,8 @@ type Querier interface {
 	LockServiceForRunClosure(ctx context.Context, id string) (ControlService, error)
 	LockServiceHTTPBrowserSession(ctx context.Context, tokenDigest []byte) ([]byte, error)
 	LockServiceRecoveryEpisode(ctx context.Context, id int64) (ControlServiceRecoveryEpisode, error)
+	// queue only this run before its row lock. late observations must not bypass
+	// a waiting renewal or close; sibling runs have different guards.
 	LockServiceRun(ctx context.Context, arg LockServiceRunParams) (ControlServiceRun, error)
 	// guest first readiness retains DNS publication through the clock transition.
 	LockServiceRunFirstReadyEndpoint(ctx context.Context, arg LockServiceRunFirstReadyEndpointParams) (string, error)

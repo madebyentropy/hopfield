@@ -92,6 +92,12 @@ func (d *Database) expireServiceRunCandidates(ctx context.Context, clock authori
 			if err != nil {
 				return false, false, err
 			}
+			// claim the run queue before its row, without waiting. a row-first
+			// claim could deadlock with an observer queued behind that row.
+			var runGuard bool
+			if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('tnl:service-run:' || $1::text,0))`, c.id).Scan(&runGuard); err != nil || !runGuard {
+				return false, false, err
+			}
 			err = tx.QueryRow(ctx, `SELECT id FROM control.service_runs WHERE id=$1 AND service_id=$2 FOR UPDATE SKIP LOCKED`, c.id, c.service).Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return false, false, nil

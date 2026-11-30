@@ -11,37 +11,40 @@ import (
 
 func TestIntegrationPublicationGuardMetrics(t *testing.T) {
 	f := newServicePublicationFixture(t)
-	for _, mutation := range []bool{false, true} {
-		name := "LockServicePublicationForRead"
-		operation := observability.OpHeartbeatServiceRun
-		statement := queueRunReaderSQL
-		if mutation {
-			name, statement, operation = "LockServicePublicationForMutation", queueRunWriterSQL, observability.OpCloseServiceRun
-		}
-		t.Run(name, func(t *testing.T) {
+	for _, test := range []struct {
+		name, statement string
+		operation       observability.ServerOperation
+		argument        any
+	}{
+		{"LockServicePublicationForRead", previousPublicationReaderSQL, observability.OpHeartbeatServiceRun, f.service.ID},
+		{"LockServicePublicationForMutation", queueRunWriterSQL, observability.OpCloseServiceRun, f.service.ID},
+		{"LockBrowserCredentialForRead", lockBrowserCredentialReaderSQL, observability.OpHeartbeatServiceRun, make([]byte, 32)},
+		{"LockBrowserCredentialForMutation", lockBrowserCredentialWriterSQL, observability.OpCloseServiceRun, make([]byte, 32)},
+	} {
+		t.Run(test.name, func(t *testing.T) {
 			metrics := observability.New("control")
 			f.database.Instrument(metrics)
-			ctx, finish := f.database.observeOperation(t.Context(), operation)
+			ctx, finish := f.database.observeOperation(t.Context(), test.operation)
 			defer finish(nil)
 			tx, err := f.database.pool.Begin(ctx)
 			if err != nil {
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, tx)
-			if _, err = tx.Exec(ctx, statement, f.service.ID); err != nil {
+			if _, err = tx.Exec(ctx, test.statement, test.argument); err != nil {
 				t.Fatal(err)
 			}
 			// duplicate acquisition belongs to the same guard-held interval.
-			if _, err = tx.Exec(ctx, statement, f.service.ID); err != nil {
+			if _, err = tx.Exec(ctx, test.statement, test.argument); err != nil {
 				t.Fatal(err)
 			}
 			if err = tx.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
 			families := exportedDurationMetrics(t, metrics)
-			query := assertDurationCount(t, families, "tnl_database_query_duration_seconds", name, "success", 2)
-			guard := assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", name, "success", 1)
-			transaction := assertDurationCount(t, families, "tnl_database_transaction_duration_seconds", operation.String(), "success", 1)
+			query := assertDurationCount(t, families, "tnl_database_query_duration_seconds", test.name, "success", 2)
+			guard := assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", test.name, "success", 1)
+			transaction := assertDurationCount(t, families, "tnl_database_transaction_duration_seconds", test.operation.String(), "success", 1)
 			if transaction.GetSampleSum() < query.GetSampleSum() || transaction.GetSampleSum() < guard.GetSampleSum() {
 				t.Fatal("transaction omitted query or guard-held time")
 			}

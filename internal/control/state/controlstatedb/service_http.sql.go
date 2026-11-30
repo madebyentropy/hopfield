@@ -337,7 +337,8 @@ AND $5::text=ANY(handoff.run_ids) AND handoff.consumed_at IS NULL AND handoff.re
 AND handoff.expires_at>$1 AND session.token_digest=handoff.session_digest
 AND session.revoked_at IS NULL AND session.expires_at>$1
 RETURNING handoff.session_digest,handoff.cookie_ciphertext,handoff.storage_key_id,
-    handoff.return_path,handoff.redirect_url,handoff.bridge,session.expires_at
+    handoff.return_path,handoff.redirect_url,handoff.bridge,session.expires_at,
+    handoff.expires_at AS handoff_expires_at
 `
 
 type RedeemServiceHTTPBrowserHandoffParams struct {
@@ -356,6 +357,7 @@ type RedeemServiceHTTPBrowserHandoffRow struct {
 	RedirectUrl      string
 	Bridge           bool
 	ExpiresAt        pgtype.Timestamptz
+	HandoffExpiresAt pgtype.Timestamptz
 }
 
 func (q *Queries) RedeemServiceHTTPBrowserHandoff(ctx context.Context, arg RedeemServiceHTTPBrowserHandoffParams) (RedeemServiceHTTPBrowserHandoffRow, error) {
@@ -375,6 +377,7 @@ func (q *Queries) RedeemServiceHTTPBrowserHandoff(ctx context.Context, arg Redee
 		&i.RedirectUrl,
 		&i.Bridge,
 		&i.ExpiresAt,
+		&i.HandoffExpiresAt,
 	)
 	return i, err
 }

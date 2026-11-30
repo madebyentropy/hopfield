@@ -1568,8 +1568,11 @@ func (q *Queries) LockServiceForRunClosure(ctx context.Context, id string) (Cont
 }
 
 const lockServiceRun = `-- name: LockServiceRun :one
-SELECT preferred_regions, traffic_limits, id, service_id, team_id, guest_id, protocol, run_number, publisher_identity_id, publisher_grant_id, publisher_key_id, idempotency_key, request_digest, preparation_expires_at, assignment_seed_ciphertext, assignment_seed_storage_key_id, run_token_digest, started_at, state, healthy, stream_capacity, reported_streams, certificate_cache_key, certificate_scope, certificate_identifiers, certificate_domain_id, certificate_hostname, certificate_namespace, run_hostname, run_alias_parent, require_post_quantum, certificate_issuance_id, supplied_certificate_sha256, certificate_expires_at, created_at, publisher_expires_at, serving_observed_at, serving_until, ready_at, closed_at, assignments_open FROM control.service_runs
-WHERE id = $1 AND service_id = $2 FOR UPDATE
+WITH guard AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-run:' || $1::text,0))
+)
+SELECT run.preferred_regions, run.traffic_limits, run.id, run.service_id, run.team_id, run.guest_id, run.protocol, run.run_number, run.publisher_identity_id, run.publisher_grant_id, run.publisher_key_id, run.idempotency_key, run.request_digest, run.preparation_expires_at, run.assignment_seed_ciphertext, run.assignment_seed_storage_key_id, run.run_token_digest, run.started_at, run.state, run.healthy, run.stream_capacity, run.reported_streams, run.certificate_cache_key, run.certificate_scope, run.certificate_identifiers, run.certificate_domain_id, run.certificate_hostname, run.certificate_namespace, run.run_hostname, run.run_alias_parent, run.require_post_quantum, run.certificate_issuance_id, run.supplied_certificate_sha256, run.certificate_expires_at, run.created_at, run.publisher_expires_at, run.serving_observed_at, run.serving_until, run.ready_at, run.closed_at, run.assignments_open FROM control.service_runs run CROSS JOIN guard
+WHERE run.id = $1 AND run.service_id = $2 FOR UPDATE OF run
 `
 
 type LockServiceRunParams struct {
@@ -1577,6 +1580,8 @@ type LockServiceRunParams struct {
 	ServiceID string
 }
 
+// queue only this run before its row lock. late observations must not bypass
+// a waiting renewal or close; sibling runs have different guards.
 func (q *Queries) LockServiceRun(ctx context.Context, arg LockServiceRunParams) (ControlServiceRun, error) {
 	row := q.db.QueryRow(ctx, lockServiceRun, arg.ID, arg.ServiceID)
 	var i ControlServiceRun
@@ -1743,8 +1748,11 @@ func (q *Queries) ObservePublisherEnrollmentService(ctx context.Context, id stri
 }
 
 const observeServiceRun = `-- name: ObserveServiceRun :one
-SELECT preferred_regions, traffic_limits, id, service_id, team_id, guest_id, protocol, run_number, publisher_identity_id, publisher_grant_id, publisher_key_id, idempotency_key, request_digest, preparation_expires_at, assignment_seed_ciphertext, assignment_seed_storage_key_id, run_token_digest, started_at, state, healthy, stream_capacity, reported_streams, certificate_cache_key, certificate_scope, certificate_identifiers, certificate_domain_id, certificate_hostname, certificate_namespace, run_hostname, run_alias_parent, require_post_quantum, certificate_issuance_id, supplied_certificate_sha256, certificate_expires_at, created_at, publisher_expires_at, serving_observed_at, serving_until, ready_at, closed_at, assignments_open FROM control.service_runs
-WHERE id = $1 AND service_id = $2 FOR SHARE
+WITH guard AS MATERIALIZED (
+    SELECT pg_advisory_xact_lock_shared(hashtextextended('tnl:service-run:' || $1::text,0))
+)
+SELECT run.preferred_regions, run.traffic_limits, run.id, run.service_id, run.team_id, run.guest_id, run.protocol, run.run_number, run.publisher_identity_id, run.publisher_grant_id, run.publisher_key_id, run.idempotency_key, run.request_digest, run.preparation_expires_at, run.assignment_seed_ciphertext, run.assignment_seed_storage_key_id, run.run_token_digest, run.started_at, run.state, run.healthy, run.stream_capacity, run.reported_streams, run.certificate_cache_key, run.certificate_scope, run.certificate_identifiers, run.certificate_domain_id, run.certificate_hostname, run.certificate_namespace, run.run_hostname, run.run_alias_parent, run.require_post_quantum, run.certificate_issuance_id, run.supplied_certificate_sha256, run.certificate_expires_at, run.created_at, run.publisher_expires_at, run.serving_observed_at, run.serving_until, run.ready_at, run.closed_at, run.assignments_open FROM control.service_runs run CROSS JOIN guard
+WHERE run.id = $1 AND run.service_id = $2 FOR SHARE OF run
 `
 
 type ObserveServiceRunParams struct {

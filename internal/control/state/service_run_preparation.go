@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/sha256"
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -119,6 +120,18 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 		return result, err
 	}
 	defer release()
+	// a counter conflict must release run and publisher locks before retrying.
+	// keep the existing preparation lifetime and entry-time issuance bound;
+	// retries never obtain a new admission slot, clock, or two-minute budget.
+	bounded, stop := context.WithDeadline(ctx, clock.started.Add(2*time.Minute))
+	defer stop()
+	return retryVisitorPreparationWithLockAttempts(bounded, now, math.MaxInt, func(time.Time) (ServiceRunPreparation, error) {
+		return d.prepareServiceRun(bounded, serviceID, p, key, request, preferred, clock)
+	})
+}
+
+func (d *Database) prepareServiceRun(ctx context.Context, serviceID string, p PublisherIdentity, key string, request ServiceRunRequest, preferred []string, clock authorizationClock) (result ServiceRunPreparation, retErr error) {
+	now := clock.entered
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
@@ -237,9 +250,6 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 		return result, err
 	}
 	if activeID != "" {
-		if err := lockServiceRunCounter(ctx, tx, serviceID); err != nil {
-			return result, err
-		}
 		active, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: activeID, ServiceID: serviceID})
 		if err != nil {
 			return result, err
@@ -337,6 +347,9 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 	if err != nil {
 		return result, err
 	}
+	if err := lockServiceRunCounter(ctx, tx, serviceID); err != nil {
+		return ServiceRunPreparation{}, err
+	}
 	allocated, err := q.AdvanceServiceRunNumber(ctx, controlstatedb.AdvanceServiceRunNumberParams{ID: serviceID, Now: timestamptz(now)})
 	if err != nil {
 		return ServiceRunPreparation{}, err
@@ -405,8 +418,7 @@ func privateAssignments(ctx context.Context, q *controlstatedb.Queries, seed cre
 	return result, nil
 }
 
-func (d *Database) serviceRunAuthorization(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, serviceID, runID, token string, now time.Time) (controlstatedb.ControlServiceRun, error) {
-	clock := newAuthorizationClock(now)
+func (d *Database) serviceRunAuthorization(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, serviceID, runID, token string, clock authorizationClock) (controlstatedb.ControlServiceRun, error) {
 	digest, err := serviceRunCredentialDigest(runID, token)
 	if err != nil {
 		return controlstatedb.ControlServiceRun{}, err
@@ -774,7 +786,7 @@ func (d *Database) HeartbeatServiceRun(ctx context.Context, serviceID, runID, to
 		return result, err
 	}
 	q := controlstatedb.New(tx)
-	run, err := d.serviceRunAuthorization(ctx, tx, q, serviceID, runID, token, clock.current())
+	run, err := d.serviceRunAuthorization(ctx, tx, q, serviceID, runID, token, clock)
 	if err != nil {
 		return result, err
 	}

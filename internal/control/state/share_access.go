@@ -87,6 +87,7 @@ type ShareRedemption struct {
 }
 
 func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID string, secret, handoff []byte, now time.Time) (result ShareRedemption, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !auth.valid() || (len(secret) == 32) == (len(handoff) == 32) ||
 		len(secret) == 32 && !opaqueid.Valid(shareID, opaqueid.SharePrefix) {
 		return result, ErrShareNotFound
@@ -96,11 +97,12 @@ func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID
 		return result, err
 	}
 	defer rollback(ctx, tx, "redeem share", &retErr)()
-	if err = d.lockServiceHTTPRun(ctx, tx, auth, now); err != nil {
+	run, err := d.lockServiceHTTPRun(ctx, tx, auth, clock)
+	if err != nil {
 		return result, err
 	}
 	q := controlstatedb.New(tx)
-	endpoint, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: auth.Subject.ID, Hostname: auth.Hostname, Now: timestamptz(now)})
+	endpoint, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: auth.Subject.ID, Hostname: auth.Hostname, Now: timestamptz(clock.current())})
 	if err != nil {
 		return result, err
 	}
@@ -109,18 +111,20 @@ func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID
 	}
 	nextURL := ""
 	bridge := false
+	var handoffUntil time.Time
 	if len(handoff) == 32 {
 		// only a captured, currently ready run may redeem the one-use ticket.
 		// the installed cookie then follows the service's current authorized runs.
 		digest := sha256.Sum256(handoff)
 		consumed, err := q.ConsumeShareHandoff(ctx, controlstatedb.ConsumeShareHandoffParams{
-			Now: timestamptz(now), TokenDigest: digest[:], ServiceID: auth.Subject.ID, Hostname: endpoint.CertificateHostname, ServiceRunID: auth.RunID})
+			Now: timestamptz(clock.current()), TokenDigest: digest[:], ServiceID: auth.Subject.ID, Hostname: endpoint.CertificateHostname, ServiceRunID: auth.RunID})
 		if err != nil {
 			return result, publisherLookupError(err, ErrShareNotFound)
 		}
 		shareID, nextURL, bridge = consumed.ShareID, consumed.RedirectUrl, consumed.Bridge
+		handoffUntil = consumed.ExpiresAt.Time
 	}
-	share, until, err := d.currentShareVisitorAuthority(ctx, tx, auth.Subject.ID, shareID, now)
+	share, until, err := d.currentShareVisitorAuthority(ctx, tx, auth.Subject.ID, shareID, clock.current())
 	if err != nil {
 		return result, publisherLookupError(err, ErrShareNotFound)
 	}
@@ -129,7 +133,7 @@ func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID
 		if subtle.ConstantTimeCompare(digest[:], share.SecretDigest) != 1 {
 			return result, ErrShareNotFound
 		}
-		entry, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: share.EntryServiceID, Now: timestamptz(now)})
+		entry, err := q.ServiceHTTPBrowserEndpoint(ctx, controlstatedb.ServiceHTTPBrowserEndpointParams{ServiceID: share.EntryServiceID, Now: timestamptz(clock.current())})
 		if err != nil || len(entry.RunIds) == 0 {
 			return result, ErrShareNotFound
 		}
@@ -145,7 +149,7 @@ func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID
 				return result, err
 			}
 		}
-		hosts, err := q.ListReadyShareServices(ctx, controlstatedb.ListReadyShareServicesParams{ShareID: shareID, Now: timestamptz(now)})
+		hosts, err := q.ListReadyShareServices(ctx, controlstatedb.ListReadyShareServicesParams{ShareID: shareID, Now: timestamptz(clock.current())})
 		if err != nil {
 			return result, err
 		}
@@ -197,7 +201,11 @@ func (d *Database) RedeemShare(ctx context.Context, auth ServiceHTTPRun, shareID
 		Hostname: endpoint.CertificateHostname, CreatedAt: timestamptz(now), ExpiresAt: timestamptz(until), ShareID: shareID}); err != nil {
 		return result, publisherLookupError(err, ErrShareNotFound)
 	}
-	if err = tx.Commit(ctx); err != nil {
+	commitUntil := until
+	if !handoffUntil.IsZero() {
+		commitUntil = minTime(commitUntil, handoffUntil)
+	}
+	if err = d.commitServiceHTTPRun(ctx, tx, auth, run, clock, commitUntil); err != nil {
 		return result, err
 	}
 	return ShareRedemption{ShareID: shareID, CookieSecret: cookie,

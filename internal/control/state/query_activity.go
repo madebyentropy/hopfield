@@ -119,6 +119,8 @@ func (q *queryActivity) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data 
 	switch query.operation {
 	case "LockLocalTeamForSession", "LockLocalTeamForMutation", "LockDeploymentPublisherEnrollment",
 		"LockServicePublicationForRead", "LockServicePublicationForMutation",
+		"LockBrowserCredentialForRead", "LockBrowserCredentialForMutation",
+		"LockServiceRun", "ObserveServiceRun", "LockServiceRunForAudit",
 		"LockRelayServicesForPlacement", "GetRelayLeaseForClaim", "GetRelayLeaseForReady",
 		"LockIngressRoutingTableClock", "InsertFinalIngressRoutingTableEvent", "LockIngressLease":
 		if err == nil && data.CommandTag.RowsAffected() > 0 && conn.PgConn().TxStatus() != 'I' {

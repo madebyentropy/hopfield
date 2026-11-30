@@ -98,20 +98,11 @@ func lockServiceAdmission(ctx context.Context, tx pgx.Tx, id string) error {
 	return lockEnabledService(ctx, tx, id)
 }
 
-// a row lock alone lets a later reader join current readers while a writer
-// waits. queue publication work after the owner and before any service or run
-// row. the row locks still protect against writers outside publication.
+// preparation retains its published guard so previous and current writers
+// serialize run numbers and conflicting active-run decisions together.
 //
-//go:embed batch/lock_service_publication_reader.sql
-var queueRunReaderSQL string
-
 //go:embed batch/lock_service_publication_writer.sql
 var queueRunWriterSQL string
-
-func queueRunReader(ctx context.Context, tx pgx.Tx, id string) error {
-	_, err := tx.Exec(ctx, queueRunReaderSQL, id)
-	return err
-}
 
 func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
@@ -138,11 +129,11 @@ func lockServiceForRunPreparation(ctx context.Context, tx pgx.Tx, id string) err
 	return publisherLookupError(err, ErrServiceAccess)
 }
 
-// replacing an expired run must acquire this before that run's mutation lock:
-// visitor capacity writers take service -> run, so reversing it can deadlock.
+// previous capacity writers take service -> run. never wait here while holding
+// a run: a busy counter rolls back the whole preparation before retrying.
 func lockServiceRunCounter(ctx context.Context, tx pgx.Tx, id string) error {
 	var found string
-	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id=$1 AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE`, id).Scan(&found)
+	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id=$1 AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE NOWAIT`, id).Scan(&found)
 	return publisherLookupError(err, ErrServiceAccess)
 }
 
