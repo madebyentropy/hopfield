@@ -1,0 +1,7 @@
+{
+  "extends": "../../internal/publisher/toolbar/tsconfig.json",
+  "compilerOptions": {
+    "types": ["vitest", "node", "vite/client"]
+  },
+  "include": ["*.ts", "../../internal/publisher/toolbar/compat.d.ts"]
+}

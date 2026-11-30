@@ -5,14 +5,15 @@
   "scripts": {
     "build": "pnpm --filter @madebyentropy/tnl build",
     "clean": "pnpm --recursive --if-present run clean",
+    "dev:toolbar": "vite --config development/toolbar/vite.config.ts",
     "format": "oxfmt --write '**/*'",
     "format:check": "oxfmt --check '**/*'",
-    "lint": "oxlint --deny-warnings --report-unused-disable-directives connect/src connect/test connect/scripts demos/keepalive internal/client/project/loader.ts internal/publisher/toolbar internal/publisher/browserapi packages scripts tests/integration/cli vitest*.ts",
+    "lint": "oxlint --deny-warnings --report-unused-disable-directives connect/src connect/test connect/scripts demos/keepalive development/toolbar internal/client/project/loader.ts internal/publisher/toolbar internal/publisher/browserapi packages scripts tests/integration/cli tnl.config.ts vitest*.ts",
     "test": "pnpm build && pnpm test:run",
     "test:run": "vitest run",
     "test:coverage": "pnpm build && vitest run --coverage --mode coverage",
     "typecheck": "pnpm build && pnpm typecheck:run",
-    "typecheck:run": "vitest run --config vitest.types.config.ts && tsc --project internal/publisher/toolbar/tsconfig.json && tsc --project demos/keepalive/tsconfig.json && tsc --project tsconfig.json"
+    "typecheck:run": "vitest run --config vitest.types.config.ts && tsc --project internal/publisher/toolbar/tsconfig.json && tsc --project development/toolbar/tsconfig.json && tsc --project demos/keepalive/tsconfig.json && tsc --project tsconfig.json"
   },
   "devDependencies": {
     "@apidevtools/json-schema-ref-parser": "16.0.8",
@@ -49,6 +50,7 @@
     "react": "19.3.1",
     "semver": "7.8.6",
     "typescript": "7.0.2",
+    "vite": "8.3.6",
     "vitest": "5.1.0",
     "workerd": "1.20261116.1",
     "ws": "8.23.0",

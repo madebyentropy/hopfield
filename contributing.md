@@ -129,6 +129,39 @@ mise exec -- pnpm exec oxfmt --write contributing.md
 mise exec -- pnpm exec oxfmt --check contributing.md
 ```
 
+## work on the feedback toolbar
+
+To work on the feedback toolbar without a server or sign-in:
+
+```sh
+mise exec -- task js:toolbar:dev
+```
+
+Open the local URL Vite prints. Edit `internal/publisher/toolbar/*.tsx` or
+`toolbar.css`; changes appear automatically. CSS updates keep the current draft;
+component updates remount the toolbar. Saved mock feedback survives both updates
+and page reloads. **Reset feedback** or restarting Vite restores the sample threads.
+The playground uses mock accounts and feedback, not real authorization or storage.
+
+To visit it from another machine, run this in a second terminal:
+
+```sh
+mise exec -- task js:toolbar:publish
+```
+
+This builds `./tnl` from this checkout and uses `tnl.config.ts` to publish the
+playground on port 5174 with access for the `tnl-dev` team. Sign in to tnl first. Restart Vite
+with the printed hostname allowed:
+
+```sh
+mise exec -- task js:toolbar:dev HOST=the-printed-hostname
+```
+
+Keep both commands running. The HTTPS URL supports hot reload too. The published
+preview requires real browser sign-in; toolbar accounts and feedback remain mock
+data. If the public URL shows access denied, open
+`/__tnl/team/login?return=%2F` on that hostname to sign in.
+
 ## try the local stack
 
 With Docker running:
