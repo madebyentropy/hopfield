@@ -53,15 +53,12 @@ func (d *Database) ListConnectorPeerPairs(ctx context.Context, serviceID, runID,
 	if err := lockConnectorPeerRetirementOwner(ctx, tx, serviceID); err != nil {
 		return result, err
 	}
-	if err := queueRunReader(ctx, tx, serviceID); err != nil {
-		return result, err
-	}
 	// share the service row with sibling runs. a disabled service or deleted
 	// owner still admits an exact-token read of retained retirements below.
 	var includeCandidates bool
 	if err := tx.QueryRow(ctx, `SELECT s.enabled AND s.deleted_at IS NULL AND
 		(s.team_id IS NULL OR EXISTS (SELECT 1 FROM control.teams t WHERE t.id=s.team_id AND t.deleted_at IS NULL))
-		FROM control.services s WHERE s.id=$1 FOR SHARE OF s`, serviceID).Scan(&includeCandidates); err != nil {
+		FROM control.services s WHERE s.id=$1 FOR KEY SHARE OF s`, serviceID).Scan(&includeCandidates); err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
 	}
 	run, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: runID, ServiceID: serviceID})

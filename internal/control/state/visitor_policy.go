@@ -20,7 +20,8 @@ var ErrVisitorPolicy = errors.New("visitor policy is unavailable")
 
 // readVisitorPolicy uses one repeatable-read snapshot for facts, their covered
 // policy revision, and verification keys. no visitor operation calls this reader.
-func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visitorscope.Scope, after int64, now time.Time) (result controlv1.VisitorPolicyUpdate, err error) {
+func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visitorscope.Scope, after int64, clock authorizationClock) (result controlv1.VisitorPolicyUpdate, err error) {
+	now := clock.current()
 	if scope.Kind != visitorscope.Service || !scope.Valid() || after < 0 {
 		return result, ErrVisitorPolicy
 	}
@@ -48,7 +49,7 @@ func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visit
 		return result, ErrVisitorPolicy
 	}
 	policy := controlv1.VisitorPolicySnapshot{Resource: controlv1.VisitorResourceScope{Kind: controlv1.VisitorResourceScopeKind(scope.Kind), Id: scope.ID}, Issuer: issuer,
-		VisitorPolicyRevision: revision, KeyRevision: keyRevision, ObservedAt: now, ValidUntil: now.Add(d.servingTolerance()), VerificationKeys: []controlv1.VisitorVerificationKey{}, WorkloadLeases: []controlv1.VisitorWorkloadLease{}, RegisteredKeyLeases: []controlv1.VisitorRegisteredKeyLease{}}
+		VisitorPolicyRevision: revision, KeyRevision: keyRevision, ObservedAt: clock.entered, ValidUntil: clock.entered.Add(d.servingTolerance()), VerificationKeys: []controlv1.VisitorVerificationKey{}, WorkloadLeases: []controlv1.VisitorWorkloadLease{}, RegisteredKeyLeases: []controlv1.VisitorRegisteredKeyLease{}}
 	for _, key := range keys {
 		policy.VerificationKeys = append(policy.VerificationKeys, controlv1.VisitorVerificationKey{Id: key.ID, PublicKey: key.PublicKey})
 	}
@@ -96,8 +97,8 @@ func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visit
 	if guestID != "" {
 		var guest bool
 		var deadline time.Time
-		err := tx.QueryRow(ctx, `SELECT control.guest_share_live(id,$2),control.guest_serving_deadline(id,$2)
-		    FROM control.guest_trials WHERE id=$1`, guestID, now).Scan(&guest, &deadline)
+		err := tx.QueryRow(ctx, `SELECT control.guest_share_live(id,$2),control.guest_serving_deadline(id,$3)
+		    FROM control.guest_trials WHERE id=$1`, guestID, now, clock.entered).Scan(&guest, &deadline)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return result, err
 		}
@@ -133,7 +134,7 @@ func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visit
 		// omitting it would revoke live streams when the publisher applies policy.
 		rows, err := tx.Query(ctx, `SELECT session.id,session.public_key,LEAST(session.lease_expires_at,session.expires_at,session.identity_expires_at,$3::timestamptz)
 		    FROM control.workload_sessions session JOIN control.workload_session_services selected ON selected.workload_session_id=session.id
-		    WHERE selected.service_id=$1 AND session.revoked_at IS NULL AND session.created_at<=$2 AND session.lease_expires_at>$2 AND session.identity_expires_at>$2 AND (session.expires_at IS NULL OR session.expires_at>$2) ORDER BY session.id`, scope.ID, now, now.Add(WorkloadLease))
+		    WHERE selected.service_id=$1 AND session.revoked_at IS NULL AND session.created_at<=$2 AND session.lease_expires_at>$2 AND session.identity_expires_at>$2 AND (session.expires_at IS NULL OR session.expires_at>$2) ORDER BY session.id`, scope.ID, now, clock.entered.Add(WorkloadLease))
 		if err != nil {
 			return result, err
 		}
@@ -157,10 +158,19 @@ func (d *Database) readVisitorPolicy(ctx context.Context, tx pgx.Tx, scope visit
 		if err != nil {
 			return result, err
 		}
-		policy.RegisteredKeyLeases, err = readVisitorPolicyRegisteredKeys(ctx, q, scope.ID, now)
+		// the stored authority function also issues the key lease. retain its
+		// entry-time bound, then omit leases exhausted by observation work.
+		policy.RegisteredKeyLeases, err = readVisitorPolicyRegisteredKeys(ctx, q, scope.ID, clock.entered)
 		if err != nil {
 			return result, err
 		}
+		live := policy.RegisteredKeyLeases[:0]
+		for _, lease := range policy.RegisteredKeyLeases {
+			if lease.ExpiresAt.After(clock.current()) {
+				live = append(live, lease)
+			}
+		}
+		policy.RegisteredKeyLeases = live
 	}
 	events, err := q.ReadVisitorPolicyEvents(ctx, controlstatedb.ReadVisitorPolicyEventsParams{ResourceID: scope.ID, AfterRevision: after})
 	if err != nil {
@@ -230,6 +240,7 @@ func (d *Database) ReadPublisherVisitorPolicy(ctx context.Context, scope visitor
 }
 
 func (d *Database) readPublisherVisitorPolicyTransaction(ctx context.Context, scope visitorscope.Scope, run string, number int64, token string, after int64, now time.Time, hostname string) (result controlv1.VisitorPolicyUpdate, retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return result, err
@@ -239,17 +250,17 @@ func (d *Database) readPublisherVisitorPolicyTransaction(ctx context.Context, sc
 	if scope.Kind != visitorscope.Service {
 		return result, ErrVisitorPolicy
 	}
-	if err := lockPublisherVisitorPolicy(ctx, tx, scope.ID); err != nil {
+	if err := lockServiceForRun(ctx, tx, scope.ID); err != nil {
 		return result, err
 	}
-	row, err := d.serviceRunObservationAuthorization(ctx, tx, q, scope.ID, run, token, now)
+	row, err := d.serviceRunObservationAuthorization(ctx, tx, q, scope.ID, run, token, clock)
 	if err != nil {
 		return result, err
 	}
 	if row.RunNumber != number {
 		return result, ErrServiceAccess
 	}
-	result, err = d.readVisitorPolicy(ctx, tx, scope, after, now)
+	result, err = d.readVisitorPolicy(ctx, tx, scope, after, clock)
 	if err != nil {
 		return result, err
 	}
@@ -273,13 +284,23 @@ func (d *Database) readPublisherVisitorPolicyTransaction(ctx context.Context, sc
 		result.Policy.ValidUntil = minTime(result.Policy.ValidUntil, row.CertificateExpiresAt.Time)
 	}
 	if result.Policy.Enabled {
-		confirmations, err := d.policyConfirmations(ctx, q, row, now)
+		confirmations, err := d.policyConfirmations(ctx, q, row, clock.current())
 		if err != nil {
 			return result, err
 		}
 		if confirmation := confirmations.forHost(result.Policy.Hostname); confirmation != nil && !confirmation.ValidUntil.After(result.Policy.ValidUntil) {
 			result.ConfirmationKey = &confirmation.ConfirmationKey
 		}
+	}
+	digest, err := serviceRunCredentialDigest(run, token)
+	if err != nil {
+		return controlv1.VisitorPolicyUpdate{}, err
+	}
+	if _, err := d.validateServiceRunAuthorization(ctx, tx, q, scope.ID, run, row, digest, clock); err != nil {
+		return controlv1.VisitorPolicyUpdate{}, err
+	}
+	if !result.Policy.ValidUntil.After(clock.current()) {
+		return controlv1.VisitorPolicyUpdate{}, ErrServiceAccess
 	}
 	return result, tx.Commit(ctx)
 }

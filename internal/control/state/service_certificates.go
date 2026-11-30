@@ -229,7 +229,7 @@ func (d *Database) GetServiceCertificateIssuance(ctx context.Context, service, r
 		return result, err
 	}
 	q := controlstatedb.New(tx)
-	run, err := d.serviceRunObservationAuthorization(ctx, tx, q, service, runID, token, clock.current())
+	run, err := d.serviceRunObservationAuthorization(ctx, tx, q, service, runID, token, clock)
 	if err != nil {
 		return result, err
 	}

@@ -15,8 +15,8 @@ import (
 )
 
 // establish the policy snapshot while a real sibling preparation owns the
-// publication guard. releasing the row holder makes that preparation commit
-// before the policy reader can lock the service.
+// preparation guard. the policy waits only for the actual service row holder,
+// not for preparation's queue or its non-key run counter update.
 func TestIntegrationPublisherPolicySnapshotAfterSiblingPrepare(t *testing.T) {
 	f := newServicePublicationFixture(t)
 	d, now := f.database, f.now
@@ -80,7 +80,7 @@ func TestIntegrationPublisherPolicySnapshotAfterSiblingPrepare(t *testing.T) {
 		_, err := d.PrepareServiceRun(ctx, service.ID, sibling, "sibling", now, ServiceRunRequest{Metadata: service.ServiceMetadata})
 		written <- err
 	})
-	writer := waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), written)
+	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), written)
 	workers.Go(func() {
 		call, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
@@ -88,7 +88,7 @@ func TestIntegrationPublisherPolicySnapshotAfterSiblingPrepare(t *testing.T) {
 			run.RunID, run.RunNumber, run.Token, 0, now, "")
 		read <- err
 	})
-	waitForPostgresBlock(t, ctx, d, writer, read)
+	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), read)
 	independent, stop := context.WithTimeout(ctx, time.Second)
 	_, err = reader.ReadPublisherVisitorPolicy(independent, visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID},
 		f.run.RunID, f.run.RunNumber, f.run.Token, 0, now)

@@ -130,8 +130,15 @@ func (d *Database) lockServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth Servi
 	if !auth.valid() {
 		return ErrServiceAccess
 	}
-	if err := lockServiceForPublication(ctx, tx, auth.Subject.ID); err != nil {
+	// consuming a handoff or revoking a browser credential changes authority.
+	// use the existing fair owner queue so late readers cannot bypass logout
+	// while it waits for an exact run or credential observation to finish.
+	if err := lockServiceOwnerForOperation(ctx, tx, auth.Subject.ID, true); err != nil {
 		return err
+	}
+	var service string
+	if err := tx.QueryRow(ctx, lockServiceRunAuthoritySQL, auth.Subject.ID).Scan(&service); err != nil {
+		return publisherLookupError(err, ErrServiceAccess)
 	}
 	q := controlstatedb.New(tx)
 	run, err := d.serviceRunAuthorization(ctx, tx, q, auth.Subject.ID, auth.RunID, auth.Token.String(), now)
@@ -142,7 +149,7 @@ func (d *Database) lockServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth Servi
 }
 
 // a session or feedback decision observes the exact ready run. handoff
-// redemption and logout continue to use exclusive admission.
+// redemption and logout lock that run and their consumed credential instead.
 func (d *Database) observeServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth ServiceHTTPRun, clock authorizationClock) (run controlstatedb.ControlServiceRun, err error) {
 	if !auth.valid() {
 		return run, ErrServiceAccess
@@ -151,7 +158,7 @@ func (d *Database) observeServiceHTTPRun(ctx context.Context, tx pgx.Tx, auth Se
 		return run, err
 	}
 	q := controlstatedb.New(tx)
-	run, err = d.serviceRunObservationAuthorization(ctx, tx, q, auth.Subject.ID, auth.RunID, auth.Token.String(), clock.current())
+	run, err = d.serviceRunObservationAuthorization(ctx, tx, q, auth.Subject.ID, auth.RunID, auth.Token.String(), clock)
 	if err != nil {
 		return run, err
 	}

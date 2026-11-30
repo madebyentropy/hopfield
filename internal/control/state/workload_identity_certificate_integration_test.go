@@ -66,7 +66,7 @@ func TestIntegrationWorkloadIdentityCertificateUsesCurrentControlPermission(t *t
 					t.Fatal(err)
 				}
 				defer tx.Rollback(t.Context())
-				wire, err := d.readVisitorPolicy(t.Context(), tx, scope, 0, at)
+				wire, err := d.readVisitorPolicy(t.Context(), tx, scope, 0, newAuthorizationClock(at))
 				if err != nil {
 					t.Fatal(err)
 				}

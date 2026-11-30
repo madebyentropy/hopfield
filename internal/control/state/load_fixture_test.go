@@ -24,6 +24,9 @@ var (
 	loadDuration   = flag.Duration("tnl-load-duration", 0, "paced database load duration")
 	loadRetention  = flag.Duration("tnl-load-retention", 0, "service cleanup observation window")
 	loadWorkflows  = flag.Int("tnl-load-workflows", 32, "number of complete shared-service publisher workflows")
+	loadStarts     = flag.Int("tnl-load-start-parallel", 32, "maximum concurrent shared-service publisher startups")
+	loadControls   = flag.Int("tnl-load-controls", 2, "serving controls in the complete publisher workflow")
+	loadPoolConns  = flag.Int("tnl-load-pool-conns", 8, "connections per complete-workflow control; admission remains six")
 )
 
 type controlLoadFixture struct {

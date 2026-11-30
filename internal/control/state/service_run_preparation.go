@@ -411,8 +411,7 @@ func (d *Database) serviceRunAuthorization(ctx context.Context, tx pgx.Tx, q *co
 
 // visitor certificate checks and policy observations read current run authority
 // without changing it. run writers keep the exclusive serviceRunAuthorization.
-func (d *Database) serviceRunObservationAuthorization(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, serviceID, runID, token string, now time.Time) (controlstatedb.ControlServiceRun, error) {
-	clock := newAuthorizationClock(now)
+func (d *Database) serviceRunObservationAuthorization(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, serviceID, runID, token string, clock authorizationClock) (controlstatedb.ControlServiceRun, error) {
 	digest, err := serviceRunCredentialDigest(runID, token)
 	if err != nil {
 		return controlstatedb.ControlServiceRun{}, err
@@ -443,11 +442,15 @@ func (d *Database) validateServiceRunAuthorization(ctx context.Context, tx pgx.T
 	if !activeServiceRun(run, clock.current()) || !bytes.Equal(digest[:], run.RunTokenDigest) {
 		return run, ErrServiceAccess
 	}
-	if _, err = serviceRunPublisherPermission(ctx, tx, run, clock.current()); err != nil {
+	permission, err := serviceRunPublisherPermission(ctx, tx, run, clock.current())
+	if err != nil {
 		return run, err
 	}
 	if err = d.guestServiceSource(ctx, q, run.GuestID.String, publisherRequestSource(ctx), clock.current()); err != nil {
 		return run, err
+	}
+	if !activeServiceRun(run, clock.current()) || permission.Valid && !permission.Time.After(clock.current()) {
+		return run, ErrServiceAccess
 	}
 	observability.AuthenticatedServerScope(ctx, observability.Identity{TeamID: run.TeamID.String, PublisherIdentityID: run.PublisherIdentityID, ServiceID: run.ServiceID}, observability.Fields{Component: "control"})
 	return run, nil
@@ -757,7 +760,7 @@ func (d *Database) HeartbeatServiceRun(ctx context.Context, serviceID, runID, to
 	}
 	// siblings can renew together. the owner guard still fences revocation and
 	// the shared service lock keeps endpoint edits out until this run commits.
-	endpoint, err := d.lockRenewalEndpoint(ctx, tx, serviceID)
+	endpoint, err := readLockedRunEndpoint(tx.QueryRow(ctx, lockServiceRunEndpointSQL, serviceID))
 	if err != nil {
 		return result, err
 	}
@@ -901,11 +904,8 @@ func (d *Database) CloseServiceRun(ctx context.Context, serviceID, runID, token 
 	defer rollback(ctx, tx, "close service run", &retErr)()
 	// close owns only this run. join the same authority queue as renewals,
 	// then lock the exact run before settling its aliases, slots, and orders.
-	// service edits and previous binaries' publication writers still exclude it.
+	// service edits, including previous binaries' FOR UPDATE writers, exclude it.
 	if err = lockServiceOwner(ctx, tx, serviceID); err != nil {
-		return err
-	}
-	if err = queueRunReader(ctx, tx, serviceID); err != nil {
 		return err
 	}
 	q := controlstatedb.New(tx)

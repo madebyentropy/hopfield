@@ -6,8 +6,22 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/testutil/certificatetest"
 )
+
+// actual service edits join the exclusive team authority queue before touching
+// the service row. a preparation-only advisory lock is not mutation authority.
+func lockTestServiceMutation(ctx context.Context, tx pgx.Tx, service string) error {
+	q := controlstatedb.New(tx)
+	row, err := q.GetService(ctx, service)
+	if err != nil {
+		return err
+	}
+	_, err = q.LockLocalTeamForMutation(ctx, row.TeamID.String)
+	return err
+}
 
 // hold the parent locks of a sibling heartbeat through the operation. then
 // queue the operation behind a service writer before it stages disablement.
@@ -34,7 +48,7 @@ func checkServiceObservationLocks(t *testing.T, d *Database, service string, ope
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, edit)
-	if err := queueRunWriter(ctx, edit, service); err != nil {
+	if err := lockTestServiceMutation(ctx, edit, service); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)

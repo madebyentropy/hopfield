@@ -75,8 +75,12 @@ For complete shared-service publisher workflows:
 mise exec -- task go:test:load:database RUN='^TestLoadSharedPublisherCompleteWorkflow$' WORKFLOWS=32 DELAY=5ms
 ```
 
-`WORKFLOWS` defaults to 32, with at most 16 running together. `DELAY` adds time
-after each successful database command; it does not emulate network RTT.
+`WORKFLOWS` and `START_PARALLEL` default to 32. The burst and paired-cohort
+cases keep watches and renewals running across sibling startup and replacement.
+`CONTROLS` selects one or two serving pools; `POOL_CONNS` selects 8, 16, or 32
+connections per pool while lifecycle admission stays at six calls per control.
+`DELAY` adds time after each successful database command; it does not emulate
+network RTT. These state tests do not exercise HTTP batching or visitor transport.
 
 ## edit generated sources
 

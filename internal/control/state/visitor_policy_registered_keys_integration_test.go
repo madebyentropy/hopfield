@@ -48,7 +48,7 @@ func TestIntegrationVisitorPolicyRegisteredKeyCandidates(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		policy, err := f.d.readVisitorPolicy(ctx, tx, scope, 0, observed)
+		policy, err := f.d.readVisitorPolicy(ctx, tx, scope, 0, newAuthorizationClock(observed))
 		if err != nil {
 			t.Fatal(err)
 		}

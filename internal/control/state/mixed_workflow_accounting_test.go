@@ -11,6 +11,7 @@ import (
 
 type mixedStageResult struct {
 	attempted    bool
+	started      time.Time
 	elapsed      time.Duration
 	err          error
 	observations int64
@@ -49,9 +50,12 @@ func (r *mixedWorkflowResult) stage(ctx context.Context, name string, deadline t
 	var observations atomic.Int64
 	call = context.WithValue(call, mixedObservationTraceKey{}, &observations)
 	err := operation(call)
+	if err == nil {
+		err = context.Cause(call)
+	}
 	r.elapsed = time.Since(r.started)
 	count := observations.Load()
-	r.stages[name] = mixedStageResult{attempted: true, elapsed: time.Since(start), err: err,
+	r.stages[name] = mixedStageResult{attempted: true, started: start, elapsed: time.Since(start), err: err,
 		observations: count, retries: max(0, count-1)}
 	r.stopped = err != nil
 	r.stopErr = err
@@ -194,5 +198,21 @@ func TestMixedWorkflowAccountingObservationsAndBetweenStageCancellation(t *testi
 	if totals := summarizeMixedStage([]mixedWorkflowResult{cleanup}, "revoke"); totals.failed != 1 ||
 		!errors.Is(result.stopErr, context.Canceled) {
 		t.Fatal("cleanup failure replaced the workload outcome", totals)
+	}
+}
+
+func TestMixedWorkflowAccountingRejectsSuccessAfterCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := mixedWorkflowResult{}
+	if result.stage(ctx, "watch", time.Second, func(context.Context) error {
+		cancel()
+		return nil
+	}) {
+		t.Fatal("a response after cancellation became a successful request")
+	}
+	totals := summarizeMixedStage([]mixedWorkflowResult{result}, "watch")
+	if totals.attempted != 1 || totals.canceled != 1 || totals.completed != 0 || len(totals.latencies) != 1 {
+		t.Fatalf("post-attempt cancellation lost its outcome or latency: %+v", totals)
 	}
 }

@@ -10,9 +10,12 @@ tasks:
       DURATION: '{{default "0s" .DURATION}}'
       RETENTION: '{{default "0s" .RETENTION}}'
       WORKFLOWS: '{{default "32" .WORKFLOWS}}'
+      START_PARALLEL: '{{default "32" .START_PARALLEL}}'
+      CONTROLS: '{{default "2" .CONTROLS}}'
+      POOL_CONNS: '{{default "8" .POOL_CONNS}}'
       RUN: '{{default "^TestLoad" .RUN}}'
     cmds:
-      - go -C tools/testharness run . postgres -- go test -v ./internal/control/state -run='{{.RUN}}' -count=1 -timeout=20m -args -tnl-test-tier=database-load -tnl-load-delay='{{.DELAY}}' -tnl-load-public-urls='{{.PUBLIC_URLS}}' -tnl-load-history='{{.HISTORY}}' -tnl-load-duration='{{.DURATION}}' -tnl-load-retention='{{.RETENTION}}' -tnl-load-workflows='{{.WORKFLOWS}}'
+      - go -C tools/testharness run . postgres -- go test -v ./internal/control/state -run='{{.RUN}}' -count=1 -timeout=20m -args -tnl-test-tier=database-load -tnl-load-delay='{{.DELAY}}' -tnl-load-public-urls='{{.PUBLIC_URLS}}' -tnl-load-history='{{.HISTORY}}' -tnl-load-duration='{{.DURATION}}' -tnl-load-retention='{{.RETENTION}}' -tnl-load-workflows='{{.WORKFLOWS}}' -tnl-load-start-parallel='{{.START_PARALLEL}}' -tnl-load-controls='{{.CONTROLS}}' -tnl-load-pool-conns='{{.POOL_CONNS}}'
 
   go:test:load:runtime:
     desc: Run per-component constrained real visitor/recovery/shutdown load

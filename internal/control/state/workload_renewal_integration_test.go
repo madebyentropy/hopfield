@@ -371,7 +371,7 @@ func TestIntegrationWorkloadRenewalOverlapsObservation(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(ctx)
-		update, err := d.readVisitorPolicy(ctx, tx, scope, after, at)
+		update, err := d.readVisitorPolicy(ctx, tx, scope, after, newAuthorizationClock(at))
 		if err != nil {
 			t.Fatal(err)
 		}

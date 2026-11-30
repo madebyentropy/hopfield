@@ -36,7 +36,7 @@ func (FeedbackConnectorVisitProof) GoString() string    { return "feedback conne
 // callers retain the observed run and the current preview scope in this
 // transaction. returned permission is visit authority only, never authorship.
 func (d *Database) verifyFeedbackVisitProof(ctx context.Context, tx pgx.Tx, auth ServiceHTTPRun, run controlstatedb.ControlServiceRun, proof FeedbackVisitProof, source netip.Addr, clock authorizationClock) (visitortoken.Permission, error) {
-	update, err := d.readVisitorPolicy(ctx, tx, auth.Subject, 0, clock.current())
+	update, err := d.readVisitorPolicy(ctx, tx, auth.Subject, 0, clock)
 	if err != nil {
 		return visitortoken.Permission{}, err
 	}

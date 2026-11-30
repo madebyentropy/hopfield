@@ -190,6 +190,11 @@ func TestIntegrationRunCloseExcludesSameRunAndPreviousWriter(t *testing.T) {
 					}
 					defer rollback(ctx, previous, "previous service writer", &retErr)()
 					if boundary == "previous service writer" {
+						// previous managed authority writers use the same team
+						// queue, before their publication and service guards.
+						if err := lockTestServiceMutation(ctx, previous, f.service.ID); err != nil {
+							return err
+						}
 						if err := queueRunWriter(ctx, previous, f.service.ID); err != nil {
 							return err
 						}
