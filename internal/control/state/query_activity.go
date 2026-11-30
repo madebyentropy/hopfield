@@ -68,6 +68,7 @@ func diagnosticQueryName(sql string) string {
 
 func (q *queryActivity) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	query := &activeQuery{operation: diagnosticQueryName(data.SQL), started: time.Now()}
+	watchAuthorizationDiagnostics(ctx).phase(query.operation)
 	q.mu.Lock()
 	if q.active == nil {
 		q.active = make(map[*activeQuery]struct{})
@@ -87,6 +88,7 @@ func (q *queryActivity) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data 
 		return
 	}
 	now := time.Now()
+	watchAuthorizationDiagnostics(ctx).queried(query.operation, now.Sub(query.started))
 	err := data.Err
 	if err != nil && ctx.Err() != nil {
 		err = ctx.Err()
@@ -117,7 +119,7 @@ func (q *queryActivity) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data 
 	// driver completion excludes the acquiring query's own wait; it cannot
 	// identify the exact instant PostgreSQL acquired or released a lock.
 	switch query.operation {
-	case "LockLocalTeamForSession", "LockLocalTeamForMutation", "LockDeploymentPublisherEnrollment",
+	case "LockLocalTeamForSession", "LockLocalTeamForMutation", "LockServiceOwner", "LockDeploymentPublisherEnrollment",
 		"LockServicePublicationForRead", "LockServicePublicationForMutation",
 		"LockBrowserCredentialForRead", "LockBrowserCredentialForMutation",
 		"LockServiceRun", "ObserveServiceRun", "LockServiceRunForAudit",

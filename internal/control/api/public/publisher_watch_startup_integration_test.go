@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/http/httptest"
 	"slices"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
@@ -57,7 +59,7 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 		}
 		if _, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: name, RelayID: name,
 			RelayRunID: run, ProtocolVersion: 1, RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
-			InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 64, StreamCapacity: 64}, time.Now(), time.Hour); err != nil {
+			InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 128, StreamCapacity: 64}, time.Now(), time.Hour); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -81,7 +83,7 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 		}
 		return publisher
 	}
-	const total = 32
+	const total = maxPublisherWatchRuns
 	publishers := make([]controlstate.PublisherIdentity, total+1)
 	subscriptions := make([]controlv1.PublisherWatchRun, total)
 	for index := range publishers {
@@ -141,7 +143,7 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 			}
 		}
 	}
-	client, comparisons := newConnectorPeerWatchFixture(t, url)
+	client, comparisons, watchDatabase := newConnectorPeerWatchFixture(t, url)
 	type reply struct {
 		changes []controlv1.PublisherWatchChange
 		err     error
@@ -178,7 +180,41 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 			t.Fatal("independent watch lost its exact run", changes)
 		}
 	}
+	// collect only the full batch, including its comparison and rechecks.
+	// these local timings do not reproduce production pool or network waits.
+	metrics := observability.New("control")
+	t.Cleanup(func() { _ = metrics.Shutdown(context.Background()) })
+	watchDatabase.Instrument(metrics)
+	before := watchDatabase.PoolStats()
+	started := time.Now()
 	changes := await(begin(ctx, subscriptions))
+	elapsed := time.Since(started)
+	after := watchDatabase.PoolStats()
+	t.Logf("full HTTP batch: runs=%d changes=%d elapsed=%s pool_acquisitions=%d pool_acquire_elapsed=%s canceled_acquisitions=%d borrowed_after=%d",
+		total, len(changes), elapsed, after.AcquireCount()-before.AcquireCount(),
+		after.AcquireDuration()-before.AcquireDuration(), after.CanceledAcquireCount()-before.CanceledAcquireCount(), after.AcquiredConns())
+	export := httptest.NewRecorder()
+	metrics.Handler().ServeHTTP(export, httptest.NewRequest("GET", "/metrics", nil))
+	if export.Code != 200 {
+		t.Fatal("batch metrics export", export.Code)
+	}
+	families, err := observability.ParseMetrics(export.Body)
+	if err != nil {
+		t.Fatal("batch metrics decode", err)
+	}
+	for _, family := range families {
+		if family.GetName() != "tnl_database_query_duration_seconds" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			labels := make(map[string]string)
+			for _, label := range metric.Label {
+				labels[label.GetName()] = label.GetValue()
+			}
+			t.Logf("full HTTP batch SQL: operation=%s outcome=%s calls=%d elapsed_seconds=%.6f",
+				labels["tnl_operation"], labels["tnl_outcome"], metric.GetHistogram().GetSampleCount(), metric.GetHistogram().GetSampleSum())
+		}
+	}
 	if len(changes) != total {
 		t.Fatal("batched watch omitted runs", len(changes))
 	}

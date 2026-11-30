@@ -28,6 +28,9 @@ import (
 func TestIntegrationGuestServicePublisherRequestsRequireCurrentSource(t *testing.T) {
 	f, guest := guestAuthorityFixture(t, false)
 	before := f.stored(t)
+	if err := f.database.AuthorizeConnectorPeerWatch(f.ctx, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, f.now); err != nil {
+		t.Fatal("guest watch rejected its current publisher source", err)
+	}
 	scope := visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID}
 	for _, source := range []netip.Addr{{}, netip.IPv4Unspecified(), netip.IPv6Unspecified(),
 		netip.MustParseAddr("fe80::1%en0"), netip.MustParseAddr("192.0.2.8")} {
@@ -49,6 +52,9 @@ func TestIntegrationGuestServicePublisherRequestsRequireCurrentSource(t *testing
 			}
 			if _, err := f.database.ReadPublisherVisitorPolicy(ctx, scope, f.run.RunID, f.run.RunNumber, f.run.Token, 0, f.now); err == nil {
 				t.Fatal("run-token policy accepted missing or foreign source")
+			}
+			if err := f.database.AuthorizeConnectorPeerWatch(ctx, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, f.now); err != ErrPublisherIdentity {
+				t.Fatal("guest watch lost its missing or foreign source denial", err)
 			}
 			if err := f.database.MarkServiceCertificateInstalled(ctx, f.service.ID, f.run.RunID, f.run.Token,
 				"unissued", f.run.RunNumber, f.now.Add(time.Hour), f.now); err == nil {

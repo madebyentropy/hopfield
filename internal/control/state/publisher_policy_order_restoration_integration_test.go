@@ -10,6 +10,15 @@ import (
 )
 
 func TestIntegrationPublisherPolicyRestoredSharedReadAndQueuedRevocation(t *testing.T) {
+	testPublisherObservationQueuedRevocation(t, "policy")
+}
+
+func TestIntegrationPublisherWatchQueuedRevocation(t *testing.T) {
+	testPublisherObservationQueuedRevocation(t, "watch")
+}
+
+func testPublisherObservationQueuedRevocation(t *testing.T, operation string) {
+	t.Helper()
 	for _, revoke := range []string{"identity", "grant"} {
 		t.Run(revoke, func(t *testing.T) {
 			f := newServicePublicationFixture(t)
@@ -29,6 +38,9 @@ func TestIntegrationPublisherPolicyRestoredSharedReadAndQueuedRevocation(t *test
 			}
 			scope := visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID}
 			read := func(call context.Context) error {
+				if operation == "watch" {
+					return d.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, now)
+				}
 				_, err := d.ReadPublisherVisitorPolicy(call, scope, f.run.RunID, f.run.RunNumber, f.run.Token, 0, now)
 				return err
 			}
@@ -36,7 +48,7 @@ func TestIntegrationPublisherPolicyRestoredSharedReadAndQueuedRevocation(t *test
 			err = read(call)
 			stop()
 			if err != nil {
-				t.Fatal("shared policy read did not progress within one second", err)
+				t.Fatalf("shared %s read did not progress within one second: %v", operation, err)
 			}
 			workers := newIntegrationWorkers(t, cancel)
 			defer workers.stop()

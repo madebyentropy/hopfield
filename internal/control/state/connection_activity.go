@@ -74,15 +74,17 @@ type connectionTracer struct {
 type acquireStartedKey struct{}
 
 func (t *connectionTracer) TraceAcquireStart(ctx context.Context, _ *pgxpool.Pool, _ pgxpool.TraceAcquireStartData) context.Context {
+	watchAuthorizationDiagnostics(ctx).phase("acquire")
 	return context.WithValue(ctx, acquireStartedKey{}, time.Now())
 }
 
 func (t *connectionTracer) TraceAcquireEnd(ctx context.Context, _ *pgxpool.Pool, data pgxpool.TraceAcquireEndData) {
-	if t.queries == nil {
-		return
-	}
 	if started, ok := ctx.Value(acquireStartedKey{}).(time.Time); ok {
-		t.queries.metrics.Load().ObserveDatabaseAcquireContext(ctx, data.Err, time.Since(started))
+		elapsed := time.Since(started)
+		watchAuthorizationDiagnostics(ctx).acquired(elapsed)
+		if t.queries != nil {
+			t.queries.metrics.Load().ObserveDatabaseAcquireContext(ctx, data.Err, elapsed)
+		}
 	}
 }
 

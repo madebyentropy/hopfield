@@ -181,7 +181,8 @@ func retryVisitorPreparationWithLockAttempts[T any](ctx context.Context, now tim
 		}
 		// retry only after the previous attempt rolled back cleanly.
 		var cleanup *RollbackFailure
-		if errors.As(err, &cleanup) {
+		var batchCleanup *WatchBatchCloseFailure
+		if errors.As(err, &cleanup) || errors.As(err, &batchCleanup) {
 			return result, err
 		}
 		limit := 8

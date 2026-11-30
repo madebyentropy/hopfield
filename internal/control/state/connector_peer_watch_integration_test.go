@@ -77,6 +77,23 @@ func TestIntegrationConnectorPeerWatchCommittedChanges(t *testing.T) {
 	}
 	t.Cleanup(reader.Close)
 
+	t.Run("prepared statements disabled", func(t *testing.T) {
+		ordinary, err := (PoolConfig{URL: d.pool.Config().ConnString(), DisablePreparedStatements: true}).Open(ctx, testStorageKey, "", naming.ManagedURLModeGenerated)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ordinary.Close()
+		for _, number := range []int64{a.run.RunNumber, a.run.RunNumber + 1, a.run.RunNumber} {
+			err := ordinary.AuthorizeConnectorPeerWatch(ctx, a.run.ServiceID, a.run.RunID, number, a.run.Token, now)
+			if number == a.run.RunNumber && err != nil || number != a.run.RunNumber && err != ErrServiceAccess {
+				t.Fatal("pipelined watch changed authority or left the ordinary-execution connection unusable", err)
+			}
+		}
+		if ordinary.PoolStats().AcquiredConns() != 0 {
+			t.Fatal("ordinary-execution watch retained a connection")
+		}
+	})
+
 	if err := reader.AuthorizeConnectorPeerWatch(ctx, a.run.ServiceID, a.run.RunID, a.run.RunNumber, a.run.Token, now); err != nil {
 		t.Fatal(err)
 	}
