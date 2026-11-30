@@ -121,11 +121,10 @@ func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	return err
 }
 
-// preparation changes the run counter, not service authority. FOR UPDATE would
-// mark the old tuple key-updated and invalidate a waiting repeatable-read policy
-// observation's FOR KEY SHARE even though its policy facts did not change.
-// retain owner -> publication -> service ordering and exclusion with all other
-// service writers; authority mutations continue to take FOR UPDATE.
+// preparation's advisory guard serializes run numbers and same-publisher checks,
+// including previous binaries. its initial service protection is compatible with
+// visitor capacity. take the counter's row lock only at final publication, not
+// while an insert waits for its new publisher's foreign key.
 //
 //go:embed batch/lock_service_run_preparation.sql
 var lockServiceRunPreparationSQL string
@@ -136,6 +135,14 @@ func lockServiceForRunPreparation(ctx context.Context, tx pgx.Tx, id string) err
 	}
 	var found string
 	err := tx.QueryRow(ctx, lockServiceRunPreparationSQL, id).Scan(&found)
+	return publisherLookupError(err, ErrServiceAccess)
+}
+
+// replacing an expired run must acquire this before that run's mutation lock:
+// visitor capacity writers take service -> run, so reversing it can deadlock.
+func lockServiceRunCounter(ctx context.Context, tx pgx.Tx, id string) error {
+	var found string
+	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id=$1 AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE`, id).Scan(&found)
 	return publisherLookupError(err, ErrServiceAccess)
 }
 

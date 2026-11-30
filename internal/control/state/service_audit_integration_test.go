@@ -506,7 +506,7 @@ func TestIntegrationServiceAuditCrossTeamClockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, parents)
-	if err := queueRunWriter(ctx, parents, runs[0].service.ID); err != nil {
+	if err := lockTestServiceMutation(ctx, parents, runs[0].service.ID); err != nil {
 		t.Fatal(err)
 	}
 	workers.Go(func() { ingest(0, first) })
@@ -559,7 +559,7 @@ func TestIntegrationServiceAuditCrossTeamClockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, edit)
-	if err := queueRunWriter(ctx, edit, batch.Events[0].ServiceID); err != nil {
+	if err := lockTestServiceMutation(ctx, edit, batch.Events[0].ServiceID); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)

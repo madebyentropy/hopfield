@@ -95,9 +95,6 @@ func (d *Database) GetDeploymentPublication(ctx context.Context, scope Deploymen
 		return result, publisherLookupError(err, ErrDeploymentAccess)
 	}
 	q := controlstatedb.New(tx)
-	if err = queueRunReader(ctx, tx, id); err != nil {
-		return result, err
-	}
 	row, err := q.ObservePublisherEnrollmentService(ctx, id)
 	if err != nil {
 		return result, publisherLookupError(err, ErrDeploymentAccess)

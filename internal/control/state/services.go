@@ -96,11 +96,6 @@ func managedServiceAuthority(ctx context.Context, tx pgx.Tx, serviceID, actorID 
 	if err != nil {
 		return controlstatedb.ControlService{}, err
 	}
-	if observe {
-		if err := queueRunReader(ctx, tx, serviceID); err != nil {
-			return controlstatedb.ControlService{}, err
-		}
-	}
 	service, err := serviceGuard(ctx, serviceID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return service, ErrServiceAccess

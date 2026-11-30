@@ -12,9 +12,9 @@ SELECT * FROM control.services WHERE id = sqlc.arg(id) FOR UPDATE;
 SELECT * FROM control.services WHERE id = sqlc.arg(id) FOR KEY SHARE;
 
 -- name: ObservePublisherEnrollmentService :one
--- redemption checks the approved service but only writes the enrollment and
--- the new publisher. serialize with service edits, not sibling observations.
-SELECT * FROM control.services WHERE id=sqlc.arg(id) FOR SHARE;
+-- callers hold shared owner authority. service writers take the exclusive
+-- owner guard or FOR UPDATE; run-counter updates do not change authority.
+SELECT * FROM control.services WHERE id=sqlc.arg(id) FOR KEY SHARE;
 
 -- name: GetServiceCreationRequest :one
 SELECT service_id,request_digest FROM control.service_creation_requests
@@ -199,8 +199,9 @@ WHERE s.deleted_at IS NULL AND s.enabled AND s.id > sqlc.arg(after_id)
 ORDER BY s.id LIMIT 101;
 
 -- name: PrepareServiceRun :one
--- caller locks the service, checks the live publisher grant and enrolled key,
--- allocates one run number and captures its protocol and managed certificate plan.
+-- caller holds owner, preparation and service authority, checks the live grant
+-- and enrolled key, and reserves the run number under preparation's guard.
+-- advance the saved counter at final publication in the same transaction.
 -- a retry with the same idempotency key returns the same prepared row.
 -- endpoint retirement does not revoke the saved connector identity. capture
 -- retained provenance only for this exact service, hostname and domain.

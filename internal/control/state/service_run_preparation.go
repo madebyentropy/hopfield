@@ -232,11 +232,14 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 	var activeID string
 	err = tx.QueryRow(ctx, `SELECT id FROM control.service_runs WHERE service_id=$1 AND closed_at IS NULL
         AND (publisher_identity_id=$2 OR NOT (SELECT publisher_pool FROM control.services WHERE id=$1))
-        ORDER BY run_number LIMIT 1 FOR UPDATE`, serviceID, p.ID).Scan(&activeID)
+        ORDER BY run_number LIMIT 1`, serviceID, p.ID).Scan(&activeID)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return result, err
 	}
 	if activeID != "" {
+		if err := lockServiceRunCounter(ctx, tx, serviceID); err != nil {
+			return result, err
+		}
 		active, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: activeID, ServiceID: serviceID})
 		if err != nil {
 			return result, err
@@ -266,10 +269,9 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 	if _, err = nextPrivateRevision(service.NextRunNumber); err != nil {
 		return result, err
 	}
-	number, err := q.AdvanceServiceRunNumber(ctx, controlstatedb.AdvanceServiceRunNumberParams{ID: serviceID, Now: timestamptz(now)})
-	if err != nil {
-		return result, err
-	}
+	// the preparation guard reserves this number without holding the mutable
+	// service row through publisher, key, grant, or alias waits.
+	number := service.NextRunNumber
 	plan, err := serviceCertificatePlan(ctx, tx, service, p.ID, p.GrantID, clock.current())
 	if err != nil {
 		return result, err
@@ -334,6 +336,13 @@ func (d *Database) PrepareServiceRun(ctx context.Context, serviceID string, p Pu
 	result, err = d.serviceRunPreparation(run)
 	if err != nil {
 		return result, err
+	}
+	allocated, err := q.AdvanceServiceRunNumber(ctx, controlstatedb.AdvanceServiceRunNumberParams{ID: serviceID, Now: timestamptz(now)})
+	if err != nil {
+		return ServiceRunPreparation{}, err
+	}
+	if allocated != number {
+		return ServiceRunPreparation{}, ErrServiceConflict
 	}
 	if _, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		return ServiceRunPreparation{}, err

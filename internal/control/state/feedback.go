@@ -202,9 +202,6 @@ func authorizeFeedbackService(ctx context.Context, tx pgx.Tx, service, identity 
 	if err != nil {
 		return err
 	}
-	if err := queueRunReader(ctx, tx, service); err != nil {
-		return err
-	}
 	row, err := q.ObservePublisherEnrollmentService(ctx, service)
 	if err != nil {
 		return publisherLookupError(err, ErrFeedbackAccess)

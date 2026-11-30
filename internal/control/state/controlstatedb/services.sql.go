@@ -1695,11 +1695,11 @@ func (q *Queries) LockServiceRunsForClose(ctx context.Context, serviceID string)
 }
 
 const observePublisherEnrollmentService = `-- name: ObservePublisherEnrollmentService :one
-SELECT id, team_id, guest_id, name, name_scope, placement_worktree_key, placement_worktree_label, protocol, tls_metadata, configuration_ciphertext, storage_key_id, trust_revision, endpoint_revision, service_revision, visitor_revision, publisher_pool, ephemeral, expires_at, require_post_quantum, domain_id, certificate_hostname, certificate_scope, run_alias_parent, service_port, ingress_pool_id, public, created_by_identity_id, idempotency_key, request_digest, enabled, next_run_number, created_at, updated_at, deleted_at FROM control.services WHERE id=$1 FOR SHARE
+SELECT id, team_id, guest_id, name, name_scope, placement_worktree_key, placement_worktree_label, protocol, tls_metadata, configuration_ciphertext, storage_key_id, trust_revision, endpoint_revision, service_revision, visitor_revision, publisher_pool, ephemeral, expires_at, require_post_quantum, domain_id, certificate_hostname, certificate_scope, run_alias_parent, service_port, ingress_pool_id, public, created_by_identity_id, idempotency_key, request_digest, enabled, next_run_number, created_at, updated_at, deleted_at FROM control.services WHERE id=$1 FOR KEY SHARE
 `
 
-// redemption checks the approved service but only writes the enrollment and
-// the new publisher. serialize with service edits, not sibling observations.
+// callers hold shared owner authority. service writers take the exclusive
+// owner guard or FOR UPDATE; run-counter updates do not change authority.
 func (q *Queries) ObservePublisherEnrollmentService(ctx context.Context, id string) (ControlService, error) {
 	row := q.db.QueryRow(ctx, observePublisherEnrollmentService, id)
 	var i ControlService
@@ -1847,8 +1847,9 @@ type PrepareServiceRunParams struct {
 	PublisherExpiresAt         pgtype.Timestamptz
 }
 
-// caller locks the service, checks the live publisher grant and enrolled key,
-// allocates one run number and captures its protocol and managed certificate plan.
+// caller holds owner, preparation and service authority, checks the live grant
+// and enrolled key, and reserves the run number under preparation's guard.
+// advance the saved counter at final publication in the same transaction.
 // a retry with the same idempotency key returns the same prepared row.
 // endpoint retirement does not revoke the saved connector identity. capture
 // retained provenance only for this exact service, hostname and domain.
