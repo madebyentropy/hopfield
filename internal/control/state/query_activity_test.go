@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
 	"strings"
 	"sync"
@@ -74,10 +75,13 @@ func TestDiagnosticTransactionNamesAreFixed(t *testing.T) {
 	}
 }
 
+//go:embed batch/lock_service_publication_reader.sql
+var previousPublicationReaderSQL string
+
 func TestDiagnosticPublicationLockNames(t *testing.T) {
 	for statement, want := range map[string]string{
-		queueRunReaderSQL: "LockServicePublicationForRead",
-		queueRunWriterSQL: "LockServicePublicationForMutation",
+		previousPublicationReaderSQL: "LockServicePublicationForRead",
+		queueRunWriterSQL:            "LockServicePublicationForMutation",
 	} {
 		if got := diagnosticQueryName(statement); got != want {
 			t.Fatalf("publication lock name = %q, want %q", got, want)

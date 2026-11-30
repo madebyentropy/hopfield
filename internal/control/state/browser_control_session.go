@@ -28,7 +28,7 @@ func (d *Database) IssueControlBrowserHandoff(ctx context.Context, access creden
 	q := controlstatedb.New(tx)
 	// browser authentication supplies authorship independently of visitation.
 	// it needs a current http service, not the visitor's management authority.
-	if err := lockServiceAdmission(ctx, tx, serviceID); err != nil {
+	if err := lockServiceForRun(ctx, tx, serviceID); err != nil {
 		return handoff, err
 	}
 	service, err := q.GetService(ctx, serviceID)
@@ -65,7 +65,7 @@ func (d *Database) IssueControlBrowserHandoff(ctx context.Context, access creden
 	if !source.AccessExpiresAt.Time.After(clock.current()) || !source.RefreshExpiresAt.Time.After(clock.current()) {
 		return handoff, ErrControlAuthentication
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitPublicServiceVisitor(ctx, tx, clock, minTime(source.AccessExpiresAt.Time, source.RefreshExpiresAt.Time)); err != nil {
 		return handoff, err
 	}
 	handoff, err = d.IssueBrowserHandoff(ctx, BrowserLoginAttempt{Subject: visitorscope.Scope{Kind: visitorscope.Service, ID: serviceID}, ServiceRunIDs: endpoint.RunIds, ReturnPath: "/"}, BrowserAccessSession{ParentControlSessionID: source.ID,

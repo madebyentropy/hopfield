@@ -155,7 +155,10 @@ func (d *Database) AdmitPublicServiceVisitor(ctx context.Context, lease IngressL
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return PublicServiceVisitorAdmission{}, err
 	}
-	return result, tx.Commit(ctx)
+	if err := commitPublicServiceVisitor(ctx, tx, clock, result.ExpiresAt); err != nil {
+		return PublicServiceVisitorAdmission{}, err
+	}
+	return result, nil
 }
 
 // PublicServiceVisitorStatus distinguishes TLS setup from an authenticated application
@@ -175,6 +178,7 @@ const (
 )
 
 func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease IngressLeaseIdentity, visitor string, source netip.Addr, now time.Time) (result PublicServiceVisitorStatus, retErr error) {
+	clock := newAuthorizationClock(now)
 	if _, err := ippolicy.NormalizeAddress(source); err != nil || validateIngressLeaseIdentity(lease) != nil || !opaqueid.Valid(visitor, opaqueid.VisitorConnectionPrefix) {
 		return result, ErrServiceAccess
 	}
@@ -198,6 +202,16 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 		return result, err
 	}
 	q := controlstatedb.New(tx)
+	observed, err := q.ObserveServiceRun(ctx, controlstatedb.ObserveServiceRunParams{ID: run, ServiceID: service})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: clock.current()}, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	if observed.RunNumber != number || !activeServiceRun(observed, clock.current()) {
+		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: clock.current()}, nil
+	}
 	sourceDigest, err := d.readServiceIPDigest(ctx, q, service, publicVisitorIPKeyPurpose, source)
 	if err != nil {
 		return result, err
@@ -205,7 +219,7 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 	if savedDigest != sourceDigest {
 		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: now}, nil
 	}
-	if _, err = lockCurrentIngressLease(ctx, q, lease, now); err != nil {
+	if _, err = lockCurrentIngressLease(ctx, q, lease, clock.current()); err != nil {
 		return result, err
 	}
 	binding, err := q.ServicePublicEndpointBinding(ctx, visitor)
@@ -216,7 +230,7 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 		if _, err := d.serviceHTTPSourcePolicy(ctx, q, service, source); err != nil {
 			return result, err
 		}
-		validity, err := recheckWorkloadPublicServiceVisitor(ctx, tx, service, run, number, visitor, binding.WorkloadSessionID.String, sourceDigest, nil, now)
+		validity, err := recheckWorkloadPublicServiceVisitor(ctx, tx, service, run, number, visitor, binding.WorkloadSessionID.String, sourceDigest, nil, clock)
 		if err != nil && !errors.Is(err, ErrServiceAccess) {
 			return result, err
 		}
@@ -242,7 +256,7 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 			}
 			return result, err
 		}
-		validity, err := recheckPublicServiceVisitor(ctx, tx, service, run, number, visitor, binding.IdentityID.String, binding.DeviceID.String, sourceDigest, nil, now)
+		validity, err := recheckPublicServiceVisitor(ctx, tx, service, run, number, visitor, binding.IdentityID.String, binding.DeviceID.String, sourceDigest, nil, clock)
 		if err != nil && !errors.Is(err, ErrServiceAccess) {
 			return result, err
 		}
@@ -254,9 +268,34 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 			}
 		}
 	}
-	return result, tx.Commit(ctx)
+	if !result.ValidUntil.After(clock.current()) {
+		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: clock.current()}, nil
+	}
+	if err := commitPublicServiceVisitor(ctx, tx, clock, result.ValidUntil); err != nil {
+		return PublicServiceVisitorStatus{}, err
+	}
+	return result, nil
 }
 
+// capacity writes and their final publication waits cannot extend the original
+// decision's deadline. a denied or expired decision never commits an extension.
+func commitPublicServiceVisitor(ctx context.Context, tx pgx.Tx, clock authorizationClock, until time.Time) error {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return err
+	}
+	if !until.After(clock.current()) {
+		return ErrServiceAccess
+	}
+	commit, stop := context.WithDeadline(ctx, clock.started.Add(until.Sub(clock.entered)))
+	defer stop()
+	if err := tx.Commit(commit); err != nil {
+		return err
+	}
+	if !until.After(clock.current()) {
+		return ErrServiceAccess
+	}
+	return nil
+}
 func (d *Database) PromotePublicServiceVisitor(ctx context.Context, lease IngressLeaseIdentity, visitor string, now time.Time) error {
 	if validateIngressLeaseIdentity(lease) != nil || !opaqueid.Valid(visitor, opaqueid.VisitorConnectionPrefix) {
 		return ErrServiceAccess

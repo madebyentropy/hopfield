@@ -193,6 +193,9 @@ func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID s
 //go:embed batch/read_publisher_audit_run.sql
 var readPublisherAuditRunSQL string
 
+//go:embed batch/lock_service_run_writer.sql
+var lockServiceRunWriterSQL string
+
 type publisherAuditRun struct {
 	TeamID, GuestID     pgtype.Text
 	PublisherIdentityID string
@@ -212,8 +215,16 @@ func (d *Database) lockPublisherAuditRun(ctx context.Context, tx pgx.Tx, service
 		return nil
 	}
 	b := new(pgx.Batch)
-	b.Queue(queueRunReaderSQL, service)
-	b.Queue(`SELECT id FROM control.services WHERE id=$1 FOR SHARE`, service).Exec(locked)
+	b.Queue(`SELECT id FROM control.services WHERE id=$1 FOR KEY SHARE`, service).Exec(locked)
+	// batch statements have no driver query callbacks. observe the guard at its
+	// result callback so its transaction-held window survives pipelined commit.
+	guard := d.activity.TraceQueryStart(ctx, tx.Conn(), pgx.TraceQueryStartData{SQL: lockServiceRunWriterSQL})
+	guardObserved := false
+	b.Queue(lockServiceRunWriterSQL, run).Exec(func(tag pgconn.CommandTag) error {
+		d.activity.TraceQueryEnd(guard, tx.Conn(), pgx.TraceQueryEndData{CommandTag: tag})
+		guardObserved = true
+		return nil
+	})
 	b.Queue(`SELECT id FROM control.service_runs WHERE service_id=$1 AND id=$2 FOR UPDATE`, service, run).Exec(locked)
 	b.Queue(readPublisherAuditRunSQL, service, run, number, digest).QueryRow(func(row pgx.Row) error {
 		return row.Scan(&facts.TeamID, &facts.GuestID, &facts.PublisherIdentityID, &facts.Protocol, &facts.CreatedAt, &facts.Until)
@@ -222,6 +233,9 @@ func (d *Database) lockPublisherAuditRun(ctx context.Context, tx pgx.Tx, service
 	// complete read, including any wait to acquire its locks.
 	query := d.activity.TraceQueryStart(ctx, tx.Conn(), pgx.TraceQueryStartData{SQL: readPublisherAuditRunSQL})
 	err := tx.SendBatch(ctx, b).Close()
+	if !guardObserved {
+		d.activity.TraceQueryEnd(guard, tx.Conn(), pgx.TraceQueryEndData{Err: err})
+	}
 	d.activity.TraceQueryEnd(query, tx.Conn(), pgx.TraceQueryEndData{Err: err})
 	return facts, publisherLookupError(err, ErrServiceAccess)
 }

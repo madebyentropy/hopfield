@@ -98,20 +98,11 @@ func lockServiceAdmission(ctx context.Context, tx pgx.Tx, id string) error {
 	return lockEnabledService(ctx, tx, id)
 }
 
-// a row lock alone lets a later reader join current readers while a writer
-// waits. queue publication work after the owner and before any service or run
-// row. the row locks still protect against writers outside publication.
+// preparation retains its published guard so previous and current writers
+// serialize run numbers and conflicting active-run decisions together.
 //
-//go:embed batch/lock_service_publication_reader.sql
-var queueRunReaderSQL string
-
 //go:embed batch/lock_service_publication_writer.sql
 var queueRunWriterSQL string
-
-func queueRunReader(ctx context.Context, tx pgx.Tx, id string) error {
-	_, err := tx.Exec(ctx, queueRunReaderSQL, id)
-	return err
-}
 
 func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
@@ -121,11 +112,10 @@ func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	return err
 }
 
-// preparation changes the run counter, not service authority. FOR UPDATE would
-// mark the old tuple key-updated and invalidate a waiting repeatable-read policy
-// observation's FOR KEY SHARE even though its policy facts did not change.
-// retain owner -> publication -> service ordering and exclusion with all other
-// service writers; authority mutations continue to take FOR UPDATE.
+// preparation's advisory guard serializes run numbers and same-publisher checks,
+// including previous binaries. its initial service protection is compatible with
+// visitor capacity. take the counter's row lock only at final publication, not
+// while an insert waits for its new publisher's foreign key.
 //
 //go:embed batch/lock_service_run_preparation.sql
 var lockServiceRunPreparationSQL string
@@ -136,6 +126,14 @@ func lockServiceForRunPreparation(ctx context.Context, tx pgx.Tx, id string) err
 	}
 	var found string
 	err := tx.QueryRow(ctx, lockServiceRunPreparationSQL, id).Scan(&found)
+	return publisherLookupError(err, ErrServiceAccess)
+}
+
+// previous capacity writers take service -> run. never wait here while holding
+// a run: a busy counter rolls back the whole preparation before retrying.
+func lockServiceRunCounter(ctx context.Context, tx pgx.Tx, id string) error {
+	var found string
+	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id=$1 AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE NOWAIT`, id).Scan(&found)
 	return publisherLookupError(err, ErrServiceAccess)
 }
 

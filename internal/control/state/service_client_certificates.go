@@ -76,6 +76,7 @@ func (d *Database) ServiceClientIssuer(ctx context.Context) (*controlvisitor.Iss
 }
 
 func (d *Database) IssueServiceClientCertificate(ctx context.Context, service, identity, device string, csr []byte, now time.Time) (result ServiceClientCertificate, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(device, opaqueid.VisitorDevicePrefix) {
 		return result, ErrServiceAccess
 	}
@@ -106,10 +107,10 @@ func (d *Database) IssueServiceClientCertificate(ctx context.Context, service, i
 		return result, err
 	}
 	defer rollback(ctx, tx, "issue service client certificate", &retErr)()
-	if err = lockServiceAdmission(ctx, tx, service); err != nil {
+	if err = lockServiceForRun(ctx, tx, service); err != nil {
 		return result, err
 	}
-	_, _, err = privateVisitorAccess(ctx, tx, service, identity, now)
+	accessUntil, _, err := privateVisitorAccess(ctx, tx, service, identity, clock.current())
 	if err != nil {
 		return result, err
 	}
@@ -155,7 +156,10 @@ func (d *Database) IssueServiceClientCertificate(ctx context.Context, service, i
 		return result, err
 	}
 	result.ServiceID, result.CertificatePEM, result.IssuerPEM = service, string(certificate), string(issuer.CertificatePEM())
-	return result, tx.Commit(ctx)
+	if err := commitPublicServiceVisitor(ctx, tx, clock, minTime(accessUntil, result.ExpiresAt)); err != nil {
+		return ServiceClientCertificate{}, err
+	}
+	return result, nil
 }
 
 func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, service, runID, token, visitor string, number int64, source netip.Addr, port int, der []byte, now time.Time) (result ServiceVisitorValidity, retErr error) {
@@ -171,7 +175,7 @@ func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, servic
 	if err != nil {
 		return result, ErrServiceAccess
 	}
-	subject, err := issuer.Subject(leaf, service, now)
+	subject, err := issuer.Subject(leaf, service, clock.current())
 	if err != nil {
 		return result, ErrServiceAccess
 	}
@@ -211,9 +215,9 @@ func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, servic
 	}
 	digest := sha256.Sum256(der)
 	if subject.WorkloadSessionID != "" {
-		result, err = recheckWorkloadPublicServiceVisitor(ctx, tx, service, runID, number, visitor, subject.WorkloadSessionID, sourceDigest, digest[:], now)
+		result, err = recheckWorkloadPublicServiceVisitor(ctx, tx, service, runID, number, visitor, subject.WorkloadSessionID, sourceDigest, digest[:], clock)
 	} else {
-		result, err = recheckPublicServiceVisitor(ctx, tx, service, runID, number, visitor, subject.IdentityID, subject.DeviceID, sourceDigest, digest[:], now)
+		result, err = recheckPublicServiceVisitor(ctx, tx, service, runID, number, visitor, subject.IdentityID, subject.DeviceID, sourceDigest, digest[:], clock)
 	}
 	if err != nil {
 		return result, err
@@ -221,8 +225,11 @@ func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, servic
 	if leaf.NotAfter.Before(result.ValidUntil) {
 		result.ValidUntil = leaf.NotAfter
 	}
-	if !result.ValidUntil.After(now) {
-		result.Allowed = false
+	if !result.ValidUntil.After(clock.current()) {
+		return ServiceVisitorValidity{}, ErrServiceAccess
 	}
-	return result, tx.Commit(ctx)
+	if err := commitPublicServiceVisitor(ctx, tx, clock, result.ValidUntil); err != nil {
+		return ServiceVisitorValidity{}, err
+	}
+	return result, nil
 }

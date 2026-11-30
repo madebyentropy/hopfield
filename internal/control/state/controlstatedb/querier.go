@@ -417,6 +417,8 @@ type Querier interface {
 	LockServiceForRunClosure(ctx context.Context, id string) (ControlService, error)
 	LockServiceHTTPBrowserSession(ctx context.Context, tokenDigest []byte) ([]byte, error)
 	LockServiceRecoveryEpisode(ctx context.Context, id int64) (ControlServiceRecoveryEpisode, error)
+	// queue only this run before its row lock. late observations must not bypass
+	// a waiting renewal or close; sibling runs have different guards.
 	LockServiceRun(ctx context.Context, arg LockServiceRunParams) (ControlServiceRun, error)
 	// guest first readiness retains DNS publication through the clock transition.
 	LockServiceRunFirstReadyEndpoint(ctx context.Context, arg LockServiceRunFirstReadyEndpointParams) (string, error)
@@ -446,8 +448,8 @@ type Querier interface {
 	ObserveDeployment(ctx context.Context, arg ObserveDeploymentParams) (ControlDeployment, error)
 	ObserveDeploymentByID(ctx context.Context, id string) (ControlDeployment, error)
 	ObserveOIDCIdentity(ctx context.Context, arg ObserveOIDCIdentityParams) error
-	// redemption checks the approved service but only writes the enrollment and
-	// the new publisher. serialize with service edits, not sibling observations.
+	// callers hold shared owner authority. service writers take the exclusive
+	// owner guard or FOR UPDATE; run-counter updates do not change authority.
 	ObservePublisherEnrollmentService(ctx context.Context, id string) (ControlService, error)
 	ObserveServiceRecoveryEpisode(ctx context.Context, arg ObserveServiceRecoveryEpisodeParams) (ControlServiceRecoveryEpisode, error)
 	ObserveServiceRun(ctx context.Context, arg ObserveServiceRunParams) (ControlServiceRun, error)
@@ -458,8 +460,9 @@ type Querier interface {
 	OtherPreviewForTeamAccess(ctx context.Context, arg OtherPreviewForTeamAccessParams) (string, error)
 	OtherTeamAccessForService(ctx context.Context, arg OtherTeamAccessForServiceParams) (string, error)
 	PrepareConnectorPeerRebind(ctx context.Context, arg PrepareConnectorPeerRebindParams) (int64, error)
-	// caller locks the service, checks the live publisher grant and enrolled key,
-	// allocates one run number and captures its protocol and managed certificate plan.
+	// caller holds owner, preparation and service authority, checks the live grant
+	// and enrolled key, and reserves the run number under preparation's guard.
+	// advance the saved counter at final publication in the same transaction.
 	// a retry with the same idempotency key returns the same prepared row.
 	// endpoint retirement does not revoke the saved connector identity. capture
 	// retained provenance only for this exact service, hostname and domain.

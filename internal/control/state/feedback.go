@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"time"
 
@@ -85,6 +86,15 @@ func (d *Database) AuthorizeReviewerFeedback(ctx context.Context, auth ServiceHT
 		return result, err
 	}
 	defer rollback(ctx, tx, "authorize local reviewer feedback", &retErr)()
+	if len(actor.BrowserCookieSecret) != 0 {
+		if len(actor.BrowserCookieSecret) != sha256.Size {
+			return result, ErrVisitorSignIn
+		}
+		digest := sha256.Sum256(actor.BrowserCookieSecret)
+		if err := lockBrowserCredential(ctx, tx, auth.Subject.ID, digest[:], false); err != nil {
+			return result, err
+		}
+	}
 	q := controlstatedb.New(tx)
 	run, err := d.observeServiceHTTPRun(ctx, tx, auth, clock)
 	if err != nil {
@@ -200,9 +210,6 @@ func authorizeFeedbackService(ctx context.Context, tx pgx.Tx, service, identity 
 	}
 	member, err := serviceMembershipUnderTeamGuard(ctx, tx, candidate.TeamID.String, identity, clock)
 	if err != nil {
-		return err
-	}
-	if err := queueRunReader(ctx, tx, service); err != nil {
 		return err
 	}
 	row, err := q.ObservePublisherEnrollmentService(ctx, service)

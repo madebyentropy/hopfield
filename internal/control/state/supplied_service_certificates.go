@@ -36,7 +36,7 @@ func (d *Database) markSuppliedServiceCertificateInstalled(ctx context.Context, 
 		return result, err
 	}
 	q := controlstatedb.New(tx)
-	run, err := d.serviceRunAuthorization(ctx, tx, q, service, runID, token, clock.current())
+	run, err := d.serviceRunAuthorization(ctx, tx, q, service, runID, token, clock)
 	if err != nil {
 		return result, err
 	}

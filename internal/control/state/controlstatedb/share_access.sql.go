@@ -20,7 +20,7 @@ WHERE handoff.token_digest=$2 AND handoff.service_id=$3
     AND handoff.consumed_at IS NULL AND handoff.expires_at>$1
     AND share.id=handoff.share_id AND share.revoked_at IS NULL AND share.expires_at>$1
     AND (share.scope<>'guest' OR control.guest_share_live(share.guest_id,$1))
-RETURNING handoff.share_id,handoff.redirect_url,handoff.bridge
+RETURNING handoff.share_id,handoff.redirect_url,handoff.bridge,handoff.expires_at
 `
 
 type ConsumeShareHandoffParams struct {
@@ -35,6 +35,7 @@ type ConsumeShareHandoffRow struct {
 	ShareID     string
 	RedirectUrl string
 	Bridge      bool
+	ExpiresAt   pgtype.Timestamptz
 }
 
 func (q *Queries) ConsumeShareHandoff(ctx context.Context, arg ConsumeShareHandoffParams) (ConsumeShareHandoffRow, error) {
@@ -46,7 +47,12 @@ func (q *Queries) ConsumeShareHandoff(ctx context.Context, arg ConsumeShareHando
 		arg.ServiceRunID,
 	)
 	var i ConsumeShareHandoffRow
-	err := row.Scan(&i.ShareID, &i.RedirectUrl, &i.Bridge)
+	err := row.Scan(
+		&i.ShareID,
+		&i.RedirectUrl,
+		&i.Bridge,
+		&i.ExpiresAt,
+	)
 	return i, err
 }
 

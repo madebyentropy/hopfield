@@ -86,7 +86,8 @@ AND sqlc.arg(service_run_id)::text=ANY(handoff.run_ids) AND handoff.consumed_at 
 AND handoff.expires_at>sqlc.arg(now) AND session.token_digest=handoff.session_digest
 AND session.revoked_at IS NULL AND session.expires_at>sqlc.arg(now)
 RETURNING handoff.session_digest,handoff.cookie_ciphertext,handoff.storage_key_id,
-    handoff.return_path,handoff.redirect_url,handoff.bridge,session.expires_at;
+    handoff.return_path,handoff.redirect_url,handoff.bridge,session.expires_at,
+    handoff.expires_at AS handoff_expires_at;
 
 -- name: ServiceHTTPBrowserPermission :one
 SELECT session.identity_id,session.id AS control_session_id,person.display_name,

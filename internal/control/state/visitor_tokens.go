@@ -92,7 +92,7 @@ func lockVisitorResource(ctx context.Context, tx pgx.Tx, scope visitorscope.Scop
 		return visitorResource{}, ErrVisitorPermission
 	}
 	if scope.Kind == visitorscope.Service {
-		if err := lockServiceAdmission(ctx, tx, scope.ID); err != nil {
+		if err := lockServiceForRun(ctx, tx, scope.ID); err != nil {
 			return visitorResource{}, err
 		}
 	}
@@ -275,6 +275,15 @@ func (d *Database) visitorAuthorityForSource(ctx context.Context, tx pgx.Tx, sco
 	if workload, ok := source.(WorkloadTokenSource); ok {
 		workloadSource, err = lockWorkloadCredential(ctx, tx, workload.Credential, clock)
 		if err != nil {
+			return result, err
+		}
+	}
+	if browser, ok := source.(BrowserSessionTokenSource); ok {
+		digest, err := browserDigest(browser.Secret)
+		if err != nil || scope.Kind != visitorscope.Service {
+			return result, ErrVisitorPermission
+		}
+		if err := lockBrowserCredential(ctx, tx, scope.ID, digest, false); err != nil {
 			return result, err
 		}
 	}

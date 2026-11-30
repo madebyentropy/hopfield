@@ -426,6 +426,12 @@ func TestIntegrationPublicServiceVisitorCapacityWritersSerialize(t *testing.T) {
 
 func newNativeServiceAdmissionFixture(t *testing.T) servicePublicationFixture {
 	t.Helper()
+	f, _ := newNativeServiceAdmissionProjectFixture(t)
+	return f
+}
+
+func newNativeServiceAdmissionProjectFixture(t *testing.T) (servicePublicationFixture, ApplyProjectConfigurationRequest) {
+	t.Helper()
 	d, now, project, _, service := serviceReleaseProject(t, "tcp", false)
 	if err := d.PrepareVisitorSigningKeys(t.Context(), testVisitorIssuer, now); err != nil {
 		t.Fatal(err)
@@ -451,7 +457,7 @@ func newNativeServiceAdmissionFixture(t *testing.T) servicePublicationFixture {
 	rows.Close()
 	f.start(t, "capacity", now)
 	prepareServingPublisher(t, f)
-	return f
+	return f, project
 }
 
 func registerNativeServiceAdmissionIngress(t *testing.T, ctx context.Context, f servicePublicationFixture, id string) IngressLease {

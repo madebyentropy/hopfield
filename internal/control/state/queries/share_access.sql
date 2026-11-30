@@ -52,7 +52,7 @@ WHERE handoff.token_digest=sqlc.arg(token_digest) AND handoff.service_id=sqlc.ar
     AND handoff.consumed_at IS NULL AND handoff.expires_at>sqlc.arg(now)
     AND share.id=handoff.share_id AND share.revoked_at IS NULL AND share.expires_at>sqlc.arg(now)
     AND (share.scope<>'guest' OR control.guest_share_live(share.guest_id,sqlc.arg(now)))
-RETURNING handoff.share_id,handoff.redirect_url,handoff.bridge;
+RETURNING handoff.share_id,handoff.redirect_url,handoff.bridge,handoff.expires_at;
 
 -- name: DeleteExpiredShareCookies :exec
 DELETE FROM control.share_cookies cookie WHERE cookie.token_digest IN
