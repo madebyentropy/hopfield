@@ -119,6 +119,15 @@ func TestIntegrationPublisherWatchRetriesExactRunRenewal(t *testing.T) {
 
 func testPublisherObservationRetriesExactRunRenewal(t *testing.T, operation string) {
 	t.Helper()
+	for _, mode := range []pgx.QueryExecMode{pgx.QueryExecModeCacheStatement, pgx.QueryExecModeExec} {
+		t.Run(mode.String(), func(t *testing.T) {
+			testPublisherObservationRetriesExactRunRenewalMode(t, operation, mode)
+		})
+	}
+}
+
+func testPublisherObservationRetriesExactRunRenewalMode(t *testing.T, operation string, mode pgx.QueryExecMode) {
+	t.Helper()
 	f := newServicePublicationFixture(t)
 	d := f.database
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
@@ -129,6 +138,7 @@ func testPublisherObservationRetriesExactRunRenewal(t *testing.T, operation stri
 	failures := make(chan policyQueryFailure, 16)
 	config := d.pool.Config()
 	config.MaxConns = 8
+	config.ConnConfig.DefaultQueryExecMode = mode
 	config.ConnConfig.Tracer = &policyConflictTracer{t: t, failures: failures}
 	pool, err := pgxpool.NewWithConfig(ctx, config)
 	if err != nil {
@@ -176,9 +186,26 @@ func testPublisherObservationRetriesExactRunRenewal(t *testing.T, operation stri
 		t.Fatal("exact-run renewal failed", err)
 	}
 	if err := awaitIntegrationResult(t, ctx, read); err != nil {
+		var rollback *RollbackFailure
+		if errors.As(err, &rollback) {
+			t.Logf("rollback operation=%T %v cleanup=%T %v", rollback.OperationErr, rollback.OperationErr, rollback.RollbackErr, rollback.RollbackErr)
+		}
+		var batch *WatchBatchCloseFailure
+		if errors.As(err, &batch) {
+			t.Logf("batch operation=%T %v cleanup=%T %v", batch.OperationErr, batch.OperationErr, batch.CloseErr, batch.CloseErr)
+			first, firstOK := batch.OperationErr.(*pgconn.PgError)
+			second, secondOK := batch.CloseErr.(*pgconn.PgError)
+			if firstOK && secondOK {
+				t.Logf("batch PostgreSQL error pointers_equal=%t all_fields_equal=%t", first == second, *first == *second)
+			}
+		}
+		t.Logf("watch timing=%+v", watchTiming)
 		t.Fatalf("%s observation did not retry the exact-run conflict: %v", operation, err)
 	}
 	workers.Wait()
+	if pool.Stat().AcquiredConns() != 0 {
+		t.Fatal("observation retry retained a database connection")
+	}
 	close(failures)
 	var conflicts int
 	for failure := range failures {
