@@ -6,7 +6,9 @@ import (
 	"testing"
 
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 func TestIntegrationPublicationGuardMetrics(t *testing.T) {
@@ -113,5 +115,37 @@ func TestIntegrationTransactionMetricsRollbackAndReuse(t *testing.T) {
 	defer f.database.activity.mu.Unlock()
 	if len(f.database.activity.guards) != 0 {
 		t.Fatal("finished transaction survived connection reuse")
+	}
+}
+
+func TestIntegrationPublisherAuditRunGuardMetrics(t *testing.T) {
+	f := newServicePublicationFixture(t)
+	installPrivateTestCertificate(t, f.database, f.prepared, f.run, f.now)
+	f.readyConnections(t, f.now)
+	if _, err := f.database.HeartbeatServiceRun(t.Context(), f.service.ID, f.run.RunID, f.run.Token, f.now,
+		ServiceRunHealth{Healthy: true, StreamCapacity: 64}); err != nil {
+		t.Fatal(err)
+	}
+	metrics := observability.New("control")
+	f.database.Instrument(metrics)
+	event := serviceaudit.Observation{EventID: serviceaudit.NewID(), ServiceID: f.service.ID, ServiceKind: "service",
+		RunID: f.run.RunID, RunNumber: f.run.RunNumber, VisitorConnectionID: mustOpaqueID(t, opaqueid.VisitorConnectionPrefix),
+		SourceIP: "192.0.2.9", OccurredAt: f.now, EventType: "http.decision", Outcome: "denied", Reason: "authorization"}
+	batch := serviceaudit.Batch{Events: []serviceaudit.Observation{event}}
+	for range 2 {
+		result, err := f.database.IngestServiceRunObservations(t.Context(), f.service.ID, f.run.RunID, f.run.Token,
+			f.run.RunNumber, batch, f.now)
+		if err != nil || result.Accepted+result.Duplicates != 1 {
+			t.Fatal("publisher audit failed before its guard metric", result, err)
+		}
+	}
+	families := exportedDurationMetrics(t, metrics)
+	// the duplicate's fresh insert rolls back before the checked retry.
+	assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", "LockServiceRunForAudit", "success", 3)
+	assertDurationCount(t, families, "tnl_database_query_duration_seconds", "LockServiceRunForAudit", "success", 3)
+	f.database.activity.mu.Lock()
+	defer f.database.activity.mu.Unlock()
+	if len(f.database.activity.guards) != 0 || len(f.database.activity.active) != 0 {
+		t.Fatal("batched audit retained a finished guard or active query")
 	}
 }

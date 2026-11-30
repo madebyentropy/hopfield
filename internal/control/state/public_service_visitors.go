@@ -202,6 +202,16 @@ func (d *Database) PublicServiceVisitorStatus(ctx context.Context, lease Ingress
 		return result, err
 	}
 	q := controlstatedb.New(tx)
+	observed, err := q.ObserveServiceRun(ctx, controlstatedb.ObserveServiceRunParams{ID: run, ServiceID: service})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: clock.current()}, nil
+	}
+	if err != nil {
+		return result, err
+	}
+	if observed.RunNumber != number || !activeServiceRun(observed, clock.current()) {
+		return PublicServiceVisitorStatus{State: PublicServiceVisitorDenied, ValidUntil: clock.current()}, nil
+	}
 	sourceDigest, err := d.readServiceIPDigest(ctx, q, service, publicVisitorIPKeyPurpose, source)
 	if err != nil {
 		return result, err

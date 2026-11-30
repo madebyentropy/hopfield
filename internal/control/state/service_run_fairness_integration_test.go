@@ -3,10 +3,12 @@ package state
 import (
 	"context"
 	"errors"
+	"net/netip"
 	"testing"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
 
 // a waiting exact-run writer must precede later readers. progress after stopping
@@ -77,4 +79,57 @@ func TestIntegrationExactRunWriterPrecedesLateObservations(t *testing.T) {
 			assertAssignmentTotals(t, d.pool, 0)
 		})
 	}
+}
+
+func TestIntegrationNativeStatusObservesQueuedRunClosure(t *testing.T) {
+	f := newNativeServiceAdmissionFixture(t)
+	d := f.database
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	ingress := registerNativeServiceAdmissionIngress(t, ctx, f, "status-run-queue")
+	visitor := mustOpaqueID(t, opaqueid.VisitorConnectionPrefix)
+	source := netip.MustParseAddr("192.0.2.30")
+	admission, err := d.AdmitPublicServiceVisitor(ctx, ingress.IngressLeaseIdentity, PrimaryIngressPoolID,
+		visitor, f.service.Endpoint.Port, source, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, err := d.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackTestTransaction(t, gate)
+	if _, err := controlstatedb.New(gate).ObserveServiceRun(ctx,
+		controlstatedb.ObserveServiceRunParams{ID: f.run.RunID, ServiceID: f.service.ID}); err != nil {
+		t.Fatal(err)
+	}
+	workers := newIntegrationWorkers(t, cancel)
+	defer workers.stop()
+	closed := make(chan error, 1)
+	workers.Go(func() { closed <- d.CloseServiceRun(ctx, f.service.ID, f.run.RunID, f.run.Token, time.Now()) })
+	writer := waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), closed)
+	late := make(chan error, 1)
+	var status PublicServiceVisitorStatus
+	workers.Go(func() {
+		var err error
+		status, err = d.PublicServiceVisitorStatus(ctx, ingress.IngressLeaseIdentity, visitor, source, time.Now())
+		late <- err
+	})
+	if blocked := observePublisherVisitorPolicyProgress(t, ctx, d, writer, late); blocked == "" {
+		t.Fatal("late native status bypassed the queued closure")
+	}
+	if err := gate.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if err := awaitIntegrationResult(t, ctx, closed); err != nil {
+		t.Fatal(err)
+	}
+	if err := awaitIntegrationResult(t, ctx, late); err != nil || status.State != PublicServiceVisitorDenied {
+		t.Fatal("native status ignored the committed closure", status.State, err)
+	}
+	var until time.Time
+	if err := d.pool.QueryRow(ctx, `SELECT valid_until FROM control.public_service_visitors WHERE visitor_connection_id=$1`, visitor).Scan(&until); err != nil || !until.Equal(admission.ExpiresAt) {
+		t.Fatal("late status changed the closed run's visitor validity", until, err)
+	}
+	assertAssignmentTotals(t, d.pool, 0)
 }

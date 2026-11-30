@@ -61,9 +61,7 @@ func (r *visitorDecisionWaitTracer) TraceQueryEnd(ctx context.Context, conn *pgx
 func TestIntegrationVisitorDecisionsIncludeAllWaitsInExpiry(t *testing.T) {
 	for _, operation := range []string{"browser handoff", "share", "logout", "certificate", "status"} {
 		boundaries := []string{"pool", "owner", "service", "credential", "publication"}
-		if operation != "status" {
-			boundaries = append(boundaries, "exact run")
-		}
+		boundaries = append(boundaries, "exact run")
 		for _, boundary := range boundaries {
 			t.Run(operation+"/"+boundary, func(t *testing.T) {
 				ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
