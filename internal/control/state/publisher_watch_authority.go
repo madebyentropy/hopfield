@@ -5,6 +5,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 // WatchBatchCloseFailure separates a failed authorization from failure to drain
@@ -65,7 +66,7 @@ func (r *watchAuthorizationRow) Scan(dest ...any) (retErr error) {
 		// drain before rollback or reuse, including failed row scans. keep an
 		// independent close failure rather than turning it into access denial.
 		if closeErr := r.results.Close(); closeErr != nil {
-			if closeErr != retErr {
+			if !repeatedWatchBatchError(retErr, closeErr) {
 				retErr = &WatchBatchCloseFailure{OperationErr: retErr, CloseErr: closeErr}
 			}
 		}
@@ -88,4 +89,17 @@ func (r *watchAuthorizationRow) Scan(dest ...any) (retErr error) {
 	}
 	// map a missing run before joining any independent batch-close error.
 	return publisherLookupError(r.results.QueryRow().Scan(dest...), ErrServiceAccess)
+}
+
+func repeatedWatchBatchError(operation, close error) bool {
+	if failure.Only(close, operation) {
+		return true
+	}
+	// ordinary-execution pgx decodes one server ErrorResponse separately for
+	// the row and the batch. compare the complete PostgreSQL records, not
+	// their addresses or just SQLSTATE. inspect only the outer errors so a
+	// joined independent failure cannot disappear behind a matching cause.
+	first, firstOK := operation.(*pgconn.PgError)
+	last, lastOK := close.(*pgconn.PgError)
+	return firstOK && lastOK && first != nil && last != nil && *first == *last
 }
