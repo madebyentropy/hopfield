@@ -17,7 +17,7 @@ func TestShardsCoverEveryTestOnceAndRemainStable(t *testing.T) {
 	for i := range 300 {
 		names = append(names, fmt.Sprintf("TestIntegrationCase%d", i))
 	}
-	for _, count := range []int{3, 4, 8} {
+	for _, count := range []int{3, 4, 8, 16} {
 		seen := make(map[string]int)
 		for index := 1; index <= count; index++ {
 			shard := testShard{index: index, count: count}
@@ -56,6 +56,15 @@ func TestShardsCoverEveryTestOnceAndRemainStable(t *testing.T) {
 }
 
 func TestEightShardsRefineFourWithoutOmittingOrReassigningTests(t *testing.T) {
+	assertShardRefinement(t, 4)
+}
+
+func TestSixteenShardsRefineEightWithoutOmittingOrReassigningTests(t *testing.T) {
+	assertShardRefinement(t, 8)
+}
+
+func assertShardRefinement(t *testing.T, parents int) {
+	t.Helper()
 	var names []string
 	for i := range 665 {
 		names = append(names, fmt.Sprintf("TestIntegrationCase%d", i))
@@ -70,23 +79,23 @@ func TestEightShardsRefineFourWithoutOmittingOrReassigningTests(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			excluded := regexp.MustCompile(tc.skip)
-			for parent := 1; parent <= 4; parent++ {
-				pattern, _, total, err := shardTestPattern(inventory, "^TestIntegration", tc.skip, testShard{parent, 4})
+			for parent := 1; parent <= parents; parent++ {
+				pattern, _, total, err := shardTestPattern(inventory, "^TestIntegration", tc.skip, testShard{parent, parents})
 				if err != nil || total != tc.total {
-					t.Fatalf("old shard %d/4: total=%d, want %d, err=%v", parent, total, tc.total, err)
+					t.Fatalf("old shard %d/%d: total=%d, want %d, err=%v", parent, parents, total, tc.total, err)
 				}
 				original := regexp.MustCompile(pattern)
 				seen := make(map[string]int)
-				for _, child := range []int{parent, parent + 4} {
-					pattern, _, total, err := shardTestPattern(inventory, "^TestIntegration", tc.skip, testShard{child, 8})
+				for _, child := range []int{parent, parent + parents} {
+					pattern, _, total, err := shardTestPattern(inventory, "^TestIntegration", tc.skip, testShard{child, parents * 2})
 					if err != nil || total != tc.total {
-						t.Fatalf("new shard %d/8: total=%d, want %d, err=%v", child, total, tc.total, err)
+						t.Fatalf("new shard %d/%d: total=%d, want %d, err=%v", child, parents*2, total, tc.total, err)
 					}
 					refined := regexp.MustCompile(pattern)
 					for _, name := range names {
 						if refined.MatchString(name) {
 							if tc.skip != "" && excluded.MatchString(name) {
-								t.Fatalf("new shard %d/8 includes separately scheduled test %s", child, name)
+								t.Fatalf("new shard %d/%d includes separately scheduled test %s", child, parents*2, name)
 							}
 							seen[name]++
 						}
@@ -98,7 +107,7 @@ func TestEightShardsRefineFourWithoutOmittingOrReassigningTests(t *testing.T) {
 						want = 1
 					}
 					if seen[name] != want {
-						t.Fatalf("old shard %d/4 test %s executes %d times in its children, want %d", parent, name, seen[name], want)
+						t.Fatalf("old shard %d/%d test %s executes %d times in its children, want %d", parent, parents, name, seen[name], want)
 					}
 				}
 			}

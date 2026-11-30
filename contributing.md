@@ -69,6 +69,15 @@ mise exec -- task go:test:integration:state:shard RUN='^TestIntegration.*Migrati
 For repeated PostgreSQL interleavings, add `COUNT=10 FLAGS='-shuffle=on'`.
 The state target already enables the race detector and owns its disposable database.
 
+To run one state or runtime shard:
+
+```sh
+mise exec -- task go:test:integration:state:shard SHARD=1/16
+mise exec -- task go:test:integration:runtime:shard SHARD=1/16
+```
+
+Run `SHARD=1/16` through `SHARD=16/16` to cover each suite once.
+
 For complete shared-service publisher workflows:
 
 ```sh
