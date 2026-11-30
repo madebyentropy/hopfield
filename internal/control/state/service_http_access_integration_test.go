@@ -70,7 +70,7 @@ func TestIntegrationServiceHTTPAccessIsIndependentOfPlacementAndExposure(t *test
 						t.Fatal(err)
 					}
 					defer tx.Rollback(ctx)
-					result, err := d.readVisitorPolicy(ctx, tx, scope, 0, now)
+					result, err := d.readVisitorPolicy(ctx, tx, scope, 0, newAuthorizationClock(now))
 					if err != nil {
 						t.Fatal(err)
 					}

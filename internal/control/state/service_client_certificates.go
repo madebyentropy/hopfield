@@ -159,6 +159,7 @@ func (d *Database) IssueServiceClientCertificate(ctx context.Context, service, i
 }
 
 func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, service, runID, token, visitor string, number int64, source netip.Addr, port int, der []byte, now time.Time) (result ServiceVisitorValidity, retErr error) {
+	clock := newAuthorizationClock(now)
 	if len(der) == 0 || len(der) > 16<<10 || !source.IsValid() || source.Zone() != "" || port < 1024 || port > 65535 {
 		return result, ErrServiceAccess
 	}
@@ -186,7 +187,7 @@ func (d *Database) AuthorizeServiceClientCertificate(ctx context.Context, servic
 	if _, err := d.serviceHTTPSourcePolicy(ctx, q, service, source); err != nil {
 		return result, err
 	}
-	run, err := d.serviceRunObservationAuthorization(ctx, tx, q, service, runID, token, now)
+	run, err := d.serviceRunObservationAuthorization(ctx, tx, q, service, runID, token, clock)
 	if err != nil {
 		return result, err
 	}

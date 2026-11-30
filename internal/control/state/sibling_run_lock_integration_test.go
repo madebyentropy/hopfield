@@ -162,7 +162,7 @@ func TestIntegrationConnectorPeerListQueuesBehindServiceEdit(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, edit)
-	if err := queueRunWriter(ctx, edit, f.service.ID); err != nil {
+	if err := lockTestServiceMutation(ctx, edit, f.service.ID); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)

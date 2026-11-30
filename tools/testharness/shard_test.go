@@ -107,7 +107,7 @@ func TestEightShardsRefineFourWithoutOmittingOrReassigningTests(t *testing.T) {
 }
 
 func TestShardDiscoveryAndExecutionPreserveFlagsAndExclusions(t *testing.T) {
-	prepared, err := prepareTests(t.Context(), ".", []string{"go", "test", "-race", "-v", "./testdata/shards", "-run", "^Test", "-skip=^TestIgnored$", "-count=1", "-args", "-tnl-probe=kept"})
+	prepared, err := prepareTests(t.Context(), ".", []string{"go", "test", "-race", "-v", "./testdata/shards", "-run", "^Test", "-skip=^TestIgnored$", "-count=2", "-shuffle=19", "-args", "-tnl-probe=kept"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +131,9 @@ func TestShardDiscoveryAndExecutionPreserveFlagsAndExclusions(t *testing.T) {
 		if err != nil {
 			t.Fatalf("run shard %s: %v\n%s", shard, err, output)
 		}
+		if !strings.Contains(string(output), "-test.shuffle 19\n") {
+			t.Fatalf("shard %s lost its shuffle seed:\n%s", shard, output)
+		}
 		for line := range strings.SplitSeq(string(output), "\n") {
 			if name, ok := strings.CutPrefix(line, "=== RUN   "); ok {
 				seen[name]++
@@ -144,7 +147,7 @@ func TestShardDiscoveryAndExecutionPreserveFlagsAndExclusions(t *testing.T) {
 		t.Fatalf("prepared artifacts remain: %v", err)
 	}
 	for _, name := range []string{"TestAlpha", "TestAlphabet", "TestBeta", "TestGamma"} {
-		if seen[name] != 1 {
+		if seen[name] != 2 {
 			t.Fatalf("test %s executed %d times", name, seen[name])
 		}
 	}

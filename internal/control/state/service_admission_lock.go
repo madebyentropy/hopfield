@@ -23,6 +23,10 @@ func lockEnabledService(ctx context.Context, tx pgx.Tx, id string) error {
 // team or trial before the saved service and any run, publisher, or grant.
 // expiration and deletion use this same order without requiring a live service.
 func lockServiceOwner(ctx context.Context, tx pgx.Tx, id string) error {
+	return lockServiceOwnerForOperation(ctx, tx, id, false)
+}
+
+func lockServiceOwnerForOperation(ctx context.Context, tx pgx.Tx, id string, mutation bool) error {
 	var teamID, guestID pgtype.Text
 	err := tx.QueryRow(ctx, `SELECT team_id,guest_id FROM control.services WHERE id=$1`, id).Scan(&teamID, &guestID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -37,7 +41,11 @@ func lockServiceOwner(ctx context.Context, tx pgx.Tx, id string) error {
 	} else if teamID.Valid && !guestID.Valid {
 		// queue with authority writers before taking the team row, so repeated
 		// service admissions cannot keep bypassing a waiting mutation.
-		locked, err = controlstatedb.New(tx).LockLocalTeamForSession(ctx, teamID.String)
+		guard := controlstatedb.New(tx).LockLocalTeamForSession
+		if mutation {
+			guard = controlstatedb.New(tx).LockLocalTeamForMutation
+		}
+		locked, err = guard(ctx, teamID.String)
 	} else {
 		return ErrServiceAccess
 	}
@@ -113,13 +121,6 @@ func queueRunWriter(ctx context.Context, tx pgx.Tx, id string) error {
 	return err
 }
 
-func lockServiceForPublication(ctx context.Context, tx pgx.Tx, id string) error {
-	if err := queueRunWriter(ctx, tx, id); err != nil {
-		return err
-	}
-	return lockEnabledService(ctx, tx, id)
-}
-
 // preparation changes the run counter, not service authority. FOR UPDATE would
 // mark the old tuple key-updated and invalidate a waiting repeatable-read policy
 // observation's FOR KEY SHARE even though its policy facts did not change.
@@ -138,17 +139,20 @@ func lockServiceForRunPreparation(ctx context.Context, tx pgx.Tx, id string) err
 	return publisherLookupError(err, ErrServiceAccess)
 }
 
-// run operations share the service row but still queue behind service edits and
-// capacity writers. the caller locks the particular run before changing it.
+// run operations protect service authority without joining preparation's queue
+// or excluding its non-key counter update. authority writers take the exclusive
+// owner guard or service FOR UPDATE, including previous serving binaries.
+// callers then observe or mutate only their exact run.
+//
+//go:embed batch/lock_service_run_authority.sql
+var lockServiceRunAuthoritySQL string
+
 func lockServiceForRun(ctx context.Context, tx pgx.Tx, id string) error {
 	if err := lockServiceOwner(ctx, tx, id); err != nil {
 		return err
 	}
-	if err := queueRunReader(ctx, tx, id); err != nil {
-		return err
-	}
 	var found string
-	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id=$1 AND enabled AND deleted_at IS NULL FOR SHARE`, id).Scan(&found)
+	err := tx.QueryRow(ctx, lockServiceRunAuthoritySQL, id).Scan(&found)
 	return publisherLookupError(err, ErrServiceAccess)
 }
 
@@ -160,27 +164,6 @@ func lockPublicServiceVisitorCapacity(ctx context.Context, tx pgx.Tx, id string)
 	}
 	var found string
 	err := tx.QueryRow(ctx, `SELECT id FROM control.services WHERE id = $1 AND enabled AND deleted_at IS NULL FOR NO KEY UPDATE`, id).Scan(&found)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ErrServiceAccess
-	}
-	return err
-}
-
-// policy observations do not reserve capacity or extend visitor deadlines.
-// explicit authority writers still exclude them with the service's FOR UPDATE.
-//
-//go:embed batch/lock_publisher_visitor_policy.sql
-var lockPublisherVisitorPolicySQL string
-
-func lockPublisherVisitorPolicy(ctx context.Context, tx pgx.Tx, id string) error {
-	if err := lockServiceOwner(ctx, tx, id); err != nil {
-		return err
-	}
-	if err := queueRunReader(ctx, tx, id); err != nil {
-		return err
-	}
-	var found string
-	err := tx.QueryRow(ctx, lockPublisherVisitorPolicySQL, id).Scan(&found)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrServiceAccess
 	}

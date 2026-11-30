@@ -31,23 +31,6 @@ func readLockedRunEndpoint(row pgx.Row) (serviceRunEndpoint, error) {
 	return endpoint, publisherLookupError(err, ErrServiceAccess)
 }
 
-// this run already holds its owner lock. queue the endpoint read behind
-// publication writers in a separate statement, with a fresh snapshot after
-// the wait. only this renewal's statements share the round trip.
-func (d *Database) lockRenewalEndpoint(ctx context.Context, tx pgx.Tx, service string) (serviceRunEndpoint, error) {
-	var endpoint serviceRunEndpoint
-	b := new(pgx.Batch)
-	b.Queue(queueRunReaderSQL, service)
-	b.Queue(lockServiceRunEndpointSQL, service).QueryRow(func(row pgx.Row) (err error) {
-		endpoint, err = readLockedRunEndpoint(row)
-		return err
-	})
-	query := d.activity.TraceQueryStart(ctx, tx.Conn(), pgx.TraceQueryStartData{SQL: lockServiceRunEndpointSQL})
-	err := tx.SendBatch(ctx, b).Close()
-	d.activity.TraceQueryEnd(query, tx.Conn(), pgx.TraceQueryEndData{Err: err})
-	return endpoint, err
-}
-
 // the starting candidate is only for a guest's first readiness. the shared
 // readiness operation also requires two current connections before committing.
 func serviceRunEndpointReadiness(ctx context.Context, tx pgx.Tx, endpoint serviceRunEndpoint, run controlstatedb.ControlServiceRun, now time.Time, firstGuest bool) (controlstatedb.ServiceRunPublicEndpointReadyRow, error) {

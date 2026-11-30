@@ -81,15 +81,16 @@ func classifyPublisherWatchError(err error) error {
 }
 
 func (d *Database) authorizeConnectorPeerWatch(ctx context.Context, serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "authorize connector peer watch", &retErr)()
-	if err := lockPublisherVisitorPolicy(ctx, tx, serviceID); err != nil {
+	if err := lockServiceForRun(ctx, tx, serviceID); err != nil {
 		return err
 	}
-	run, err := d.serviceRunObservationAuthorization(ctx, tx, controlstatedb.New(tx), serviceID, runID, token, now)
+	run, err := d.serviceRunObservationAuthorization(ctx, tx, controlstatedb.New(tx), serviceID, runID, token, clock)
 	if err != nil {
 		return err
 	}

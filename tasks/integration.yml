@@ -45,12 +45,14 @@ tasks:
       - go -C tools/testharness run . postgres -- go test -race -v {{.PACKAGES}} -run='{{.RUN}}' -count=1 -timeout=8m -args -tnl-test-tier=integration
 
   state:shard:
-    desc: Check control state with disposable PostgreSQL (optional SHARD=1/8)
+    desc: Check control state with disposable PostgreSQL (optional SHARD=1/8, COUNT=1, FLAGS)
     vars:
       SHARD: '{{default "1/1" .SHARD}}'
       RUN: '{{default "^TestIntegration" .RUN}}'
+      COUNT: '{{default "1" .COUNT}}'
+      FLAGS: '{{default "" .FLAGS}}'
     cmds:
-      - go -C tools/testharness run . --tnl-test-shard='{{.SHARD}}' postgres -- go test -race -v ./internal/control/state -run='{{.RUN}}' -count=1 -timeout=8m -args -tnl-test-tier=integration
+      - go -C tools/testharness run . --tnl-test-shard='{{.SHARD}}' postgres -- go test -race -v {{.FLAGS}} ./internal/control/state -run='{{.RUN}}' -count={{.COUNT}} -timeout=8m -args -tnl-test-tier=integration
 
   runtime:
     desc: Check separated and standalone runtime boundaries with disposable PostgreSQL and Pebble

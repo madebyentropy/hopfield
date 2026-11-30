@@ -23,7 +23,7 @@ func policyObservation(t *testing.T, d *Database, scope visitorscope.Scope, afte
 		t.Fatal(err)
 	}
 	defer tx.Rollback(t.Context())
-	result, err := d.readVisitorPolicy(t.Context(), tx, scope, after, time.Now())
+	result, err := d.readVisitorPolicy(t.Context(), tx, scope, after, newAuthorizationClock(time.Now()))
 	if err != nil {
 		t.Fatal(err)
 	}

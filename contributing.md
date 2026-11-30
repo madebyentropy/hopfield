@@ -66,6 +66,23 @@ For example, to check PostgreSQL migrations:
 mise exec -- task go:test:integration:state:shard RUN='^TestIntegration.*Migration'
 ```
 
+For repeated PostgreSQL interleavings, add `COUNT=10 FLAGS='-shuffle=on'`.
+The state target already enables the race detector and owns its disposable database.
+
+For complete shared-service publisher workflows:
+
+```sh
+mise exec -- task go:test:load:database RUN='^TestLoadSharedPublisherCompleteWorkflow$' WORKFLOWS=32 DELAY=5ms
+```
+
+`WORKFLOWS` and `START_PARALLEL` default to 32. The burst and paired-cohort
+cases keep watches and renewals running across sibling startup and replacement.
+`CONTROLS` selects one or two serving pools; `POOL_CONNS` selects 8, 16, or 32
+connections per pool while lifecycle admission stays at six calls per control.
+`DELAY` adds time after each successful database command; it does not emulate
+network RTT. State comparisons share one bounded pass per control. Separate HTTP
+integration covers actual request batching; neither suite qualifies visitor transport.
+
 ## edit generated sources
 
 Edit the source, then regenerate and format:

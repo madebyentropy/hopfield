@@ -54,7 +54,7 @@ func TestIntegrationStorageRotationServiceHTTPIPPolicy(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback(ctx)
-		result, err := db.readVisitorPolicy(ctx, tx, scope, 0, now)
+		result, err := db.readVisitorPolicy(ctx, tx, scope, 0, newAuthorizationClock(now))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -302,7 +302,7 @@ func TestIntegrationSignedInServiceHTTPIPPolicySurvivesStorageKeyRotation(t *tes
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	result, err := reopened.readVisitorPolicy(ctx, tx, scope, 0, now)
+	result, err := reopened.readVisitorPolicy(ctx, tx, scope, 0, newAuthorizationClock(now))
 	if err != nil {
 		t.Fatal(err)
 	}
