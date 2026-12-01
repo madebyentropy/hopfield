@@ -70,8 +70,18 @@ func TestNativePublisherRelayChild(t *testing.T) {
 	http.DefaultTransport = transport
 	values := map[string]string{}
 	args := flag.Args()
-	for i := 3; i+1 < len(args); i += 2 {
+	if len(args) > 0 && args[0] == "--no-telemetry" {
+		args = args[1:]
+	}
+	if len(args) < 2 || args[0] != "runtime" || args[1] != "publisher" || len(args)%2 != 0 {
+		os.Exit(1)
+	}
+	for i := 2; i+1 < len(args); i += 2 {
 		values[args[i]] = args[i+1]
+	}
+	// a malformed fixture invocation must never fall back to a public server.
+	if values["--control-url"] != topology.ControlURL || values["--instance"] == "" {
+		os.Exit(1)
 	}
 	err = publisherlocal.ServeSDKPublisher(t.Context(), publisherlocal.Options{
 		Directory: ".", StateDir: os.Getenv("TNL_STATE_DIR"),

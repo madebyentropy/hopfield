@@ -190,7 +190,7 @@ func EnsureOwner(ctx context.Context, project clientproject.Project, root string
 	command := exec.Command(executable, "runtime", "serve", "--directory", project.Root, "--state-dir", root, "--snapshot-stdin")
 	command.Env = observability.LaunchEnvironment(ctx, os.Environ())
 	command.Stdin = bytes.NewReader(snapshot)
-	command.Stderr = os.Stderr
+	command.Stderr = ownerDiagnostics(os.Stderr)
 	if err := command.Start(); err != nil {
 		return publisherprotocol.Endpoint{}, err
 	}
@@ -217,6 +217,16 @@ func EnsureOwner(ctx context.Context, project clientproject.Project, root string
 		case <-ticker.C:
 		}
 	}
+}
+
+// an owner outlives its launcher. keep terminal/file diagnostics, but never hold
+// a captured stderr pipe or socket open after the launcher exits.
+func ownerDiagnostics(stderr *os.File) io.Writer {
+	info, err := stderr.Stat()
+	if err != nil || info.Mode()&(os.ModeNamedPipe|os.ModeSocket) != 0 {
+		return nil
+	}
+	return stderr
 }
 
 func OwnerEndpoint(ctx context.Context, options Options) (publisherprotocol.Endpoint, error) {

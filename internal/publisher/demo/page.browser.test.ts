@@ -58,12 +58,14 @@ test.each([320, 390, 1440])(
       await expect.poll(() => button.textContent()).toBe("pinging...");
       expect(await button.isDisabled()).toBe(true);
       expect(await button.getAttribute("aria-busy")).toBe("true");
-      expect(
-        await button.evaluate((node) => {
-          const style = getComputedStyle(node);
-          return [style.color, style.borderColor, style.backgroundColor];
-        }),
-      ).toEqual(initialStyle);
+      await expect
+        .poll(() =>
+          button.evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [style.color, style.borderColor, style.backgroundColor];
+          }),
+        )
+        .toEqual(initialStyle);
       await button.evaluate((node: HTMLButtonElement) => node.click());
       expect(pingRequests).toBe(1);
       ping.resolve();

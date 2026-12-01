@@ -30,6 +30,10 @@ func collectorForTest(t *testing.T, cfg Config) *Collector {
 		cfg.ServerURL = naming.DefaultControlURL
 	}
 	cfg.Notice = func(string) error { return nil }
+	if cfg.Metadata == nil {
+		// usage fixtures select development explicitly, even on a CI runner.
+		cfg.Metadata = &api.Client{Version: "test", Os: "linux", Arch: "arm64"}
+	}
 	// the optional collector's short setup budget is not a schema-creation
 	// benchmark. prepare native state before starting the collector under -race.
 	state, err := clientstate.OpenWithOptions(t.Context(), cfg.Root, clientstate.OpenOptions{Protection: cfg.Protection})

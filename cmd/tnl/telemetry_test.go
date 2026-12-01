@@ -38,6 +38,7 @@ func recordTelemetry(t *testing.T) *recordingTelemetry {
 
 func (r *recordingTelemetry) factory(config clienttelemetry.Config) *clienttelemetry.Collector {
 	r.t.Helper()
+	config.Metadata = &api.Client{Version: "test", Os: "linux", Arch: "arm64"}
 	state, err := clientstate.OpenWithOptions(r.t.Context(), config.Root, clientstate.OpenOptions{Protection: config.Protection})
 	if err != nil {
 		r.t.Fatal(err)
