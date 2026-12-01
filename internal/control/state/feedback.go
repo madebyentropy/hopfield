@@ -113,8 +113,11 @@ func (d *Database) AuthorizeReviewerFeedback(ctx context.Context, auth ServiceHT
 	if err != nil {
 		return result, err
 	}
-	// reads preserve visitor access without requiring feedback author eligibility.
-	// writes always derive the author from the checked browser sign-in.
+	// reading requires a verified browser identity; the author policy only
+	// restricts writes, so signed-in nonmembers can still read through a share.
+	if checked.identityID == "" {
+		return result, ErrVisitorSignIn
+	}
 	if operation != "read" {
 		if err = requireFeedbackAuthor(ctx, q, scope.TeamID.String, scope.GuestID.String, checked); err != nil {
 			return result, err

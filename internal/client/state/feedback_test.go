@@ -440,6 +440,33 @@ func TestFeedbackRejectsUnboundAuthorAndDecisionBeforePersistence(t *testing.T) 
 	}
 }
 
+func TestFeedbackReadsRejectAnonymousAndUnverifiedDecisions(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	thread, err := f.local.Create(t.Context(), feedbackService, feedbackRun, "read-policy", f.report(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, verified := range []bool{false, true} {
+		f.local.authorize = func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+			a, err := f.authorize(ctx, service, operation)
+			a.Author.Verified = verified
+			if verified {
+				a.Author.IdentityId = nil
+			}
+			return a, err
+		}
+		if _, err := f.local.List(t.Context(), feedbackService, "", "", ""); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision listed feedback", err)
+		}
+		if _, err := f.local.GetFeedbackThread(t.Context(), thread.Id); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision read a thread", err)
+		}
+		if _, err := f.local.Events(t.Context(), feedbackService, thread.Id, 0); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision read events", err)
+		}
+	}
+}
+
 func TestFeedbackDemoCleanupAndRetainedProjectContent(t *testing.T) {
 	f := newLocalFeedbackFixture(t)
 	ctx := t.Context()

@@ -80,6 +80,7 @@ func (f *feedbackRuntime) handle(response http.ResponseWriter, request *http.Req
 		return true
 	}
 	if request.Method == http.MethodGet && request.URL.Path == "/__tnl/feedback/jetbrains-mono.woff2" {
+		// cached, immutable toolbar scripts from earlier releases still use this.
 		response.Header().Set("Content-Type", "font/woff2")
 		response.Header().Set("Cache-Control", "public, max-age=3600")
 		_, _ = response.Write(browserfonts.Latin)
@@ -97,10 +98,6 @@ func (f *feedbackRuntime) handle(response http.ResponseWriter, request *http.Req
 	}
 	response.Header().Set("Cache-Control", "no-store")
 	response.Header().Set("Referrer-Policy", "no-referrer")
-	if request.URL.Path == "/__tnl/feedback/evidence" && request.Method == http.MethodGet {
-		httpjson.Write(response, http.StatusOK, publisherv1.BrowserFeedbackEvidence{SchemaVersion: 1, FailedRequests: f.evidenceForBrowser(request)})
-		return true
-	}
 	f.handlerOnce.Do(func() { f.handler = newFeedbackHandler(f) })
 	request = request.WithContext(context.WithValue(request.Context(), feedbackAccessContextKey{}, access))
 	f.handler.ServeHTTP(response, request)

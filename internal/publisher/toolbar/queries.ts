@@ -85,6 +85,7 @@ export function useConversation(api: FeedbackAPI, id: string) {
       key: string;
     }) => api.append(id, type, text, retryKey, signal),
     onSuccess: (event) => {
+      if (signal.aborted) return;
       client.setQueryData<Conversation>(key, (previous) =>
         previous
           ? {
@@ -117,12 +118,13 @@ export function useConversation(api: FeedbackAPI, id: string) {
       );
       void client.invalidateQueries({ queryKey: ["feedback-page"] });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: key }),
+    onSettled: () => (signal.aborted ? undefined : client.invalidateQueries({ queryKey: key })),
   });
   const history = useMutation({
     onMutate: () => client.cancelQueries({ queryKey: key }),
     mutationFn: (cursor: string) => api.events(id, cursor, signal),
-    onSuccess: (page) =>
+    onSuccess: (page) => {
+      if (signal.aborted) return;
       client.setQueryData<Conversation>(key, (previous) =>
         previous
           ? {
@@ -131,7 +133,8 @@ export function useConversation(api: FeedbackAPI, id: string) {
               olderCursor: page.next_cursor,
             }
           : previous,
-      ),
+      );
+    },
   });
   return { query, append, history };
 }

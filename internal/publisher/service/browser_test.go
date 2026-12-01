@@ -16,6 +16,7 @@ import (
 	"time"
 
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
@@ -26,6 +27,95 @@ import (
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
+
+func TestServiceBrowserDenialOffersManualSignInWithoutRedirecting(t *testing.T) {
+	for _, kind := range []string{"navigation", "fetch", "plain", "post", "head", "login disabled", "explicit credential"} {
+		t.Run(kind, func(t *testing.T) {
+			var forwarded atomic.Int64
+			client, _, _, _ := serviceHTTPConfiguredFixture(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+				forwarded.Add(1)
+			}), false, false, func(f *HTTP) {
+				f.BrowserLoginAvailable = new(kind != "login disabled")
+				f.browser = &httpaccess.Browser{Subject: f.Subject, Client: f.Control,
+					RunID: f.RunID, Number: f.Number, Token: f.Token, Hostname: f.Hostname,
+					ControlURL: "https://control.example.test"}
+			})
+			client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+			path := "/settings?tab=profile&next=%2Fdashboard"
+			request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://preview.example.test"+path, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			request.Header.Set("Accept", "text/html")
+			request.Header.Set("Sec-Fetch-Mode", "navigate")
+			request.Header.Set("Sec-Fetch-Dest", "document")
+			request.AddCookie(&http.Cookie{Name: httpaccess.LoginAttemptCookieName, Value: "1"})
+			switch kind {
+			case "fetch":
+				request.Header.Set("Sec-Fetch-Mode", "cors")
+			case "plain":
+				request.Header.Set("Accept", "application/json")
+			case "post":
+				request.Method = http.MethodPost
+			case "head":
+				request.Method = http.MethodHead
+			case "explicit credential":
+				request.Header.Set(httpaccess.VisitorTokenHeader, "invalid")
+			}
+			response, err := client.Do(request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			body, err := io.ReadAll(response.Body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if response.StatusCode != http.StatusForbidden || response.Header.Get("Location") != "" ||
+				response.Header.Get("Tnl-Error-Code") != string(diagnostic.VisitorAccessDenied) ||
+				response.Header.Get("Cache-Control") != "no-store" || len(response.Cookies()) != 0 || forwarded.Load() != 0 {
+				t.Fatal("manual recovery changed access, redirects, cookies, or diagnostics", response.StatusCode, response.Header)
+			}
+			if kind != "navigation" {
+				if strings.Contains(string(body), "sign in again") || strings.Contains(string(body), "switch account") {
+					t.Fatal("non-browser denial offered account recovery")
+				}
+				return
+			}
+			for _, fragment := range []string{
+				`href="/__tnl/team/login?return=` + url.QueryEscape(path) + `">sign in again</a>`,
+				`href="/__tnl/team/login?return=` + url.QueryEscape(path) + `&amp;switch=1">switch account</a>`,
+				diagnostic.HelpURL(diagnostic.VisitorAccessDenied, ""),
+			} {
+				if !strings.Contains(string(body), fragment) {
+					t.Fatalf("browser denial is missing %q", fragment)
+				}
+			}
+			for _, switchAccount := range []bool{false, true} {
+				location := "https://preview.example.test/__tnl/team/login?return=" + url.QueryEscape(path)
+				if switchAccount {
+					location += "&switch=1"
+				}
+				login, err := http.NewRequestWithContext(t.Context(), http.MethodGet, location, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				next, err := client.Do(login)
+				if err != nil {
+					t.Fatal(err)
+				}
+				_, readErr := io.Copy(io.Discard, next.Body)
+				next.Body.Close()
+				redirect, parseErr := url.Parse(next.Header.Get("Location"))
+				if readErr != nil || parseErr != nil || next.StatusCode != http.StatusSeeOther ||
+					redirect.Host != "control.example.test" || redirect.Query().Get("return_path") != path ||
+					(redirect.Query().Get("switch_account") == "true") != switchAccount {
+					t.Fatal("manual recovery did not reach the matching control sign-in", next.StatusCode, next.Header)
+				}
+			}
+		})
+	}
+}
 
 type serviceBrowserControl struct {
 	HTTPControl

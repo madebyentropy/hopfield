@@ -297,10 +297,11 @@ func (f HTTP) Forward(ctx context.Context, client *tls.Conn, target servicestrea
 			_, guard, guarded, err := httpaccess.AuthorizeRequest(w, r, f.Policy, tokens)
 			if err != nil {
 				reason = "authorization"
-				if f.browser.RedirectRestricted(w, r, f.BrowserLoginAvailable != nil && *f.BrowserLoginAvailable) {
+				loginAvailable := f.BrowserLoginAvailable != nil && *f.BrowserLoginAvailable
+				if f.browser.RedirectRestricted(w, r, loginAvailable) {
 					return
 				}
-				servicestream.DenyHTTP(w, r, servicestream.HTTPDecisionStatus(err))
+				servicestream.DenyHTTP(w, r, servicestream.HTTPDecisionStatus(err), f.browser.RestrictedActions(r, loginAvailable)...)
 				return
 			}
 			defer guard.Finish()

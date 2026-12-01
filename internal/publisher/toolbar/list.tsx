@@ -1,7 +1,7 @@
 import { usePageFeedback } from "./queries.ts";
 import type { FeedbackAPI } from "./api.ts";
 import type { Summary } from "./model.ts";
-import { supportedAnchor } from "./anchors.ts";
+import { relativeTime } from "./time.ts";
 
 export type ListFilters = { pages: "current" | "all"; state: "open" | "resolved" | "all" };
 
@@ -35,7 +35,7 @@ export function FeedbackList({
     <section aria-label="Feedback list">
       <div class="list-filters">
         <label>
-          pages
+          Pages
           <select
             value={filters.pages}
             onChange={(event) =>
@@ -45,12 +45,12 @@ export function FeedbackList({
               })
             }
           >
-            <option value="current">this page</option>
-            <option value="all">all pages</option>
+            <option value="current">This page</option>
+            <option value="all">All pages</option>
           </select>
         </label>
         <label>
-          status
+          Status
           <select
             value={filters.state}
             onChange={(event) =>
@@ -65,49 +65,51 @@ export function FeedbackList({
               })
             }
           >
-            <option value="open">open</option>
-            <option value="resolved">resolved</option>
-            <option value="all">all</option>
+            <option value="open">Open</option>
+            <option value="resolved">Resolved</option>
+            <option value="all">All</option>
           </select>
         </label>
       </div>
       {query.isPending && <p role="status">loading feedback…</p>}
-      {query.error && <p role="status">{safeFeedbackMessage(query.error)}</p>}
+      {query.error && (
+        <p role="status">
+          {safeFeedbackMessage(query.error)}
+          <button type="button" onClick={() => void query.refetch()}>
+            Retry
+          </button>
+        </p>
+      )}
       {!query.isPending && !query.error && !threads.length && (
         <p class="muted">no feedback here yet</p>
       )}
       <ul class="feedback-cards">
         {threads.map((thread) => (
           <li key={thread.id}>
-            <div class="comment-meta">
-              <span>
-                {thread.report.author?.display_name ?? "anonymous"}
-                {thread.report.author && !thread.report.author.verified && (
-                  <small> · unverified</small>
-                )}
-              </span>
-              <time dateTime={thread.report.created_at}>
-                {new Date(thread.report.created_at).toLocaleString()}
-              </time>
-            </div>
-            {supportedAnchor(thread.anchor)?.selection && (
-              <blockquote>{supportedAnchor(thread.anchor)?.selection?.text}</blockquote>
-            )}
-            <p>{thread.report.text}</p>
-            <small>
-              {thread.scope.page_title || thread.scope.page_path} · {thread.message_count}{" "}
-              {thread.message_count === "1" ? "message" : "messages"}
-            </small>
-            <div class="card-actions">
-              <span class="muted">{thread.state}</span>
-              <button
-                type="button"
-                aria-label={`View ${thread.report.text}`}
-                onClick={() => select(thread, threads)}
-              >
-                view
-              </button>
-            </div>
+            <button
+              type="button"
+              class="feedback-row"
+              aria-label={`View ${thread.report.text}`}
+              onClick={() => select(thread, threads)}
+            >
+              <div class="comment-meta">
+                <span>
+                  {thread.report.author?.display_name ?? "anonymous"}
+                  {thread.report.author && !thread.report.author.verified && (
+                    <small> · unverified</small>
+                  )}
+                </span>
+                <time dateTime={thread.report.created_at}>
+                  {relativeTime(thread.report.created_at)}
+                </time>
+              </div>
+              <p>{thread.report.text}</p>
+              <small>
+                {filters.pages === "all" &&
+                  `${thread.scope.page_title || thread.scope.page_path} · `}
+                {thread.message_count} {thread.message_count === "1" ? "message" : "messages"}
+              </small>
+            </button>
           </li>
         ))}
       </ul>

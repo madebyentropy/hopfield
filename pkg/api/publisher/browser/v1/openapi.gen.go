@@ -143,6 +143,16 @@ type BrowserFeedbackReportRequest struct {
 	Text          string                           `json:"text"`
 }
 
+// BrowserFeedbackSession defines model for BrowserFeedbackSession.
+type BrowserFeedbackSession struct {
+	DisplayName  *string                `json:"display_name,omitempty"`
+	IdentityId   *string                `json:"identity_id,omitempty"`
+	ReadAllowed  bool                   `json:"read_allowed"`
+	ServiceId    externalRef0.ServiceID `json:"service_id"`
+	SignedIn     bool                   `json:"signed_in"`
+	WriteAllowed bool                   `json:"write_allowed"`
+}
+
 // FeedbackID defines model for FeedbackID.
 type FeedbackID = externalRef0.FeedbackID
 
@@ -287,10 +297,17 @@ type ClientInterface interface {
 
 	// GetBrowserFeedbackEvidence Read this browser's recent failed-request trail
 	//
-	// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access.
+	// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access. A verified browser sign-in and current feedback read permission are required.
 	//
 	// Corresponds with GET /__tnl/feedback/evidence (the `GetBrowserFeedbackEvidence` operationId).
 	GetBrowserFeedbackEvidence(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetBrowserFeedbackSession Check the current feedback identity and capabilities
+	//
+	// Control checks the browser sign-in and current preview access. These capabilities are UI hints, not credentials. Each feedback operation rechecks authorization. No comments, counts, or credentials are returned.
+	//
+	// Corresponds with GET /__tnl/feedback/session (the `GetBrowserFeedbackSession` operationId).
+	GetBrowserFeedbackSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetBrowserFeedbackThread Read the immutable report and current thread state
 	//
@@ -399,11 +416,28 @@ func (c *Client) CreateBrowserFeedbackReport(ctx context.Context, params *Create
 
 // GetBrowserFeedbackEvidence Read this browser's recent failed-request trail
 //
-// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access.
+// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access. A verified browser sign-in and current feedback read permission are required.
 //
 // Corresponds with GET /__tnl/feedback/evidence (the `GetBrowserFeedbackEvidence` operationId).
 func (c *Client) GetBrowserFeedbackEvidence(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetBrowserFeedbackEvidenceRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBrowserFeedbackSession Check the current feedback identity and capabilities
+//
+// Control checks the browser sign-in and current preview access. These capabilities are UI hints, not credentials. Each feedback operation rechecks authorization. No comments, counts, or credentials are returned.
+//
+// Corresponds with GET /__tnl/feedback/session (the `GetBrowserFeedbackSession` operationId).
+func (c *Client) GetBrowserFeedbackSession(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBrowserFeedbackSessionRequest(c.Server)
 	if err != nil {
 		return nil, err
 	}
@@ -671,6 +705,33 @@ func NewGetBrowserFeedbackEvidenceRequest(server string) (*http.Request, error) 
 	return req, nil
 }
 
+// NewGetBrowserFeedbackSessionRequest constructs an http.Request for the GetBrowserFeedbackSession method
+func NewGetBrowserFeedbackSessionRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/__tnl/feedback/session")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetBrowserFeedbackThreadRequest constructs an http.Request for the GetBrowserFeedbackThread method
 func NewGetBrowserFeedbackThreadRequest(server string, feedbackId FeedbackID) (*http.Request, error) {
 	var err error
@@ -908,12 +969,21 @@ type ClientWithResponsesInterface interface {
 
 	// GetBrowserFeedbackEvidenceWithResponse Read this browser's recent failed-request trail
 	//
-	// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access.
+	// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access. A verified browser sign-in and current feedback read permission are required.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with GET /__tnl/feedback/evidence (the `GetBrowserFeedbackEvidence` operationId).
 	GetBrowserFeedbackEvidenceWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetBrowserFeedbackEvidenceResponse, error)
+
+	// GetBrowserFeedbackSessionWithResponse Check the current feedback identity and capabilities
+	//
+	// Control checks the browser sign-in and current preview access. These capabilities are UI hints, not credentials. Each feedback operation rechecks authorization. No comments, counts, or credentials are returned.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /__tnl/feedback/session (the `GetBrowserFeedbackSession` operationId).
+	GetBrowserFeedbackSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetBrowserFeedbackSessionResponse, error)
 
 	// GetBrowserFeedbackThreadWithResponse Read the immutable report and current thread state
 	//
@@ -1123,6 +1193,47 @@ func (r GetBrowserFeedbackEvidenceResponse) ContentType() string {
 	return ""
 }
 
+type GetBrowserFeedbackSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *BrowserFeedbackSession
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBrowserFeedbackSessionResponse) GetJSON200() *BrowserFeedbackSession {
+	return r.JSON200
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBrowserFeedbackSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBrowserFeedbackSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBrowserFeedbackSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBrowserFeedbackSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetBrowserFeedbackThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1308,7 +1419,7 @@ func (c *ClientWithResponses) CreateBrowserFeedbackReportWithResponse(ctx contex
 
 // GetBrowserFeedbackEvidenceWithResponse Read this browser's recent failed-request trail
 //
-// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access.
+// Return at most 20 failures from the last 15 minutes, selected by the publisher's HttpOnly __Host-tnl-feedback-browser cookie. Missing or expired browser state returns an empty trail. Only methods, paths, statuses, and bounded durations are included; query strings, headers, and bodies are omitted. This cookie does not grant preview access. A verified browser sign-in and current feedback read permission are required.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1319,6 +1430,21 @@ func (c *ClientWithResponses) GetBrowserFeedbackEvidenceWithResponse(ctx context
 		return nil, err
 	}
 	return ParseGetBrowserFeedbackEvidenceResponse(rsp)
+}
+
+// GetBrowserFeedbackSessionWithResponse Check the current feedback identity and capabilities
+//
+// Control checks the browser sign-in and current preview access. These capabilities are UI hints, not credentials. Each feedback operation rechecks authorization. No comments, counts, or credentials are returned.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /__tnl/feedback/session (the `GetBrowserFeedbackSession` operationId).
+func (c *ClientWithResponses) GetBrowserFeedbackSessionWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetBrowserFeedbackSessionResponse, error) {
+	rsp, err := c.GetBrowserFeedbackSession(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBrowserFeedbackSessionResponse(rsp)
 }
 
 // GetBrowserFeedbackThreadWithResponse Read the immutable report and current thread state
@@ -1492,6 +1618,32 @@ func ParseGetBrowserFeedbackEvidenceResponse(rsp *http.Response) (*GetBrowserFee
 	return response, nil
 }
 
+// ParseGetBrowserFeedbackSessionResponse parses an HTTP response from a GetBrowserFeedbackSessionWithResponse call
+func ParseGetBrowserFeedbackSessionResponse(rsp *http.Response) (*GetBrowserFeedbackSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBrowserFeedbackSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest BrowserFeedbackSession
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetBrowserFeedbackThreadResponse parses an HTTP response from a GetBrowserFeedbackThreadWithResponse call
 func ParseGetBrowserFeedbackThreadResponse(rsp *http.Response) (*GetBrowserFeedbackThreadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -1584,6 +1736,9 @@ type ServerInterface interface {
 	// GetBrowserFeedbackEvidence Read this browser's recent failed-request trail
 	// (GET /__tnl/feedback/evidence)
 	GetBrowserFeedbackEvidence(w http.ResponseWriter, r *http.Request)
+	// GetBrowserFeedbackSession Check the current feedback identity and capabilities
+	// (GET /__tnl/feedback/session)
+	GetBrowserFeedbackSession(w http.ResponseWriter, r *http.Request)
 	// GetBrowserFeedbackThread Read the immutable report and current thread state
 	// (GET /__tnl/feedback/{feedback_id})
 	GetBrowserFeedbackThread(w http.ResponseWriter, r *http.Request, feedbackId FeedbackID)
@@ -1727,6 +1882,20 @@ func (siw *ServerInterfaceWrapper) GetBrowserFeedbackEvidence(w http.ResponseWri
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetBrowserFeedbackEvidence(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetBrowserFeedbackSession operation middleware
+func (siw *ServerInterfaceWrapper) GetBrowserFeedbackSession(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetBrowserFeedbackSession(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -1981,6 +2150,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/__tnl/access", wrapper.GetBrowserAccessStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/__tnl/feedback", wrapper.ListBrowserFeedback)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/__tnl/feedback", wrapper.CreateBrowserFeedbackReport)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/__tnl/feedback/session", wrapper.GetBrowserFeedbackSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/__tnl/feedback/{feedback_id}", wrapper.GetBrowserFeedbackThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/__tnl/feedback/{feedback_id}/events", wrapper.ListBrowserFeedbackEvents)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/__tnl/feedback/{feedback_id}/events", wrapper.AppendBrowserFeedbackEvent)

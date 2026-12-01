@@ -1,4 +1,5 @@
 import { useEffect, useState } from "preact/hooks";
+import { MessageCircle } from "lucide-preact";
 import { capturePoint, captureSelection, restoreAnchor, type AnchorTarget } from "./anchors.ts";
 
 export function Placement({
@@ -10,12 +11,19 @@ export function Placement({
   host: Element;
   picked: (target: AnchorTarget) => void;
 }) {
-  const [point, setPoint] = useState<{ x: number; y: number }>();
+  const [point, setPoint] = useState<{ x: number; y: number; rect?: DOMRect }>();
   useEffect(() => {
     const window = document.defaultView;
     if (!window) return;
     const move = (event: MouseEvent): void => {
-      if (!event.composedPath().includes(host)) setPoint({ x: event.clientX, y: event.clientY });
+      if (!event.composedPath().includes(host))
+        setPoint({
+          x: event.clientX,
+          y: event.clientY,
+          ...(event.target instanceof Element
+            ? { rect: event.target.getBoundingClientRect() }
+            : {}),
+        });
     };
     const click = (event: MouseEvent): void => {
       const selection = document.getSelection();
@@ -38,18 +46,32 @@ export function Placement({
     };
   }, [document, host, picked]);
   return point ? (
-    <span
-      class="placement-cursor"
-      aria-hidden="true"
-      ref={(node) => {
-        if (node) {
-          node.style.left = point.x + "px";
-          node.style.top = point.y + "px";
-        }
-      }}
-    >
-      [+]
-    </span>
+    <>
+      {point.rect && (
+        <span
+          class="highlight"
+          aria-hidden="true"
+          style={{
+            top: point.rect.top,
+            left: point.rect.left,
+            width: point.rect.width,
+            height: point.rect.height,
+          }}
+        />
+      )}
+      <span
+        class="placement-cursor"
+        aria-hidden="true"
+        ref={(node) => {
+          if (node) {
+            node.style.left = point.x + "px";
+            node.style.top = point.y + "px";
+          }
+        }}
+      >
+        <MessageCircle size={18} />
+      </span>
+    </>
   ) : null;
 }
 
@@ -95,7 +117,7 @@ export function SelectionHint({
         setTarget(undefined);
       }}
     >
-      [ comment ]
+      Comment on selection
     </button>
   );
 }

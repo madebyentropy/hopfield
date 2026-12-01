@@ -1,4 +1,16 @@
 schemas:
+  BrowserFeedbackSession:
+    type: object
+    additionalProperties: false
+    required: [signed_in, service_id, read_allowed, write_allowed]
+    properties:
+      signed_in: { type: boolean }
+      service_id:
+        $ref: "../../../../control/public/v1/openapi.yaml#/components/schemas/ServiceID"
+      identity_id: { type: string, minLength: 1, maxLength: 256 }
+      display_name: { type: string, maxLength: 256 }
+      read_allowed: { type: boolean }
+      write_allowed: { type: boolean }
   BrowserFeedbackReportRequest:
     description: Submit feedback with a current signed-in browser session and preview permission. Control derives the verified author; a share or visitor token alone cannot author feedback.
     type: object

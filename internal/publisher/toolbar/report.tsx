@@ -1,86 +1,86 @@
-import { useRef, useState } from "preact/hooks";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import type { FeedbackAPI } from "./api.ts";
-import { mutationKey } from "./async.ts";
+import { Send, Trash2 } from "lucide-preact";
 import { useViewSignal } from "./queries.ts";
-import type { AnchorTarget } from "./anchors.ts";
-import { boundedText } from "./evidence.ts";
+import type { FeedbackAPI } from "./api.ts";
+import type { ReportDraft } from "./drafts.ts";
+import type { Evidence, ReportInput, Thread } from "./model.ts";
 import { EvidenceView } from "./evidence-view.tsx";
-import { FeedbackSignIn } from "./sign-in.tsx";
-import type { Action, Evidence, ReportInput, Thread } from "./model.ts";
+import { FeedbackError, safeFeedbackMessage } from "./errors.ts";
 
 export function ReportForm({
   api,
-  path,
-  document,
-  actions,
-  target,
+  draft,
+  changed,
   saved,
-  cancel,
-  signedIn,
+  discard,
   browserName,
 }: {
   api: FeedbackAPI;
-  path: string;
-  document: Document;
-  actions: () => Action[];
-  target?: AnchorTarget | undefined;
+  draft: ReportDraft;
+  changed: (draft: ReportDraft) => void;
   saved: (thread: Thread) => void;
-  cancel: () => void;
-  signedIn: boolean;
-  browserName?: string | undefined;
+  discard: () => void;
+  browserName: string;
 }) {
-  const [text, setText] = useState("");
-  const [includeActivity, setIncludeActivity] = useState(false);
-  const [activity] = useState(() => actions().slice(-20));
-  const [draftKey] = useState(() => crypto.randomUUID());
-  const key = useRef(mutationKey());
   const signal = useViewSignal();
   const failures = useQuery({
-    queryKey: ["draft-context", draftKey],
-    queryFn: ({ signal }) => api.evidence(signal),
-    enabled: includeActivity,
+    queryKey: ["draft-context", draft.id],
+    queryFn: async ({ signal }) => {
+      const result = await api.evidence(signal);
+      return result;
+    },
+    initialData: draft.failures,
+    enabled: draft.includeActivity && !draft.submission,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
   const evidence: Evidence = {
     schema_version: 1,
-    ...(target?.element ? { element: target.element } : {}),
-    actions: includeActivity ? activity : [],
-    failed_requests: includeActivity ? (failures.data ?? []) : [],
+    ...(draft.target?.element ? { element: draft.target.element } : {}),
+    actions: draft.includeActivity ? draft.actions : [],
+    failed_requests: draft.includeActivity ? (draft.failures ?? failures.data ?? []) : [],
   };
   const send = useMutation({
-    mutationFn: async (input: ReportInput) => {
+    mutationFn: ({ input, key }: { input: ReportInput; key: string }) => {
       if (new TextEncoder().encode(input.text).length > 4000)
         throw new FeedbackError("text_too_long");
-      return api.report(input, key.current(input), signal);
+      return api.report(input, key, signal);
     },
     onSuccess: (thread) => {
       if (!signal.aborted) saved(thread);
     },
   });
+  const ready =
+    !!draft.text.trim() &&
+    !send.isPending &&
+    (!draft.includeActivity || !!draft.submission || !!draft.failures || failures.isSuccess);
   function submit(): void {
-    if (!signedIn) return;
-    send.mutate({
-      schema_version: 1,
-      text: text.trim(),
-      page_path: path,
-      page_title: boundedText(document.title, 256),
-      ...(target ? { anchor: target.anchor } : {}),
-      evidence,
-    });
+    if (!ready) return;
+    const submission = draft.submission ?? {
+      key: crypto.randomUUID(),
+      input: {
+        schema_version: 1 as const,
+        text: draft.text.trim(),
+        page_path: draft.path,
+        page_title: draft.title,
+        ...(draft.target ? { anchor: draft.target.anchor } : {}),
+        evidence,
+      },
+    };
+    changed({ ...draft, failures: failures.data, submission });
+    send.mutate(submission);
   }
   return (
     <section aria-label="New feedback">
-      {target?.anchor.selection && (
-        <blockquote>
-          <p>{target.anchor.selection.text}</p>
-        </blockquote>
+      <div class="comment-meta">
+        <strong>{browserName}</strong>
+        <span>{draft.target ? "Pinned comment" : "On this page"}</span>
+      </div>
+      {draft.target?.anchor.selection && (
+        <blockquote>{draft.target.anchor.selection.text}</blockquote>
       )}
-      {!target && <small>on this page</small>}
       {send.error && <p role="alert">{safeFeedbackMessage(send.error)}</p>}
-      <FeedbackSignIn error={send.error} path={path} required={!signedIn} />
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -95,42 +95,59 @@ export function ReportForm({
               required
               maxLength={4000}
               placeholder="Leave feedback…"
-              value={text}
-              onInput={(event) => setText(event.currentTarget.value)}
+              value={draft.text}
+              onInput={(event) =>
+                changed({ ...draft, text: event.currentTarget.value, submission: undefined })
+              }
+              onKeyDown={(event) => {
+                if (
+                  event.key === "Enter" &&
+                  (event.metaKey || event.ctrlKey) &&
+                  !event.isComposing
+                ) {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
             />
           </label>
-          {signedIn && browserName && <small>posting as {browserName}</small>}
-          <EvidenceView evidence={evidence} />
+          <EvidenceView evidence={draft.submission?.input.evidence ?? evidence} />
           <label class="activity-choice">
             <input
               type="checkbox"
-              checked={includeActivity}
-              onChange={(event) => setIncludeActivity(event.currentTarget.checked)}
+              checked={draft.includeActivity}
+              onChange={(event) =>
+                changed({
+                  ...draft,
+                  includeActivity: event.currentTarget.checked,
+                  submission: undefined,
+                })
+              }
             />
             Include activity
           </label>
-          {includeActivity && (
+          {draft.includeActivity && (
             <small>
               Review context before sharing. Labels and paths may contain sensitive text.
             </small>
           )}
-          {includeActivity && failures.isPending && <small>loading request context…</small>}
-          {includeActivity && failures.error && (
-            <small>request context unavailable; omit activity to send</small>
+          {draft.includeActivity && failures.isPending && <small>Loading request context…</small>}
+          {draft.includeActivity && failures.error && (
+            <p role="status">
+              Request context unavailable.
+              <button type="button" onClick={() => void failures.refetch()}>
+                Retry
+              </button>
+            </p>
           )}
           <div class="composer-actions">
-            <button type="button" onClick={cancel}>
-              cancel
+            <button type="button" class="text-button" onClick={discard}>
+              <Trash2 size={14} />
+              Discard
             </button>
-            <button
-              type="submit"
-              disabled={
-                !signedIn ||
-                !text.trim() ||
-                (includeActivity && (failures.isPending || failures.isError))
-              }
-            >
-              {send.isPending ? "sending…" : "send feedback"}
+            <button type="submit" class="primary" disabled={!ready}>
+              <Send size={14} />
+              {send.isPending ? "Sending…" : "Send feedback"}
             </button>
           </div>
         </fieldset>
@@ -138,4 +155,3 @@ export function ReportForm({
     </section>
   );
 }
-import { FeedbackError, safeFeedbackMessage } from "./errors.ts";

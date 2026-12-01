@@ -12,6 +12,8 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+
+	"github.com/tnldotdev/tnl/internal/browserpage"
 )
 
 type diagnosticAs struct{ value *Error }
@@ -223,3 +225,36 @@ func TestWriteHTTPNegotiatesRepresentation(t *testing.T) {
 type shortWriter struct{}
 
 func (shortWriter) Write(payload []byte) (int, error) { return len(payload) - 1, nil }
+
+func TestHTTPActionsPreserveDiagnosticAndMachineRepresentations(t *testing.T) {
+	action := browserpage.Action{Label: "sign in again", URL: "/__tnl/team/login?return=%2F"}
+	for _, accept := range []string{"text/html", "text/plain", "*/*", "application/json", "text/html;q=0"} {
+		t.Run(accept, func(t *testing.T) {
+			request := httptest.NewRequest(http.MethodGet, "https://service.example.test/", nil)
+			request.Header.Set("Accept", accept)
+			original := httptest.NewRecorder()
+			WriteHTTP(original, request, VisitorAccessDenied, "")
+			response := httptest.NewRecorder()
+			WriteHTTP(response, request, VisitorAccessDenied, "", action)
+			if response.Code != original.Code || response.Header().Get("Tnl-Error-Code") != string(VisitorAccessDenied) ||
+				response.Header().Get("Vary") != "Accept" || response.Header().Get("Cache-Control") != "no-store" {
+				t.Fatal("recovery actions changed the diagnostic", response.Header())
+			}
+			if accept == "text/html" {
+				if !strings.Contains(response.Body.String(), `class="button" href="/__tnl/team/login?return=%2F">sign in again</a>`) ||
+					!strings.Contains(response.Body.String(), HelpURL(VisitorAccessDenied, "")) ||
+					response.Header().Get("Content-Security-Policy") != browserpage.ContentSecurityPolicy {
+					t.Fatal("HTML denial lost its action, help, or security headers")
+				}
+			} else if response.Body.String() != original.Body.String() || response.Header().Get("Content-Type") != original.Header().Get("Content-Type") {
+				t.Fatal("recovery actions changed a machine-readable denial")
+			}
+			head := httptest.NewRecorder()
+			request.Method = http.MethodHead
+			WriteHTTP(head, request, VisitorAccessDenied, "", action)
+			if head.Body.Len() != 0 || head.Header().Get("Content-Length") != strconv.Itoa(response.Body.Len()) {
+				t.Fatal("recovery actions changed HEAD response semantics")
+			}
+		})
+	}
+}

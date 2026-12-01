@@ -144,3 +144,26 @@ func TestFixedPagesEscapeTextAndURLs(t *testing.T) {
 		}
 	}
 }
+
+func TestMessageActionsEscapeLabelsAndValidateDestinations(t *testing.T) {
+	body := MessageHTML(Message{
+		Title: "visitor access denied",
+		Actions: []Action{
+			{Label: `sign in <again>`, URL: "/__tnl/team/login?return=%2Fsettings&switch=1"},
+			{Label: `" onmouseover="payload`, URL: "javascript:alert(1)"},
+			{Label: "external", URL: "//other.example.test/"},
+		},
+	})
+	for _, want := range []string{
+		`class="button" href="/__tnl/team/login?return=%2Fsettings&amp;switch=1">sign in &lt;again&gt;</a>`,
+		`href="#ZgotmplZ">&#34; onmouseover=&#34;payload</a>`,
+		`href="#ZgotmplZ">external</a>`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("action markup is missing %q", want)
+		}
+	}
+	if strings.Contains(body, "<script") || strings.Contains(body, "http-equiv=\"refresh\"") {
+		t.Fatal("message actions introduced automatic navigation")
+	}
+}

@@ -44,6 +44,7 @@ type feedbackControlStub struct {
 	preview          func(context.Context, string, string, int64, credentials.ServiceRunToken) (controlv1.Preview, error)
 	err              error
 	authorization    controlv1.AuthorizeReviewerFeedbackRequest
+	decide           func(controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error)
 }
 
 func testFeedbackState(t *testing.T) *clientstate.Store {
@@ -71,7 +72,51 @@ func (s *feedbackControlStub) AuthorizeReviewerFeedback(_ context.Context, servi
 	s.page = controlv1.PreviewPageFeedbackRequest{PreviewId: body.PreviewId, RunNumber: body.RunNumber, Access: body.Access}
 	s.read = controlv1.ReviewerFeedbackReadRequest{PreviewId: body.PreviewId, RunNumber: body.RunNumber, Access: body.Access}
 	s.event = controlv1.AppendReviewerFeedbackEventRequest{RunNumber: body.RunNumber, Access: body.Access, Type: controlv1.ReviewerFeedbackEventInputType(body.Operation)}
+	if s.decide != nil {
+		return s.decide(testFeedbackDecision(service, run, body))
+	}
 	return testFeedbackDecision(service, run, body), s.err
+}
+
+func TestFeedbackSessionAndEvidenceUseCurrentReadAuthority(t *testing.T) {
+	control := &feedbackControlStub{}
+	client, _, _, token := serviceHTTPConfiguredFixture(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("feedback reached the application")
+	}), false, true, func(f *HTTP) { testFeedbackRuntime(t, f, control) })
+	cookies := httpaccess.VisitorTokenCookie + "=" + token.Reveal()
+	response, body := feedbackVisit(t, client, http.MethodGet, "/__tnl/feedback/session", cookies)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"signed_in":false`) {
+		t.Fatal("anonymous session response", response.StatusCode, string(body))
+	}
+	cookies += "; " + httpaccess.BrowserCookieName + "=" + visitorfixture.BrowserCookie
+	control.decide = func(a controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error) {
+		if a.Operation != "read" {
+			return a, &clientcontrol.ProblemError{Status: http.StatusForbidden}
+		}
+		return a, nil
+	}
+	response, body = feedbackVisit(t, client, http.MethodGet, "/__tnl/feedback/session", cookies)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"read_allowed":true`) || !strings.Contains(string(body), `"write_allowed":false`) {
+		t.Fatal("read-only session response", response.StatusCode, string(body))
+	}
+	for name, mutate := range map[string]func(*controlv1.FeedbackAuthorization){
+		"unverified": func(a *controlv1.FeedbackAuthorization) { a.Author.Verified = false },
+		"run":        func(a *controlv1.FeedbackAuthorization) { a.ServiceRunId = "other-run" },
+		"run number": func(a *controlv1.FeedbackAuthorization) { a.RunNumber++ },
+	} {
+		control.decide = func(a controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error) {
+			// even older control decisions must identify the current run and a
+			// verified author before exposing feedback or the evidence trail.
+			mutate(&a)
+			return a, nil
+		}
+		for _, path := range []string{"/__tnl/feedback/session", "/__tnl/feedback/evidence", "/__tnl/feedback"} {
+			response, _ := feedbackVisit(t, client, http.MethodGet, path, cookies)
+			if response.StatusCode != http.StatusForbidden {
+				t.Fatal("invalid read decision exposed feedback", name, path, response.StatusCode)
+			}
+		}
+	}
 }
 
 func (s *feedbackControlStub) CreateServiceRunPreview(ctx context.Context, service, run string, number int64, token credentials.ServiceRunToken) (controlv1.Preview, error) {

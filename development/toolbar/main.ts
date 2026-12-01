@@ -20,15 +20,6 @@ function mount(component: typeof Toolbar): void {
 }
 mount(Toolbar);
 
-const font = new FontFace(
-  "tnl JetBrains Mono",
-  "url('/__playground/feedback/jetbrains-mono.woff2')",
-  {
-    weight: "100 800",
-  },
-);
-void font.load().then((loaded) => document.fonts.add(loaded));
-
 const controller = new AbortController();
 function click(id: string, action: () => void): void {
   document.getElementById(id)?.addEventListener("click", action, { signal: controller.signal });
@@ -64,6 +55,5 @@ if (import.meta.hot) {
     controller.abort();
     render(null, content);
     host.remove();
-    document.fonts.delete(font);
   });
 }

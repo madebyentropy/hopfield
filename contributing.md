@@ -139,9 +139,17 @@ mise exec -- task js:toolbar:dev
 
 Open the local URL Vite prints. Edit `internal/publisher/toolbar/*.tsx` or
 `toolbar.css`; changes appear automatically. CSS updates keep the current draft;
-component updates remount the toolbar. Saved mock feedback survives both updates
+component updates remount the toolbar; **Resume draft** restores tab-local edits.
+Saved mock feedback survives both updates
 and page reloads. **Reset feedback** or restarting Vite restores the sample threads.
 The playground uses mock accounts and feedback, not real authorization or storage.
+Mock sign-in belongs to each browser session. Feedback is shared between sessions.
+The Preact aliases in Vite, Vitest, and the production build must agree: Radix and
+TanStack use `preact/compat`. Browser validators are generated as Zod Mini.
+The pinned Radix focus-scope, menu, and roving-focus patches in `patches/` make
+active-element reads and focus events Shadow DOM aware. Retain the menu and
+mobile keyboard browser assertions when updating Radix; remove the patches once
+upstream covers those behaviors.
 
 To visit it from another machine, run this in a second terminal:
 

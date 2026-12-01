@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import type { Summary } from "./model.ts";
 import { restoreAnchor, supportedAnchor, type ResolvedAnchor } from "./anchors.ts";
-import { Popover } from "./popover.tsx";
+import { Check, MessageCircle } from "lucide-preact";
 
 export function Pins({
   document,
@@ -16,16 +16,12 @@ export function Pins({
 }) {
   const cache = useRef(new Map<string, ResolvedAnchor>());
   const [preview, setPreview] = useState<string>();
-  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   function show(id: string): void {
-    clearTimeout(closing.current);
     setPreview(id);
   }
   function hide(): void {
-    clearTimeout(closing.current);
-    closing.current = setTimeout(() => setPreview(undefined), 150);
+    setPreview(undefined);
   }
-  useEffect(() => () => clearTimeout(closing.current), []);
   const [positions, setPositions] = useState<
     {
       thread: Summary;
@@ -61,8 +57,10 @@ export function Pins({
                   width: rect.width,
                   height: rect.height,
                 }))
-            : [];
-          const point = rectangles[0];
+            : anchor.selection
+              ? []
+              : [{ top: rect.top, left: rect.left, width: rect.width, height: rect.height }];
+          const point = restored.range ? rectangles[0] : undefined;
           return [
             {
               thread,
@@ -99,21 +97,22 @@ export function Pins({
     <>
       {positions.map((position) => (
         <div key={position.thread.id}>
-          {position.rectangles.map((rect, index) => (
-            <span
-              key={index}
-              class={position.changed ? "highlight changed" : "highlight"}
-              aria-hidden="true"
-              ref={(node) => {
-                if (node) {
-                  node.style.top = rect.top + "px";
-                  node.style.left = rect.left + "px";
-                  node.style.width = rect.width + "px";
-                  node.style.height = rect.height + "px";
-                }
-              }}
-            />
-          ))}
+          {(preview === position.thread.id || selectedId === position.thread.id) &&
+            position.rectangles.map((rect, index) => (
+              <span
+                key={index}
+                class={position.changed ? "highlight changed" : "highlight"}
+                aria-hidden="true"
+                ref={(node) => {
+                  if (node) {
+                    node.style.top = rect.top + "px";
+                    node.style.left = rect.left + "px";
+                    node.style.width = rect.width + "px";
+                    node.style.height = rect.height + "px";
+                  }
+                }}
+              />
+            ))}
           <button
             type="button"
             class="pin"
@@ -139,39 +138,15 @@ export function Pins({
               select(position.thread.id);
             }}
           >
-            [
-            {position.thread.state === "resolved"
-              ? "x"
-              : BigInt(position.thread.message_count) > 9n
-                ? "9+"
-                : position.thread.message_count}
-            ]
+            {position.thread.state === "resolved" ? (
+              <Check size={16} />
+            ) : (
+              <MessageCircle size={16} />
+            )}
+            <span>
+              {BigInt(position.thread.message_count) > 9n ? "9+" : position.thread.message_count}
+            </span>
           </button>
-          {preview === position.thread.id && preview !== selectedId && (
-            <Popover
-              document={document}
-              anchor={position.thread.anchor}
-              fallback={document.body}
-              title="feedback preview"
-              entered={() => show(position.thread.id)}
-              left={hide}
-            >
-              <div class="comment-meta">
-                <span>{position.thread.report.author?.display_name ?? "anonymous"}</span>
-                <span>
-                  {position.thread.message_count}{" "}
-                  {position.thread.message_count === "1" ? "message" : "messages"}
-                </span>
-              </div>
-              <p class="pin-preview-text">{position.thread.report.text}</p>
-              {supportedAnchor(position.thread.anchor)?.selection && (
-                <blockquote class="pin-preview-text">
-                  {supportedAnchor(position.thread.anchor)?.selection?.text}
-                </blockquote>
-              )}
-              {position.changed && <small>text changed; the original quote is still saved</small>}
-            </Popover>
-          )}
         </div>
       ))}
     </>

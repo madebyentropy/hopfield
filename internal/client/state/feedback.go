@@ -73,7 +73,7 @@ func (f *FeedbackStore) checked(ctx context.Context, service, operation string) 
 		a.ExpiresAt.After(now.Add(5*time.Second)) || a.Actor != "reviewer" && a.Actor != "implementer" {
 		return controlv1.FeedbackAuthorization{}, ErrFeedbackAccess
 	}
-	if operation != "read" && (a.Author.IdentityId == nil || *a.Author.IdentityId == "" || !a.Author.Verified || a.Author.DisplayName == "") {
+	if a.Author.IdentityId == nil || *a.Author.IdentityId == "" || !a.Author.Verified || a.Author.DisplayName == "" {
 		return controlv1.FeedbackAuthorization{}, ErrFeedbackAccess
 	}
 	if !localFeedbackPermits(a.Actor, operation) {

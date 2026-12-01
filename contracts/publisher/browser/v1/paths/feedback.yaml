@@ -1,4 +1,21 @@
 paths:
+  /__tnl/feedback/session:
+    get:
+      operationId: getBrowserFeedbackSession
+      summary: Check the current feedback identity and capabilities
+      description: >-
+        Control checks the browser sign-in and current preview access.
+        These capabilities are UI hints, not credentials. Each feedback operation
+        rechecks authorization. No comments, counts, or credentials are returned.
+      responses:
+        "200":
+          description: Current feedback identity and access
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/BrowserFeedbackSession"
+        default:
+          $ref: "../openapi.yaml#/components/responses/FeedbackError"
   /__tnl/feedback:
     get:
       operationId: listBrowserFeedback
@@ -139,6 +156,7 @@ paths:
         expired browser state returns an empty trail. Only methods, paths,
         statuses, and bounded durations are included; query strings, headers,
         and bodies are omitted. This cookie does not grant preview access.
+        A verified browser sign-in and current feedback read permission are required.
       security: []
       responses:
         "200":

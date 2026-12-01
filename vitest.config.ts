@@ -75,6 +75,8 @@ export default defineConfig(({ mode }) => ({
         resolve: {
           alias: [
             { find: /^react$/, replacement: "preact/compat" },
+            { find: /^react-dom$/, replacement: "preact/compat" },
+            { find: /^react-dom\/client$/, replacement: "preact/compat/client" },
             { find: /^react\/jsx-runtime$/, replacement: "preact/jsx-runtime" },
           ],
         },
@@ -82,7 +84,19 @@ export default defineConfig(({ mode }) => ({
           name: "dom",
           environment: "jsdom",
           include: ["**/*.dom.test.ts", "**/*.dom.test.tsx"],
-          server: { deps: { inline: ["@tanstack/react-query"] } },
+          server: {
+            deps: {
+              inline: [
+                /@tanstack/,
+                /@radix-ui/,
+                /@floating-ui/,
+                /react-remove-scroll/,
+                /react-style-singleton/,
+                /use-callback-ref/,
+                /use-sidecar/,
+              ],
+            },
+          },
         },
       },
     ],

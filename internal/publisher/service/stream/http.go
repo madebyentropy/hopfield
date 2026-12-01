@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/browserpage"
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
@@ -47,14 +48,14 @@ func reserveRequest(limits RequestLimits, w http.ResponseWriter, r *http.Request
 	return limits.Reserve(w, r)
 }
 
-func DenyHTTP(w http.ResponseWriter, r *http.Request, status int) {
+func DenyHTTP(w http.ResponseWriter, r *http.Request, status int, actions ...browserpage.Action) {
 	if r.ProtoMajor == 1 {
 		w.Header().Set("Connection", "close")
 	}
 	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(5 * time.Second))
 	switch status {
 	case http.StatusForbidden:
-		diagnostic.WriteHTTP(w, r, diagnostic.VisitorAccessDenied, "")
+		diagnostic.WriteHTTP(w, r, diagnostic.VisitorAccessDenied, "", actions...)
 		return
 	case http.StatusMisdirectedRequest:
 		diagnostic.WriteHTTP(w, r, diagnostic.RequestMisdirected, "")

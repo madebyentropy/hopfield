@@ -49,10 +49,6 @@ afterAll(async () => {
 test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins", async () => {
   phase("read committed bundle");
   const script = await readFile(new URL("./toolbar.js", import.meta.url));
-  phase("read committed font");
-  const font = await readFile(
-    new URL("../../browserfonts/jetbrains-mono-latin-wght-normal.woff2", import.meta.url),
-  );
   let id = "fb_0123456789abcdefghijkl";
   let messageCount = 12;
   let cursor = 1;
@@ -84,19 +80,17 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? "/", "http://localhost");
     // matches the browser status responses in ../httpaccess/browser.go.
-    if (url.pathname === "/__tnl/team/session" && request.method === "GET") {
+    if (url.pathname === "/__tnl/feedback/session" && request.method === "GET") {
       response.setHeader("Content-Type", "application/json");
       response.end(
         JSON.stringify({
           signed_in: signedIn,
-          ...(signedIn ? { display_name: "Sam", team_member: false } : {}),
+          service_id: "svc_0123456789abcdefghijkl",
+          read_allowed: signedIn,
+          write_allowed: signedIn,
+          ...(signedIn ? { display_name: "Sam", identity_id: "sam" } : {}),
         }) + "\n",
       );
-      return;
-    }
-    if (url.pathname === "/__tnl/feedback/jetbrains-mono.woff2") {
-      response.setHeader("Content-Type", "font/woff2");
-      response.end(font);
       return;
     }
     if (url.pathname === "/__tnl/feedback/toolbar.fixture.js") {
@@ -171,12 +165,13 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
     phase("create page");
     context = await browser.newContext();
     const page = await context.newPage();
+    page.setDefaultTimeout(5000);
     const errors: string[] = [];
     let sessionResponseIsJSON = false;
     page.on("response", (response) => {
       if (
         response.request().method() === "GET" &&
-        new URL(response.url()).pathname === "/__tnl/team/session"
+        new URL(response.url()).pathname === "/__tnl/feedback/session"
       ) {
         counts.session_responses = Math.min(1000, counts.session_responses + 1);
         sessionResponseIsJSON =
@@ -192,54 +187,46 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
     });
     phase("navigate to fixture");
     await page.goto("http://127.0.0.1:" + address.port);
+    const launcher = page.getByRole("button", { name: "Open tnl feedback" });
+    await launcher.click();
     const pin = page.getByRole("button", { name: /^Show pinned feedback/ });
     phase("wait for initial pin");
     await expect.poll(() => pin.count()).toBe(1);
     phase("read initial pin badge");
-    expect(await pin.textContent()).toBe("[9+]");
+    expect(await pin.textContent()).toBe("9+");
     phase("hover pin");
     await pin.hover();
-    phase("wait for pin preview");
-    await page.getByRole("complementary", { name: "feedback preview", exact: true }).waitFor();
-    phase("read preview message count");
-    expect(
-      await page
-        .getByRole("complementary", { name: "feedback preview", exact: true })
-        .textContent(),
-    ).toContain("12 messages");
+    expect(await page.getByRole("dialog").count()).toBe(0);
+    await expect.poll(() => page.locator(".highlight").count()).toBeGreaterThan(0);
     phase("open feedback list");
-    await page.getByRole("button", { name: "Feedback", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Feedback list", exact: true }).click();
     phase("wait for feedback list");
-    await page.getByRole("complementary", { name: "Feedback list panel", exact: true }).waitFor();
+    await page.getByRole("dialog", { name: "Feedback list", exact: true }).waitFor();
     phase("read list position");
     expect(
       await page
-        .getByRole("complementary", { name: "Feedback list panel", exact: true })
-        .evaluate((node) => getComputedStyle(node).position),
+        .getByRole("dialog", { name: "Feedback list", exact: true })
+        .evaluate((node) =>
+          node.parentElement ? getComputedStyle(node.parentElement).position : undefined,
+        ),
     ).toBe("fixed");
     phase("read list border radius");
     expect(
       await page
-        .getByRole("complementary", { name: "Feedback list panel", exact: true })
+        .getByRole("dialog", { name: "Feedback list", exact: true })
         .evaluate((node) => getComputedStyle(node).borderRadius),
-    ).toBe("0px");
+    ).toBe("12px");
     phase("read list shadow");
     expect(
       await page
-        .getByRole("complementary", { name: "Feedback list panel", exact: true })
+        .getByRole("dialog", { name: "Feedback list", exact: true })
         .evaluate((node) => getComputedStyle(node).boxShadow),
-    ).toBe("none");
-    phase("wait for font");
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          Array.from(document.fonts).some(
-            (font) =>
-              font.family.replace(/["']/g, "") === "tnl JetBrains Mono" && font.status === "loaded",
-          ),
-        ),
-      )
-      .toBe(true);
+    ).not.toBe("none");
+    expect(
+      await page.evaluate(() =>
+        performance.getEntriesByType("resource").some((entry) => entry.name.endsWith(".woff2")),
+      ),
+    ).toBe(false);
     phase("read pin bounds");
     const before = await pin.boundingBox();
     phase("scroll page");
@@ -262,7 +249,8 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
       node.addEventListener("click", () => node.setAttribute("data-activated", "true")),
     );
     phase("enter placement mode");
-    await page.getByRole("button", { name: "Comment", exact: true }).click();
+    await launcher.click();
+    await page.getByRole("menuitem", { name: /Comment/ }).click();
     phase("click app button");
     await app.click();
     phase("wait for placement composer");
@@ -270,7 +258,9 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
     phase("check app click interception");
     expect(await app.getAttribute("data-activated")).toBeNull();
     phase("cancel placement composer");
-    await page.getByRole("button", { name: /^cancel$/i }).click();
+    await page.getByRole("button", { name: "Discard" }).click();
+    await launcher.click();
+    await page.getByRole("menuitem", { name: /Comment/ }).click();
     phase("select fixture text");
     await page.evaluate(() => {
       const start = document.querySelector("#intro")?.firstChild;
@@ -324,16 +314,91 @@ test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins
     await expect.poll(() => page.locator(".highlight").count()).toBe(0);
     phase("wait for final pin");
     await expect.poll(() => pin.count()).toBe(1);
+    phase("check mobile dialog focus under CSP");
+    await page.getByRole("button", { name: "Close feedback" }).click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await launcher.focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("menuitem", { name: "Feedback list" }).click();
+    const dialog = page.getByRole("dialog", { name: "Feedback list" });
+    await dialog.waitFor();
+    await expect
+      .poll(() => dialog.evaluate((node) => node.getRootNode() instanceof ShadowRoot))
+      .toBe(true);
+    for (let index = 0; index < 8; index++) {
+      await page.keyboard.press("Tab");
+      expect(
+        await dialog.evaluate((node) => {
+          const root = node.getRootNode();
+          return (
+            root instanceof ShadowRoot && !!root.activeElement && node.contains(root.activeElement)
+          );
+        }),
+      ).toBe(true);
+    }
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    await expect
+      .poll(() =>
+        launcher.evaluate((node) => {
+          const root = node.getRootNode();
+          return root instanceof ShadowRoot && root.activeElement === node;
+        }),
+      )
+      .toBe(true);
     expect(errors).toEqual([]);
     expect(counts.session_responses).toBeGreaterThan(0);
     // the real consumer renders sign-in only after parsing a valid signed-out response.
     signedIn = false;
     await page.reload();
+    await launcher.click();
     phase("wait for parsed signed-out session");
     await expect
-      .poll(() => page.getByRole("link", { name: "[ sign in ]", exact: true }).count())
+      .poll(() =>
+        page.getByRole("menuitem", { name: "Sign in to view feedback", exact: true }).count(),
+      )
       .toBe(1);
     expect(sessionResponseIsJSON).toBe(true);
+    expect(await pin.count()).toBe(0);
+    phase("check menu keyboard order and appearance overrides");
+    await expect
+      .poll(() =>
+        page.getByRole("menu").evaluate((node) => {
+          const root = node.getRootNode();
+          return root instanceof ShadowRoot && root.activeElement === node;
+        }),
+      )
+      .toBe(true);
+    await page.keyboard.press("Escape");
+    const focusedLabel = () =>
+      page.evaluate(() =>
+        document
+          .querySelector("[data-tnl-feedback]")
+          ?.shadowRoot?.activeElement?.textContent?.trim(),
+      );
+    await page.getByRole("menu").waitFor({ state: "detached" });
+    await expect.poll(focusedLabel).toBe("tnl");
+    await page.keyboard.press("Enter");
+    await expect.poll(focusedLabel).toBe("Sign in to view feedback");
+    await page.keyboard.press("ArrowDown");
+    await expect.poll(focusedLabel).toBe("System");
+    await page.keyboard.press("d");
+    await expect.poll(focusedLabel).toBe("Dark");
+    await page.keyboard.press("Enter");
+    const appearance = () => page.locator("[data-tnl-feedback]").getAttribute("data-appearance");
+    await expect.poll(appearance).toBe("dark");
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = "light";
+    });
+    await expect.poll(appearance).toBe("dark");
+    await launcher.click();
+    await page.getByRole("menuitemradio", { name: "System" }).click();
+    await expect.poll(appearance).toBe("light");
+    await page.evaluate(() => {
+      document.documentElement.dataset.theme = "dark";
+    });
+    await expect.poll(appearance).toBe("dark");
+    expect(errors).toEqual([]);
   } catch (cause) {
     failures.push(cause);
   } finally {

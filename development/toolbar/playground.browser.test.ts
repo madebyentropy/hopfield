@@ -26,6 +26,9 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
         { recursive: true },
       ),
       cp(join(repository, "tsconfig.base.json"), join(directory, "tsconfig.base.json")),
+      cp(join(repository, "internal/browserpage"), join(directory, "internal/browserpage"), {
+        recursive: true,
+      }),
       symlink(join(repository, "node_modules"), join(directory, "node_modules"), "dir"),
     ]);
     const server = await createServer({
@@ -40,6 +43,7 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
       const browser = await chromium.launch({ channel: "chrome" });
       try {
         const page = await browser.newPage();
+        page.setDefaultTimeout(5000);
         const errors: string[] = [];
         const reservedRequests: string[] = [];
         page.on("request", (request) => {
@@ -53,14 +57,16 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
         const url = server.resolvedUrls?.local[0];
         if (!url) throw new Error("missing playground URL");
         await page.goto(url);
-        const comment = page.getByRole("button", { name: "Comment", exact: true });
+        const launcher = page.getByRole("button", { name: "Open tnl feedback" });
+        await launcher.click();
+        const comment = page.getByRole("menuitem", { name: /Comment/ });
         await comment.waitFor();
         await page.getByRole("button", { name: /^Show pinned feedback/ }).waitFor();
-        await page.getByRole("button", { name: "[ sign out ]", exact: true }).waitFor();
+        await page.getByRole("menuitem", { name: "Sign out", exact: true }).waitFor();
         await comment.click();
-        await page.getByRole("button", { name: "on this page", exact: true }).click();
+        await page.getByRole("button", { name: "Comment on this page", exact: true }).click();
         await page.getByRole("textbox", { name: "Feedback", exact: true }).fill("Saved across HMR");
-        await page.getByRole("button", { name: "send feedback", exact: true }).click();
+        await page.getByRole("button", { name: "Send feedback", exact: true }).click();
         await page.getByRole("heading", { name: "Saved across HMR", exact: true }).waitFor();
         expect(reservedRequests).toEqual([]);
         await page.getByRole("button", { name: "Close feedback", exact: true }).click();
@@ -70,17 +76,21 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
         });
         const source = join(directory, "internal/publisher/toolbar/toolbar.tsx");
         const before = await readFile(source, "utf8");
-        await writeFile(source, before.replace('"[ comment ]"', '"[ hot comment ]"'));
-        await expect.poll(() => comment.textContent()).toBe("[ hot comment ]");
+        const oldLauncher = await launcher.elementHandle();
+        await writeFile(
+          source,
+          before.replace("tnl feedback</Menu.Label>", "hot feedback</Menu.Label>"),
+        );
+        await page.waitForFunction((node) => !node?.isConnected, oldLauncher);
+        await expect.poll(() => launcher.count()).toBe(1);
+        await launcher.click();
+        await page.getByText("hot feedback", { exact: true }).waitFor();
         expect(await page.evaluate(() => document.documentElement.dataset.hmrSentinel)).toBe(
           "same page",
         );
-        await expect
-          .poll(() => page.getByRole("button", { name: "Feedback", exact: true }).textContent())
-          .toContain("3");
 
         await comment.click();
-        await page.getByRole("button", { name: "on this page", exact: true }).click();
+        await page.getByRole("button", { name: "Comment on this page", exact: true }).click();
         const draft = page.getByRole("textbox", { name: "Feedback", exact: true });
         await draft.fill("Keep this draft");
         const css = join(directory, "internal/publisher/toolbar/toolbar.css");
@@ -90,7 +100,7 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
         );
         await expect
           .poll(() =>
-            page.getByRole("toolbar").evaluate((node) => getComputedStyle(node).outlineColor),
+            page.locator(".toolbar").evaluate((node) => getComputedStyle(node).outlineColor),
           )
           .toBe("rgb(255, 0, 255)");
         expect(await draft.inputValue()).toBe("Keep this draft");
@@ -98,12 +108,16 @@ test("the real toolbar saves feedback and hot-reloads TSX and Shadow DOM CSS", a
           "same page",
         );
         await page.reload();
-        await expect
-          .poll(() => page.getByRole("button", { name: "Feedback", exact: true }).textContent())
-          .toContain("3");
+        await launcher.click();
+        await page.getByRole("menuitem", { name: "Resume draft" }).click();
+        expect(await draft.inputValue()).toBe("Keep this draft");
+        await page.getByRole("button", { name: "Close feedback" }).click();
+        await launcher.click();
+        await page.getByRole("menuitem", { name: "Feedback list" }).click();
+        await page.getByRole("button", { name: "View Saved across HMR" }).waitFor();
         await expect
           .poll(() =>
-            page.getByRole("toolbar").evaluate((node) => getComputedStyle(node).outlineColor),
+            page.locator(".toolbar").evaluate((node) => getComputedStyle(node).outlineColor),
           )
           .toBe("rgb(255, 0, 255)");
         expect(await page.locator("[data-tnl-feedback]").count()).toBe(1);

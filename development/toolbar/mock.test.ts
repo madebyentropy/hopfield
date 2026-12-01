@@ -5,10 +5,17 @@ import { createMockFeedback } from "./mock.ts";
 
 function fixture() {
   const handle = createMockFeedback();
-  const fetcher: typeof fetch = (input, init) =>
-    handle(
-      new Request(input instanceof Request ? input : new URL(input, "http://localhost"), init),
+  let cookie = "";
+  const fetcher: typeof fetch = async (input, init) => {
+    const request = new Request(
+      input instanceof Request ? input : new URL(input, "http://localhost"),
+      init,
     );
+    request.headers.set("Cookie", cookie);
+    const response = await handle(request);
+    cookie = response.headers.get("set-cookie")?.split(";")[0] ?? cookie;
+    return response;
+  };
   return { api: createFeedbackAPI(fetcher), fetcher, signal: new AbortController().signal };
 }
 

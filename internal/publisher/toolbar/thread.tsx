@@ -1,11 +1,12 @@
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
+import type { ReplyDraft } from "./drafts.ts";
+import { relativeTime } from "./time.ts";
 import type { FeedbackAPI } from "./api.ts";
 import { mutationKey } from "./async.ts";
 import type { BrowserEvent } from "./model.ts";
 import { supportedAnchor } from "./anchors.ts";
 import { useConversation } from "./queries.ts";
 import { EvidenceView } from "./evidence-view.tsx";
-import { FeedbackSignIn } from "./sign-in.tsx";
 
 const eventLabels = {
   "thread.created": "reported",
@@ -19,12 +20,16 @@ export function ThreadView({
   api,
   id,
   signedIn,
+  draft,
+  changed,
 }: {
   api: FeedbackAPI;
   id: string;
   signedIn: boolean;
+  draft: ReplyDraft;
+  changed: (draft: ReplyDraft) => void;
 }) {
-  const [text, setText] = useState("");
+  const text = draft.text;
   const keys = useRef(mutationKey());
   const { query, append, history } = useConversation(api, id);
   const data = query.data;
@@ -33,10 +38,14 @@ export function ThreadView({
   function send(type: BrowserEvent): void {
     if (!signedIn) return;
     append.mutate(
-      { type, text: text.trim(), key: keys.current({ id, type, text: text.trim() }) },
+      {
+        type,
+        text: type === "reply" ? text.trim() : "",
+        key: type === "reply" ? draft.key : keys.current({ id, type }),
+      },
       {
         onSuccess: () => {
-          setText("");
+          if (type === "reply") changed({ text: "", key: crypto.randomUUID() });
           keys.current = mutationKey();
         },
       },
@@ -45,11 +54,6 @@ export function ThreadView({
   return (
     <section aria-label="Feedback thread">
       {error && <p role="status">{safeFeedbackMessage(error)}</p>}
-      <FeedbackSignIn
-        error={append.error}
-        path={data?.thread.scope.page_path ?? "/"}
-        required={!signedIn}
-      />
       {!data ? (
         <p role="status">{query.isPending ? "Loading feedback…" : "Feedback is unavailable."}</p>
       ) : (
@@ -62,11 +66,11 @@ export function ThreadView({
               )}
             </span>
             <time dateTime={data.thread.report.created_at}>
-              {new Date(data.thread.report.created_at).toLocaleString()}
+              {relativeTime(data.thread.report.created_at)}
             </time>
           </div>
           <h2>{data.thread.report.text}</h2>
-          <p>{data.thread.state}</p>
+          <small class="state-label">{data.thread.state}</small>
           {anchor?.selection && (
             <blockquote>
               <small>quoted when posted</small>
@@ -78,19 +82,21 @@ export function ThreadView({
           )}
           <EvidenceView evidence={data.thread.evidence} />
           <ol aria-label="History">
-            {data.events.map((event) => (
-              <li key={event.cursor}>
-                <strong>{eventLabels[event.type]}</strong>{" "}
-                {event.author && (
-                  <span class="muted">
-                    by {event.author.display_name}
-                    {!event.author.verified && " (unverified)"}{" "}
-                  </span>
-                )}
-                <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
-                {event.text && <p>{event.text}</p>}
-              </li>
-            ))}
+            {data.events
+              .filter((event) => event.type !== "thread.created")
+              .map((event) => (
+                <li key={event.cursor}>
+                  <strong>{eventLabels[event.type]}</strong>{" "}
+                  {event.author && (
+                    <span class="muted">
+                      by {event.author.display_name}
+                      {!event.author.verified && " (unverified)"}{" "}
+                    </span>
+                  )}
+                  <time dateTime={event.at}>{relativeTime(event.at)}</time>
+                  {event.text && <p>{event.text}</p>}
+                </li>
+              ))}
           </ol>
           {data.olderCursor !== undefined && (
             <button
@@ -113,10 +119,28 @@ export function ThreadView({
                 disabled={!signedIn || append.isPending}
                 maxLength={4000}
                 value={text}
-                onInput={(event) => setText(event.currentTarget.value)}
+                onInput={(event) =>
+                  changed({ text: event.currentTarget.value, key: crypto.randomUUID() })
+                }
+                onKeyDown={(event) => {
+                  if (
+                    event.key === "Enter" &&
+                    (event.ctrlKey || event.metaKey) &&
+                    !event.isComposing &&
+                    text.trim() &&
+                    !append.isPending
+                  ) {
+                    event.preventDefault();
+                    send("reply");
+                  }
+                }}
               />
             </label>
-            <button type="submit" disabled={!signedIn || append.isPending || !text.trim()}>
+            <button
+              type="submit"
+              class="primary"
+              disabled={!signedIn || append.isPending || !text.trim()}
+            >
               Send reply
             </button>
             <button

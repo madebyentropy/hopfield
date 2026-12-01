@@ -7,6 +7,22 @@ import { Toolbar } from "./toolbar.tsx";
 import type { FeedbackEvent, Summary, Thread } from "./model.ts";
 import { FeedbackError } from "./errors.ts";
 import { Pins } from "./pins.tsx";
+import { focusManager } from "@tanstack/react-query";
+
+const signedInSession = {
+  signed_in: true,
+  display_name: "Sam",
+  identity_id: "sam",
+  service_id: "svc_0123456789abcdefghijkl",
+  read_allowed: true,
+  write_allowed: true,
+};
+function refocus(): void {
+  act(() => {
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+  });
+}
 
 const id = "fb_0123456789abcdefghijkl";
 const report: Thread = {
@@ -65,23 +81,31 @@ async function openDraft(
   user: ReturnType<typeof userEvent.setup>,
   element: Element,
 ): Promise<void> {
-  await user.click(screen.getByRole("button", { name: "Comment" }));
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("menuitem", { name: /Comment/ }));
   await user.click(element);
   await screen.findByRole("textbox", { name: "Feedback" });
 }
 async function openThread(user: ReturnType<typeof userEvent.setup>): Promise<void> {
-  await user.click(screen.getByRole("button", { name: "Feedback" }));
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Feedback list" }));
   await user.click(await screen.findByRole("button", { name: `View ${report.report.text}` }));
   await screen.findByRole("button", { name: "Resolve" });
 }
 beforeEach(() => {
+  sessionStorage.clear();
+  sessionStorage.setItem("tnl-feedback-active", "true");
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>().mockResolvedValue(
+    vi.fn<typeof fetch>().mockImplementation(async () =>
       Response.json({
         signed_in: true,
         display_name: "Sam",
         team_member: false,
+        identity_id: "sam",
+        service_id: "svc_0123456789abcdefghijkl",
+        read_allowed: true,
+        write_allowed: true,
       }),
     ),
   );
@@ -92,21 +116,153 @@ afterEach(() => {
   document.getSelection()?.removeAllRanges();
   window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
+  focusManager.setFocused(undefined);
 });
 
-test("sign-in failures preserve the report and evidence until a manual retry with the same key", async () => {
+test("inactive feedback makes no session or feedback requests", async () => {
+  sessionStorage.clear();
+  const channels: { onmessage: (() => void) | null }[] = [];
+  vi.stubGlobal(
+    "BroadcastChannel",
+    class {
+      onmessage: (() => void) | null = null;
+      constructor() {
+        channels.push(this);
+      }
+      close() {}
+    },
+  );
   const api = fixture();
-  vi.mocked(api.report).mockRejectedValueOnce(new FeedbackError("sign_in_required"));
+  vi.mocked(api.list).mockImplementation(
+    (_, __, signal) =>
+      new Promise((_, reject) => {
+        signal?.addEventListener("abort", () => reject(signal.reason), { once: true });
+      }),
+  );
+  const { user } = mount(api);
+  act(() => channels.at(-1)?.onmessage?.());
+  expect(fetch).not.toHaveBeenCalled();
+  expect(api.list).not.toHaveBeenCalled();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByRole("menuitem", { name: "Feedback list" });
+  await waitFor(() => expect(api.list).toHaveBeenCalled());
+  const signal = vi.mocked(api.list).mock.calls[0]?.[2];
+  await user.click(screen.getByRole("menuitem", { name: "Hide feedback" }));
+  expect(signal?.aborted).toBe(true);
+  const requests = vi.mocked(fetch).mock.calls.length;
+  act(() => channels.at(-1)?.onmessage?.());
+  expect(fetch).toHaveBeenCalledTimes(requests);
+});
+
+test("read-only visitors can read threads but cannot place, reply, or resolve", async () => {
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ ...signedInSession, write_allowed: false }),
+  );
+  const { api, user } = mount(fixture([report]));
+  await openThread(user);
+  expect((screen.getByRole("button", { name: "Resolve" }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).disabled).toBe(
+    true,
+  );
+  await user.click(screen.getByRole("button", { name: "Close feedback" }));
+  await user.keyboard("c");
+  expect(screen.queryByRole("button", { name: "Comment on this page" })).toBeNull();
+  expect(api.report).not.toHaveBeenCalled();
+  expect(api.append).not.toHaveBeenCalled();
+});
+
+test("sign-in recovery restores the same account's draft and retries only on request", async () => {
+  const api = fixture();
+  vi.mocked(api.report).mockImplementationOnce(async () => {
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({
+        ...signedInSession,
+        signed_in: false,
+        read_allowed: false,
+        write_allowed: false,
+      }),
+    );
+    throw new FeedbackError("sign_in_required");
+  });
+  const { user } = mount(api);
+  await openDraft(user, appButton());
+  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "recover this draft");
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
+  expect(screen.queryByRole("textbox")).toBeNull();
+  vi.mocked(fetch).mockImplementation(async () => Response.json(signedInSession));
+  refocus();
+  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
+  expect(
+    ((await screen.findByRole("textbox", { name: "Feedback" })) as HTMLTextAreaElement).value,
+  ).toBe("recover this draft");
+  expect(api.report).toHaveBeenCalledTimes(1);
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(api.report).mock.calls[1]?.slice(0, 2)).toEqual(
+    vi.mocked(api.report).mock.calls[0]?.slice(0, 2),
+  );
+});
+
+test("logout fences a late feedback response and keeps content hidden after revocation fails", async () => {
+  const late = Promise.withResolvers<Awaited<ReturnType<FeedbackAPI["list"]>>>();
+  const api = fixture();
+  vi.mocked(api.list).mockReturnValue(late.promise);
+  const { user } = mount(api);
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByRole("menuitem", { name: "Sign out" });
+  await waitFor(() => expect(api.list).toHaveBeenCalled());
+  vi.mocked(fetch).mockImplementation(async (input) =>
+    String(input).endsWith("/logout")
+      ? new Response(null, { status: 503 })
+      : Response.json(signedInSession),
+  );
+  await user.click(screen.getByRole("menuitem", { name: "Sign out" }));
+  await screen.findByRole("button", { name: "Retry sign out" });
+  await act(async () => {
+    late.resolve({ schema_version: 1, threads: [report], event_cursor: "1" });
+  });
+  refocus();
+  expect(screen.queryByRole("menuitem", { name: "Feedback list" })).toBeNull();
+  expect(screen.queryByText(report.report.text)).toBeNull();
+  expect(vi.mocked(api.list).mock.calls[0]?.[2]?.aborted).toBe(true);
+  vi.mocked(fetch).mockImplementation(async () => new Response(null, { status: 204 }));
+  await user.click(screen.getByRole("button", { name: "Retry sign out" }));
+  await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
+});
+
+test("switching identities clears drafts, including when the toolbar remounts", async () => {
+  const { user, unmount } = mount();
+  await openDraft(user, appButton());
+  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Sam's private draft");
+  unmount();
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ ...signedInSession, identity_id: "jo", display_name: "Jo" }),
+  );
+  const next = mount();
+  await next.user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByRole("menuitem", { name: "Feedback list" });
+  expect(screen.queryByRole("menuitem", { name: "Resume draft" })).toBeNull();
+  vi.mocked(fetch).mockImplementation(async () => Response.json(signedInSession));
+  refocus();
+  await screen.findByText("Sam");
+  expect(screen.queryByRole("menuitem", { name: "Resume draft" })).toBeNull();
+});
+
+test("network failures preserve the report and evidence until a manual retry with the same key", async () => {
+  const api = fixture();
+  vi.mocked(api.report).mockRejectedValueOnce(new FeedbackError("unavailable"));
   const { user } = mount(api);
   await openDraft(user, appButton());
   const text = screen.getByRole("textbox", { name: "Feedback" });
   await user.type(text, "keep this draft");
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
-  const signIn = await screen.findByRole("link", { name: "sign in in another tab" });
-  expect(signIn.getAttribute("target")).toBe("_blank");
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await screen.findByRole("alert");
   expect((text as HTMLTextAreaElement).value).toBe("keep this draft");
   expect(api.report).toHaveBeenCalledTimes(1);
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
   const calls = vi.mocked(api.report).mock.calls;
   expect(calls[1]?.[0]).toEqual(calls[0]?.[0]);
@@ -115,13 +271,13 @@ test("sign-in failures preserve the report and evidence until a manual retry wit
 
 test("a rejected reply keeps its text and requires an explicit retry", async () => {
   const api = fixture([{ ...report, report: { ...report.report }, id }]);
-  vi.mocked(api.append).mockRejectedValueOnce(new FeedbackError("sign_in_required"));
+  vi.mocked(api.append).mockRejectedValueOnce(new FeedbackError("unavailable"));
   const { user } = mount(api);
   await openThread(user);
   const text = screen.getByRole("textbox", { name: "Reply" });
   await user.type(text, "reply draft");
   await user.click(screen.getByRole("button", { name: "Send reply" }));
-  await screen.findByRole("link", { name: "sign in in another tab" });
+  await screen.findByText(/could not save or load/i);
   expect((text as HTMLTextAreaElement).value).toBe("reply draft");
   expect(api.append).toHaveBeenCalledTimes(1);
   await user.click(screen.getByRole("button", { name: "Send reply" }));
@@ -139,45 +295,44 @@ test("a signed-in visitor sends feedback under the account name instead of an un
         signed_in: true,
         display_name: "Sam",
         team_member: false,
+        identity_id: "sam",
+        service_id: "svc_0123456789abcdefghijkl",
+        read_allowed: true,
+        write_allowed: true,
       }),
     ),
   );
   const { api, user } = mount();
-  await screen.findByText("signed in as Sam");
   await openDraft(user, appButton());
+  expect(screen.getByText("Sam")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: /name \(optional/i })).toBeNull();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Suggestion from Sam");
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.report).mock.calls[0]?.[0]).not.toHaveProperty("display_name");
 });
 
-test("signed-out visitors can draft and read historical feedback but cannot submit or change a thread", async () => {
+test("signed-out visitors cannot fetch or see feedback, pins, or a composer", async () => {
   vi.stubGlobal(
     "fetch",
-    vi.fn<typeof fetch>().mockResolvedValue(Response.json({ signed_in: false })),
+    vi.fn<typeof fetch>().mockResolvedValue(
+      Response.json({
+        signed_in: false,
+        service_id: "svc_0123456789abcdefghijkl",
+        read_allowed: false,
+        write_allowed: false,
+      }),
+    ),
   );
   const api = fixture([{ ...report }]);
   const { user } = mount(api);
-  await screen.findByRole("link", { name: "[ sign in ]" });
-  await openDraft(user, appButton());
-  expect(screen.queryByRole("textbox", { name: /name \(optional/i })).toBeNull();
-  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "keep this draft");
-  const signIn = screen.getByRole("link", { name: "sign in in another tab" });
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  const signIn = await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
   expect(signIn.getAttribute("target")).toBe("_blank");
-  expect(
-    (screen.getByRole("button", { name: "send feedback" }) as HTMLButtonElement).disabled,
-  ).toBe(true);
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.queryByRole("menuitem", { name: "Comment" })).toBeNull();
+  expect(api.list).not.toHaveBeenCalled();
   expect(api.report).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("button", { name: "cancel" }));
-  await openThread(user);
-  expect(screen.getByText("anonymous")).toBeTruthy();
-  expect((screen.getByRole("button", { name: "Resolve" }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).disabled).toBe(
-    true,
-  );
   expect(api.append).not.toHaveBeenCalled();
 });
 
@@ -195,7 +350,7 @@ test("placement creates only a local draft, prevents app activation, and sends s
   await screen.findByText(/POST \/api/);
   expect(screen.queryByText(/"selectors"/)).toBeNull();
   await user.click(screen.getByRole("checkbox", { name: "Include activity" }));
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.report).mock.calls[0]?.[0]).toMatchObject({
     schema_version: 1,
@@ -216,7 +371,7 @@ test("activity is omitted by default and draft creation does not fetch request c
   expect(api.evidence).not.toHaveBeenCalled();
   expect(api.report).not.toHaveBeenCalled();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Only this report");
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.report).mock.calls[0]?.[0].evidence).toMatchObject({
     element: { label: "Save" },
@@ -229,6 +384,10 @@ test("activity is omitted by default and draft creation does not fetch request c
 test("activity is explicitly selected, reviewable, bounded, and frozen across a manual retry", async () => {
   const { api, user } = mount();
   const app = appButton();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByRole("menuitem", { name: /Comment/ });
+  await user.keyboard("{Escape}");
+  await waitFor(() => expect(api.list).toHaveBeenCalled());
   for (let index = 0; index < 25; index++) await user.click(app);
   await openDraft(user, app);
   expect(api.evidence).not.toHaveBeenCalled();
@@ -240,10 +399,12 @@ test("activity is explicitly selected, reviewable, bounded, and frozen across a 
   expect(api.report).not.toHaveBeenCalled();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Reviewed context");
   vi.mocked(api.report).mockRejectedValueOnce(new Error("lost reply"));
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await screen.findByRole("alert");
   await user.click(app);
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
   const [first, second] = vi.mocked(api.report).mock.calls;
   expect(first?.[0].evidence.actions).toHaveLength(20);
@@ -254,11 +415,11 @@ test("activity is explicitly selected, reviewable, bounded, and frozen across a 
   expect(api.evidence).toHaveBeenCalledTimes(1);
 });
 
-test("cancel discards an unsent draft without creating a server thread", async () => {
+test("explicit discard removes an unsent draft without creating a server thread", async () => {
   const { api, user } = mount();
   await openDraft(user, appButton());
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Unsent");
-  await user.click(screen.getByRole("button", { name: "cancel" }));
+  await user.click(screen.getByRole("button", { name: "Discard" }));
   expect(api.report).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox", { name: "Feedback" })).toBeNull();
 });
@@ -268,9 +429,9 @@ test("a lost response retries the frozen report with its original idempotency ke
   vi.mocked(api.report).mockRejectedValueOnce(new Error("try again"));
   await openDraft(user, appButton());
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Copy suggestion");
-  await user.click(await screen.findByRole("button", { name: "send feedback" }));
+  await user.click(await screen.findByRole("button", { name: "Send feedback" }));
   await screen.findByRole("alert");
-  await user.click(screen.getByRole("button", { name: "send feedback" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
   const [first, second] = vi.mocked(api.report).mock.calls;
   expect(first?.slice(0, 2)).toEqual(second?.slice(0, 2));
@@ -319,17 +480,18 @@ test("reply, resolve, and reopen share the same conversation and preserve histor
   await screen.findByRole("button", { name: "Send reply" });
   expect(
     within(screen.getByRole("list", { name: "History" })).getAllByRole("listitem"),
-  ).toHaveLength(5);
+  ).toHaveLength(4);
 });
 
 test("page and status filters are sent to the hostname-scoped API", async () => {
   const { api, user } = mount(fixture([report]));
-  await user.click(screen.getByRole("button", { name: "Feedback" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "pages" }), "all");
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Feedback list" }));
+  await user.selectOptions(screen.getByRole("combobox", { name: "Pages" }), "all");
   await waitFor(() =>
     expect(api.list).toHaveBeenCalledWith(undefined, undefined, expect.any(AbortSignal), "open"),
   );
-  await user.selectOptions(screen.getByRole("combobox", { name: "status" }), "resolved");
+  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "resolved");
   await waitFor(() =>
     expect(api.list).toHaveBeenCalledWith(
       undefined,
@@ -355,7 +517,7 @@ test("a resolved pin stays marked while selected and disappears when deselected"
     <Pins document={document} threads={threads} select={select} selectedId={id} />,
   );
   const name = `Show pinned feedback: ${report.report.text}`;
-  expect((await screen.findByRole("button", { name })).textContent).toBe("[x]");
+  expect((await screen.findByRole("button", { name })).getAttribute("aria-pressed")).toBe("true");
   rerender(<Pins document={document} threads={threads} select={select} />);
   await waitFor(() => expect(screen.queryByRole("button", { name })).toBeNull());
 });
@@ -389,15 +551,50 @@ test("polling updates replies and status without a refresh control or lost draft
   expect(document.activeElement).toBe(textarea);
   expect(screen.queryByRole("button", { name: /refresh/i })).toBeNull();
   const calls = vi.mocked(api.events).mock.calls.length;
-  await user.click(screen.getByRole("button", { name: "back to list" }));
+  await user.click(screen.getByRole("button", { name: "Back to list" }));
   await new Promise((resolve) => setTimeout(resolve, 2100));
   expect(vi.mocked(api.events).mock.calls).toHaveLength(calls);
 });
 
-test("there are no comment or hide keyboard shortcuts", async () => {
-  mount();
+test("the dormant launcher does not fetch feedback or activate placement shortcuts", async () => {
+  sessionStorage.clear();
+  const { api } = mount();
   fireEvent.keyDown(document, { key: "c" });
   fireEvent.keyDown(document, { key: ".", metaKey: true });
-  expect(screen.queryByRole("complementary", { name: "new feedback" })).toBeNull();
-  expect(screen.getByRole("button", { name: "Feedback" })).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Open tnl feedback" })).toBeTruthy();
+  expect(api.list).not.toHaveBeenCalled();
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+test("Escape parks a draft and navigation cannot change its page or text", async () => {
+  const { user, api } = mount();
+  await openDraft(user, appButton());
+  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Keep me");
+  await user.keyboard("{Escape}");
+  expect(screen.queryByRole("textbox")).toBeNull();
+  act(() => {
+    window.history.pushState(null, "", "/next");
+    window.dispatchEvent(new PopStateEvent("popstate"));
+  });
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
+  expect(
+    ((await screen.findByRole("textbox", { name: "Feedback" })) as HTMLTextAreaElement).value,
+  ).toBe("Keep me");
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await waitFor(() => expect(api.report).toHaveBeenCalled());
+  expect(vi.mocked(api.report).mock.calls[0]?.[0].page_path).toBe("/");
+});
+
+test("resolving a thread does not consume an unsent reply", async () => {
+  const { api, user } = mount(fixture([report]));
+  await openThread(user);
+  await user.type(screen.getByRole("textbox", { name: "Reply" }), "Still writing");
+  await user.click(screen.getByRole("button", { name: "Resolve" }));
+  await waitFor(() => expect(api.append).toHaveBeenCalled());
+  expect(vi.mocked(api.append).mock.calls[0]?.slice(0, 3)).toEqual([id, "thread.resolved", ""]);
+  expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).value).toBe(
+    "Still writing",
+  );
 });

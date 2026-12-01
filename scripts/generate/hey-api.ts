@@ -11,6 +11,7 @@ export async function generateValidators(
   output: string,
   source: string,
   parser?: UserConfig["parser"],
+  mini = false,
 ): Promise<void> {
   const temporary = await mkdtemp(join(tmpdir(), "tnl-hey-api-"));
   try {
@@ -24,7 +25,7 @@ export async function generateValidators(
       plugins: [
         {
           name: "zod",
-          compatibilityVersion: 4,
+          compatibilityVersion: mini ? "mini" : 4,
           definitions: { name: "{{name}}Schema", case: "camelCase" },
           requests: false,
           responses: false,

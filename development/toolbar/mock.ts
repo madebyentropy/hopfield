@@ -15,14 +15,13 @@ export function createMockFeedback() {
   const events = new Map<string, FeedbackEvent[]>();
   const retries = new Map<string, { body: string; value: Thread | FeedbackEvent }>();
   const names = ["Sam", "Alex"];
-  let account = 0;
-  let signedIn = true;
+  const sessions = new Map<string, { account: number; signedIn: boolean }>();
   let cursor = 0;
 
-  function author() {
+  function author(account = 0) {
     return { display_name: names[account] ?? "Sam", verified: true };
   }
-  function create(input: ReportInput): Thread {
+  function create(input: ReportInput, account = 0): Thread {
     const id = "fb_" + randomUUID().replaceAll("-", "").slice(0, 22);
     const at = new Date().toISOString();
     const thread = threadSchema.parse({
@@ -31,7 +30,7 @@ export function createMockFeedback() {
       state: "open",
       message_count: "1",
       latest_event_cursor: String(++cursor),
-      report: { text: input.text, created_at: at, author: author() },
+      report: { text: input.text, created_at: at, author: author(account) },
       scope: { page_path: input.page_path, page_title: input.page_title },
       anchor: input.anchor,
       evidence: input.evidence,
@@ -44,7 +43,7 @@ export function createMockFeedback() {
         cursor: String(cursor),
         type: "thread.created",
         actor: "reviewer",
-        author: author(),
+        author: author(account),
         at,
       },
     ]);
@@ -55,8 +54,6 @@ export function createMockFeedback() {
     events.clear();
     retries.clear();
     cursor = 0;
-    account = 0;
-    signedIn = true;
     const evidence = { schema_version: 1 as const, actions: [], failed_requests: [] };
     create({
       schema_version: 1,
@@ -93,34 +90,64 @@ export function createMockFeedback() {
 
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url);
+    const supplied = request.headers
+      .get("cookie")
+      ?.match(/(?:^|;\s*)tnl-playground=([a-zA-Z0-9-]+)/)?.[1];
+    const sessionID = supplied && sessions.has(supplied) ? supplied : randomUUID();
+    const session = sessions.get(sessionID) ?? { account: 0, signedIn: true };
+    sessions.set(sessionID, session);
+    const cookie = `tnl-playground=${sessionID}; Path=/; HttpOnly; SameSite=Lax`;
     const path = url.pathname.replace(/^\/__playground\/(feedback|team)(?=\/|$)/, "/__tnl/$1");
     const json = (value: unknown, status = 200) =>
-      Response.json(value, { status, headers: { "Cache-Control": "no-store" } });
+      Response.json(value, {
+        status,
+        headers: { "Cache-Control": "no-store", "Set-Cookie": cookie },
+      });
     if (path === "/__tnl/team/session" && request.method === "GET")
       return json({
-        signed_in: signedIn,
-        ...(signedIn ? { display_name: author().display_name, team_member: true } : {}),
+        signed_in: session.signedIn,
+        ...(session.signedIn
+          ? { display_name: author(session.account).display_name, team_member: true }
+          : {}),
+      });
+    if (path === "/__tnl/feedback/session" && request.method === "GET")
+      return json({
+        signed_in: session.signedIn,
+        service_id: "svc_0123456789abcdefghijkl",
+        read_allowed: session.signedIn,
+        write_allowed: session.signedIn,
+        ...(session.signedIn
+          ? {
+              identity_id: `playground-${session.account}`,
+              display_name: author(session.account).display_name,
+            }
+          : {}),
       });
     if (path === "/__tnl/team/logout" && request.method === "POST") {
-      signedIn = false;
+      session.signedIn = false;
       return json({});
     }
     if (
       (path === "/__tnl/team/login" && request.method === "GET") ||
       (path === "/__tnl/team/switch" && request.method === "POST")
     ) {
-      signedIn = true;
-      if (path.endsWith("/switch")) account = (account + 1) % names.length;
+      session.signedIn = true;
+      if (path.endsWith("/switch")) session.account = (session.account + 1) % names.length;
       const back = url.searchParams.get("return") ?? "/";
       return new Response(null, {
         status: 303,
-        headers: { Location: back.startsWith("/") && !back.startsWith("//") ? back : "/" },
+        headers: {
+          Location: back.startsWith("/") && !back.startsWith("//") ? back : "/",
+          "Set-Cookie": cookie,
+        },
       });
     }
     if (path === "/__playground/reset" && request.method === "POST") {
       reset();
       return json({});
     }
+    if (!session.signedIn && path.startsWith("/__tnl/feedback"))
+      return json({ error: "sign in required" }, 401);
     if (path === "/__tnl/feedback/evidence" && request.method === "GET")
       return json({
         schema_version: 1,
@@ -167,11 +194,10 @@ export function createMockFeedback() {
       });
     }
     if (request.method !== "POST") return json({ error: "method not allowed" }, 405);
-    if (!signedIn) return json({ error: "sign in required" }, 401);
     const key = request.headers.get("Idempotency-Key");
     if (!key || key.length > 128) return json({ error: "idempotency key required" }, 400);
     const body = await request.text();
-    const retryKey = `${path}:${key}`;
+    const retryKey = `${session.account}:${path}:${key}`;
     const previous = retries.get(retryKey);
     if (previous)
       return previous.body === body
@@ -187,7 +213,7 @@ export function createMockFeedback() {
     if (!id) {
       const parsed = reportInputSchema.safeParse(input);
       if (!parsed.success) return json({ error: "invalid report" }, 400);
-      value = create(parsed.data);
+      value = create(parsed.data, session.account);
     } else if (thread && match[2]) {
       const parsed = browserFeedbackEventRequestSchema.safeParse(input);
       if (!parsed.success || (parsed.data.type === "reply" && !parsed.data.text))
@@ -199,7 +225,7 @@ export function createMockFeedback() {
         cursor: String(++cursor),
         type,
         actor: "reviewer",
-        author: author(),
+        author: author(session.account),
         at: new Date().toISOString(),
         ...(text ? { text } : {}),
       };

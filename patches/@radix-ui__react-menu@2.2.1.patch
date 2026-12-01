@@ -1,0 +1,66 @@
+diff --git a/dist/index.js b/dist/index.js
+index 16093978940f31b3c2e0947caf971b764f0ca454..089a69f51e2021bffa5f719214642ab415330f9e 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -294,7 +294,7 @@ var MenuContentImpl = /* @__PURE__ */ React.forwardRef(
+     const handleTypeaheadSearch = /* @__PURE__ */ __name((key) => {
+       const search = searchRef.current + key;
+       const items = getItems().filter((item) => !item.disabled);
+-      const currentItem = document.activeElement;
++      const currentItem = getActiveElement(document);
+       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
+       const values = items.map((item) => item.textValue);
+       const nextMatch = getNextMatch(values, search, currentMatch);
+@@ -869,12 +869,17 @@ function getCheckedState(checked) {
+   return isIndeterminate(checked) ? "indeterminate" : checked ? "checked" : "unchecked";
+ }
+ __name(getCheckedState, "getCheckedState");
++function getActiveElement(document) {
++  let element = document.activeElement;
++  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
++  return element;
++}
+ function focusFirst(candidates) {
+-  const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
++  const PREVIOUSLY_FOCUSED_ELEMENT = getActiveElement(document);
+   for (const candidate of candidates) {
+     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
+     candidate.focus();
+-    if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
++    if (getActiveElement(document) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+   }
+ }
+ __name(focusFirst, "focusFirst");
+diff --git a/dist/index.mjs b/dist/index.mjs
+index 10ac48bd44116ba4ce0f131020b7d13a3a65cb0e..607a9bbffcab49474947f2fd1947109af0fed88b 100644
+--- a/dist/index.mjs
++++ b/dist/index.mjs
+@@ -233,7 +233,7 @@ var MenuContentImpl = /* @__PURE__ */ React.forwardRef(
+     const handleTypeaheadSearch = /* @__PURE__ */ __name((key) => {
+       const search = searchRef.current + key;
+       const items = getItems().filter((item) => !item.disabled);
+-      const currentItem = document.activeElement;
++      const currentItem = getActiveElement(document);
+       const currentMatch = items.find((item) => item.ref.current === currentItem)?.textValue;
+       const values = items.map((item) => item.textValue);
+       const nextMatch = getNextMatch(values, search, currentMatch);
+@@ -808,12 +808,17 @@ function getCheckedState(checked) {
+   return isIndeterminate(checked) ? "indeterminate" : checked ? "checked" : "unchecked";
+ }
+ __name(getCheckedState, "getCheckedState");
++function getActiveElement(document) {
++  let element = document.activeElement;
++  while (element?.shadowRoot?.activeElement) element = element.shadowRoot.activeElement;
++  return element;
++}
+ function focusFirst(candidates) {
+-  const PREVIOUSLY_FOCUSED_ELEMENT = document.activeElement;
++  const PREVIOUSLY_FOCUSED_ELEMENT = getActiveElement(document);
+   for (const candidate of candidates) {
+     if (candidate === PREVIOUSLY_FOCUSED_ELEMENT) return;
+     candidate.focus();
+-    if (document.activeElement !== PREVIOUSLY_FOCUSED_ELEMENT) return;
++    if (getActiveElement(document) !== PREVIOUSLY_FOCUSED_ELEMENT) return;
+   }
+ }
+ __name(focusFirst, "focusFirst");

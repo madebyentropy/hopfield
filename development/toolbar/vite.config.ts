@@ -1,4 +1,3 @@
-import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { createMockFeedback } from "./mock.ts";
@@ -9,7 +8,7 @@ function mockFeedback(): Plugin {
     apply: "serve",
     enforce: "pre",
     transform: {
-      filter: { id: /\/internal\/publisher\/toolbar\/(?:api|toolbar|sign-in)\.tsx?$/ },
+      filter: { id: /\/internal\/publisher\/toolbar\/.*\.tsx?$/ },
       handler(code) {
         // keep the real client and UI, but do not use the publisher's reserved
         // account and feedback endpoints when the playground itself is published.
@@ -25,17 +24,6 @@ function mockFeedback(): Plugin {
           return;
         }
         void (async () => {
-          if (url.pathname === "/__playground/feedback/jetbrains-mono.woff2") {
-            const font = await readFile(
-              new URL(
-                "../../internal/browserfonts/jetbrains-mono-latin-wght-normal.woff2",
-                import.meta.url,
-              ),
-            );
-            response.setHeader("Content-Type", "font/woff2");
-            response.end(font);
-            return;
-          }
           let body = "";
           request.setEncoding("utf8");
           for await (const chunk of request) {
@@ -51,6 +39,7 @@ function mockFeedback(): Plugin {
               method: request.method ?? "GET",
               headers: {
                 "Idempotency-Key": request.headers["idempotency-key"]?.toString() ?? "",
+                Cookie: request.headers.cookie ?? "",
               },
               ...(body ? { body } : {}),
             }),
@@ -84,7 +73,10 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: /^react$/, replacement: "preact/compat" },
+      { find: /^react-dom$/, replacement: "preact/compat" },
+      { find: /^react-dom\/client$/, replacement: "preact/compat/client" },
       { find: /^react\/jsx-runtime$/, replacement: "preact/jsx-runtime" },
+      { find: /^react\/jsx-dev-runtime$/, replacement: "preact/jsx-dev-runtime" },
     ],
     dedupe: ["preact"],
   },

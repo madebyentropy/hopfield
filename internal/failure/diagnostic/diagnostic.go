@@ -196,7 +196,7 @@ func WriteWarning(output io.Writer, code Code) error {
 	return clioutput.Write(output, textMessage(code, "", "Warning: "+definitionFor(code).Summary))
 }
 
-func WriteHTTP(response http.ResponseWriter, request *http.Request, code Code, caseID string) {
+func WriteHTTP(response http.ResponseWriter, request *http.Request, code Code, caseID string, actions ...browserpage.Action) {
 	status := definitionFor(code).HTTPStatus
 	if status < 400 || status > 599 {
 		panic("diagnostic: code is not an HTTP failure " + code)
@@ -208,7 +208,7 @@ func WriteHTTP(response http.ResponseWriter, request *http.Request, code Code, c
 	body := renderText(textMessage(code, variant, definitionFor(code).Summary))
 	contentType := "text/plain; charset=utf-8"
 	if browserpage.AcceptsHTML(request.Header.Get("Accept")) {
-		body = renderHTML(code, variant)
+		body = renderHTML(code, variant, actions)
 		contentType = "text/html; charset=utf-8"
 		browserpage.Headers(response)
 	}
@@ -247,7 +247,7 @@ func renderText(message clioutput.Message) string {
 	return text
 }
 
-func renderHTML(code Code, caseID string) string {
+func renderHTML(code Code, caseID string, actions []browserpage.Action) string {
 	definition := definitionFor(code)
 	var paragraphs []string
 	if len(definition.Actions.Visitor) != 0 {
@@ -259,6 +259,7 @@ func renderHTML(code Code, caseID string) string {
 	return browserpage.MessageHTML(browserpage.Message{
 		Title: definition.Title, Summary: definition.Summary,
 		Paragraphs: paragraphs, Code: string(code), HelpURL: HelpURL(code, caseID),
+		Actions: actions,
 	})
 }
 

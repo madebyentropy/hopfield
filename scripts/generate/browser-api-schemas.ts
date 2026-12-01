@@ -8,10 +8,16 @@ const output = fileURLToPath(
 
 const graph = await repositoryGraph();
 const bundled = graph.browserBundle("publisherv1", ["controlv1"]);
-await generateValidators(bundled, output, "contracts/publisher/browser/v1/openapi.yaml", {
-  filters: {
-    orphans: false,
-    // retain path-item parameters as well as operation-level parameters.
-    parameters: { include: ["FeedbackID", "IdempotencyKey"] },
+await generateValidators(
+  bundled,
+  output,
+  "contracts/publisher/browser/v1/openapi.yaml",
+  {
+    filters: {
+      orphans: false,
+      // retain path-item parameters as well as operation-level parameters.
+      parameters: { include: ["FeedbackID", "IdempotencyKey"] },
+    },
   },
-});
+  true,
+);

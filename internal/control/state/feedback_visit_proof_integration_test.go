@@ -65,6 +65,9 @@ func TestIntegrationFeedbackBearerProofUsesIndependentBrowserAuthor(t *testing.T
 	if _, err := f.database.AuthorizeReviewerFeedback(t.Context(), f.auth(), preview.ID, "report", actor, f.now); !errors.Is(err, ErrVisitorSignIn) {
 		t.Fatal("token-only feedback bypassed required sign-in", err)
 	}
+	if _, err := f.database.AuthorizeReviewerFeedback(t.Context(), f.auth(), preview.ID, "read", actor, f.now); !errors.Is(err, ErrVisitorSignIn) {
+		t.Fatal("anonymous visitor permission exposed feedback", err)
+	}
 	personID, personName := mustOpaqueID(t, "ident_"), "Independent reviewer"
 	insertAuthorityIdentity(t, f.database, personID, "", false, f.now)
 	if _, err := f.database.pool.Exec(t.Context(), `UPDATE control.identities SET display_name=$2 WHERE id=$1`, personID, personName); err != nil {
@@ -111,6 +114,9 @@ func TestIntegrationFeedbackBearerProofUsesIndependentBrowserAuthor(t *testing.T
 	refresh()
 	if _, err := f.database.AuthorizeReviewerFeedback(t.Context(), f.auth(), preview.ID, "report", actor, f.now); !errors.Is(err, ErrFeedbackAccess) {
 		t.Fatal("grant creator membership became browser author membership", err)
+	}
+	if decision, err := f.database.AuthorizeReviewerFeedback(t.Context(), f.auth(), preview.ID, "read", actor, f.now); err != nil || !decision.Author.Verified {
+		t.Fatal("team author policy blocked an authorized signed-in reader", err)
 	}
 }
 
