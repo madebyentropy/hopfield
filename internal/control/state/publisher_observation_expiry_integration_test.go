@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 type observationWaitKey struct{}
@@ -53,7 +54,7 @@ func (r *observationWaitTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Con
 }
 
 func TestIntegrationPublisherObservationsIncludeAllWaitsInExpiry(t *testing.T) {
-	for _, operation := range []string{"watch", "policy"} {
+	for _, operation := range []string{"watch", "watch batch", "policy"} {
 		for _, boundary := range []string{"pool", "owner", "service", "exact run", "final authorization"} {
 			t.Run(operation+"/"+boundary, func(t *testing.T) {
 				f := newServicePublicationFixture(t)
@@ -128,6 +129,14 @@ func TestIntegrationPublisherObservationsIncludeAllWaitsInExpiry(t *testing.T) {
 					at := time.Now()
 					if operation == "watch" {
 						done <- control.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, at)
+					} else if operation == "watch batch" {
+						results, err := control.AuthorizeConnectorPeerWatches(call, []controlv1.PublisherWatchRun{{
+							ServiceId: f.service.ID, ServiceRunId: f.run.RunID, RunNumber: f.run.RunNumber, RunToken: f.run.Token,
+						}})
+						if err == nil && len(results) == 1 {
+							err = results[0]
+						}
+						done <- err
 					} else {
 						_, err := control.ReadPublisherVisitorPolicy(call, visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID},
 							f.run.RunID, f.run.RunNumber, f.run.Token, 0, at)

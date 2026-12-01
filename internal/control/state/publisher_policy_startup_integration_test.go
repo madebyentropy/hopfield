@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 // establish the policy snapshot while a real sibling preparation owns the
@@ -117,6 +118,10 @@ func TestIntegrationPublisherWatchRetriesExactRunRenewal(t *testing.T) {
 	testPublisherObservationRetriesExactRunRenewal(t, "watch")
 }
 
+func TestIntegrationPublisherWatchBatchRetriesExactRunRenewal(t *testing.T) {
+	testPublisherObservationRetriesExactRunRenewal(t, "watch batch")
+}
+
 func testPublisherObservationRetriesExactRunRenewal(t *testing.T, operation string) {
 	t.Helper()
 	for _, mode := range []pgx.QueryExecMode{pgx.QueryExecModeCacheStatement, pgx.QueryExecModeExec} {
@@ -167,9 +172,20 @@ func testPublisherObservationRetriesExactRunRenewalMode(t *testing.T, operation 
 	workers.Go(func() {
 		call, stop := context.WithTimeout(ctx, 2*time.Second)
 		defer stop()
-		if operation == "watch" {
+		if operation == "watch" || operation == "watch batch" {
 			call, detail := WithWatchAuthorizationDiagnostics(call)
-			err := reader.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, f.now)
+			var err error
+			if operation == "watch batch" {
+				var results []error
+				results, err = reader.AuthorizeConnectorPeerWatches(call, []controlv1.PublisherWatchRun{{
+					ServiceId: f.service.ID, ServiceRunId: f.run.RunID, RunNumber: f.run.RunNumber, RunToken: f.run.Token,
+				}})
+				if err == nil && len(results) == 1 {
+					err = results[0]
+				}
+			} else {
+				err = reader.AuthorizeConnectorPeerWatch(call, f.service.ID, f.run.RunID, f.run.RunNumber, f.run.Token, f.now)
+			}
 			watchTiming = detail.Snapshot()
 			read <- err
 			return
@@ -217,7 +233,7 @@ func testPublisherObservationRetriesExactRunRenewalMode(t *testing.T, operation 
 	if conflicts != 1 {
 		t.Fatalf("expected one synchronized exact-run conflict, got %d", conflicts)
 	}
-	if operation == "watch" && (watchTiming.Attempts != 2 || watchTiming.Retries != 1 || watchTiming.FailedAttempts != 1) {
+	if operation != "policy" && (watchTiming.Attempts != 2 || watchTiming.Retries != 1 || watchTiming.FailedAttempts != 1) {
 		t.Fatal("watch retry timing lost an attempt", watchTiming)
 	}
 	t.Logf("%s observation recovered after one ObserveServiceRun SQLSTATE=40001 conflict", operation)

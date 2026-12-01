@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	maxPublisherWatchRuns  = 64
+	maxPublisherWatchRuns  = controlstate.MaxPublisherWatchRuns
 	publisherWatchInterval = 250 * time.Millisecond
 	publisherWatchWait     = 15 * time.Second
 	publisherWatchQuery    = time.Second
@@ -40,7 +40,7 @@ func reportUnbatchedWatchFailure(ctx context.Context, operation failure.Operatio
 }
 
 type PublisherWatchStore interface {
-	AuthorizeConnectorPeerWatch(context.Context, string, string, int64, string, time.Time) error
+	AuthorizeConnectorPeerWatches(context.Context, []controlv1.PublisherWatchRun) ([]error, error)
 	CompareConnectorPeerWatchVersions(context.Context, []controlstate.ConnectorPeerWatchVersion) ([]controlstate.ConnectorPeerWatchVersion, error)
 }
 
@@ -223,13 +223,6 @@ func watchAuthorityDenied(err error) bool {
 	return err == controlstate.ErrServiceAccess || err == controlstate.ErrPublisherIdentity || err == controlstate.ErrGuestTrialSpent
 }
 
-func (watch *PublisherWatch) authorize(ctx context.Context, run controlv1.PublisherWatchRun) error {
-	if err := watch.store.AuthorizeConnectorPeerWatch(ctx, run.ServiceId, run.ServiceRunId, run.RunNumber, run.RunToken, time.Now()); err != nil {
-		return err
-	}
-	return ctx.Err()
-}
-
 type watchAuthorizationProgress struct {
 	scopes, attempted, authorized, denied int
 	started                               time.Time
@@ -243,15 +236,20 @@ func newWatchAuthorization(ctx context.Context, scopes int) (context.Context, co
 	return auth, stop, &watchAuthorizationProgress{scopes: scopes, started: started, database: database}
 }
 
-func (p *watchAuthorizationProgress) authorize(ctx context.Context, watch *PublisherWatch, run controlv1.PublisherWatchRun) error {
-	p.attempted++
-	err := watch.authorize(ctx, run)
-	if err == nil {
-		p.authorized++
-	} else if watchAuthorityDenied(err) {
-		p.denied++
+func (p *watchAuthorizationProgress) authorize(ctx context.Context, watch *PublisherWatch, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	results, err := watch.store.AuthorizeConnectorPeerWatches(ctx, runs)
+	p.attempted = len(results)
+	for _, result := range results {
+		if result == nil {
+			p.authorized++
+		} else if watchAuthorityDenied(result) {
+			p.denied++
+		}
 	}
-	return err
+	if err == nil {
+		err = ctx.Err()
+	}
+	return results, err
 }
 
 func (p *watchAuthorizationProgress) fields() []slog.Attr {
@@ -349,16 +347,16 @@ func (h *handler) WatchPublisherRuns(w http.ResponseWriter, r *http.Request) {
 	seen := make([]controlstate.ConnectorPeerWatchVersion, 0, len(body.Runs))
 	changes := make([]controlstate.ConnectorPeerWatchVersion, 0, len(body.Runs))
 	auth, stop, progress := newWatchAuthorization(r.Context(), len(body.Runs))
-	for _, run := range body.Runs {
-		err := progress.authorize(auth, watch, run)
-		if watchAuthorityDenied(err) {
+	results, err := progress.authorize(auth, watch, body.Runs)
+	stop()
+	if err != nil {
+		watchAuthorizationProblem(r.Context(), auth, w, "authorize publisher watch", err, progress.fields()...)
+		return
+	}
+	for i, run := range body.Runs {
+		if watchAuthorityDenied(results[i]) {
 			changes = append(changes, controlstate.ConnectorPeerWatchVersion{RunID: run.ServiceRunId, Revision: -1})
 			continue
-		}
-		if err != nil {
-			stop()
-			watchAuthorizationProblem(r.Context(), auth, w, "authorize publisher watch", err, progress.fields()...)
-			return
 		}
 		revision := int64(-1)
 		if run.ConnectorRevision != nil {
@@ -370,7 +368,6 @@ func (h *handler) WatchPublisherRuns(w http.ResponseWriter, r *http.Request) {
 		}
 		seen = append(seen, scope)
 	}
-	stop()
 	if len(changes) == 0 {
 		result := watch.wait(r.Context(), seen)
 		if result.err != nil {
@@ -385,25 +382,27 @@ func (h *handler) WatchPublisherRuns(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		scopes := 0
+		runs := make([]controlv1.PublisherWatchRun, 0, len(result.changes))
 		for _, change := range result.changes {
 			if change.Revision >= 0 {
-				scopes++
+				runs = append(runs, body.Runs[index[change.RunID]])
 			}
 		}
-		auth, stop, progress := newWatchAuthorization(r.Context(), scopes)
-		defer stop()
+		auth, stop, progress := newWatchAuthorization(r.Context(), len(runs))
+		results, err := progress.authorize(auth, watch, runs)
+		stop()
+		if err != nil {
+			watchAuthorizationProblem(r.Context(), auth, w, "recheck publisher watch", err, progress.fields()...)
+			return
+		}
+		at := 0
 		for _, change := range result.changes {
 			if change.Revision >= 0 {
-				run := body.Runs[index[change.RunID]]
-				err := progress.authorize(auth, watch, run)
-				if watchAuthorityDenied(err) {
+				if watchAuthorityDenied(results[at]) {
 					change.Revision = -1
 					change.PolicyBookmark = ""
-				} else if err != nil {
-					watchAuthorizationProblem(r.Context(), auth, w, "recheck publisher watch", err, progress.fields()...)
-					return
 				}
+				at++
 			}
 			changes = append(changes, change)
 		}

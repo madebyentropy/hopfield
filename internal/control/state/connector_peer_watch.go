@@ -14,9 +14,11 @@ import (
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 const MaxConnectorPeerWatchBatch = 512
+const MaxPublisherWatchRuns = 64
 
 // WatchComparisonFailure separates pool acquisition from work performed with
 // a connection. it never formats database errors or includes watched scopes.
@@ -56,6 +58,43 @@ type watchBookmark struct {
 // reader does not confer it, and using a hint always requires another checked
 // operation. the caller owns the lifetime and rechecks of open subscriptions.
 func (d *Database) AuthorizeConnectorPeerWatch(ctx context.Context, serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
+	return d.authorizeConnectorPeerWatchWith(ctx, d.pool.BeginTx, serviceID, runID, number, token, now)
+}
+
+// AuthorizeConnectorPeerWatches borrows one connection for a bounded sequential
+// pass. each run and each retry gets a separate transaction and fresh authority
+// observation. results contain one entry per attempted scope, including any
+// failed scope; an error aborts the pass without authorizing a partial wait.
+func (d *Database) AuthorizeConnectorPeerWatches(ctx context.Context, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	if len(runs) > MaxPublisherWatchRuns {
+		return nil, ErrServiceAccess
+	}
+	if len(runs) == 0 {
+		return nil, nil
+	}
+	conn, err := d.pool.Acquire(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Release()
+	results := make([]error, 0, len(runs))
+	for _, run := range runs {
+		if err := ctx.Err(); err != nil {
+			return results, err
+		}
+		err := d.authorizeConnectorPeerWatchWith(ctx, conn.BeginTx, run.ServiceId, run.ServiceRunId, run.RunNumber, run.RunToken, time.Now())
+		if err == nil {
+			err = ctx.Err()
+		}
+		results = append(results, err)
+		if err != nil && err != ErrServiceAccess && err != ErrPublisherIdentity && err != ErrGuestTrialSpent {
+			return results, err
+		}
+	}
+	return results, nil
+}
+
+func (d *Database) authorizeConnectorPeerWatchWith(ctx context.Context, begin func(context.Context, pgx.TxOptions) (pgx.Tx, error), serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
 	if _, err := checkedServiceRunBinding(serviceID, runID, number); err != nil || now.IsZero() {
 		return ErrServiceAccess
 	}
@@ -68,7 +107,7 @@ func (d *Database) AuthorizeConnectorPeerWatch(ctx context.Context, serviceID, r
 	_, err := retryVisitorPreparation(ctx, now, func(at time.Time) (struct{}, error) {
 		diagnostics.attempt(retry)
 		retry = true
-		err := d.authorizeConnectorPeerWatch(ctx, serviceID, runID, number, token, at)
+		err := d.authorizeConnectorPeerWatch(ctx, begin, serviceID, runID, number, token, at)
 		if err != nil {
 			diagnostics.failedAttempt()
 		}
@@ -92,9 +131,9 @@ func classifyPublisherWatchError(err error) error {
 	return err
 }
 
-func (d *Database) authorizeConnectorPeerWatch(ctx context.Context, serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
+func (d *Database) authorizeConnectorPeerWatch(ctx context.Context, begin func(context.Context, pgx.TxOptions) (pgx.Tx, error), serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
 	clock := newAuthorizationClock(now)
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	tx, err := begin(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err
 	}
