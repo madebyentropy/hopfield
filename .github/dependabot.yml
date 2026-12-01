@@ -52,3 +52,26 @@ updates:
       - dependency-name: "@types/node"
         update-types:
           - version-update:semver-major
+      # these drivers must stay within the SDK's supported peer ranges.
+      - dependency-name: ioredis
+        update-types:
+          - version-update:semver-major
+      - dependency-name: postgres
+        update-types:
+          - version-update:semver-major
+      # keepalive and its Vite plugin use Solid 1 APIs.
+      - dependency-name: solid-js
+        update-types:
+          - version-update:semver-major
+      # hey api generation still needs the TypeScript 6 compiler API.
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      # undici 8 dispatchers do not work with Node 22's built-in fetch.
+      - dependency-name: undici
+        update-types:
+          - version-update:semver-major
+      # newer WebSocket buffering APIs need transport conformance qualification.
+      - dependency-name: workerd
+        versions:
+          - ">=1.20261117.1"

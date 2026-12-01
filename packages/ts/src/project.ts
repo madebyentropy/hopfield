@@ -122,9 +122,8 @@ type Field<Value, Key extends PropertyKey, Fallback = never> = Key extends keyof
   ? Value[Key]
   : Fallback;
 type Protocol<Service> = Service extends unknown
-  ?
-      | Extract<Field<Service, "protocol", "http">, TnlProtocol>
-      | (undefined extends Field<Service, "protocol", "http"> ? "http" : never)
+  ? | Extract<Field<Service, "protocol", "http">, TnlProtocol>
+    | (undefined extends Field<Service, "protocol", "http"> ? "http" : never)
   : never;
 type Mount<Value> = Value extends string
   ? { service: Value; url: `https://${string}`; stripPrefix: boolean }
