@@ -36,6 +36,17 @@ func TestReportingClaimsAreAtomicAcrossDatabaseHandles(t *testing.T) {
 	if claims.Load() != 1 {
 		t.Fatal("daily claims", claims.Load())
 	}
+	for _, category := range []struct {
+		kind string
+		ci   bool
+	}{{"hosted", false}, {"hosted", true}, {"self_hosted", true}} {
+		if ok, err := second.ClaimTelemetryActivity(t.Context(), category.kind, category.ci, time.Now(), 0); err != nil || !ok {
+			t.Fatal("independent reporting context lost its daily attempt", category, ok, err)
+		}
+	}
+	if ok, err := first.ClaimTelemetryActivity(t.Context(), "self_hosted", false, time.Now().Add(-24*time.Hour), 0); err != nil || ok {
+		t.Fatal("clock rollback reopened a daily attempt", ok, err)
+	}
 	if err := first.SetTelemetryEnabled(t.Context(), false); err != nil {
 		t.Fatal(err)
 	}

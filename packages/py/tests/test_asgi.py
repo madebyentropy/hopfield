@@ -442,7 +442,18 @@ def test_invocation_reconnects_if_native_owner_is_replaced(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     async def scenario() -> None:
-        native = FakeNative([])
+        replaced = asyncio.Event()
+
+        class ReplacingNative(FakeNative):
+            async def request(
+                self, endpoint: Endpoint, operation: str, payload: dict[str, object] | None = None
+            ) -> object:
+                result = await super().request(endpoint, operation, payload)
+                if operation == "publications/register" and self.starts == 2:
+                    replaced.set()
+                return result
+
+        native = ReplacingNative([])
         monkeypatch.setattr(_asgi, "_native", native)
 
         async def app(scope: Scope, receive: Receive, send: Send) -> None:
@@ -458,8 +469,7 @@ def test_invocation_reconnects_if_native_owner_is_replaced(
         async with await start_publication(app, publisher_identity_id=_publisher) as tunnel:
             native.fail_status = True
             async with asyncio.timeout(2):
-                while native.starts < 2:
-                    await asyncio.sleep(0.01)
+                await replaced.wait()
             assert tunnel.url == _public_url
             assert native.events.count("register") == 2
 

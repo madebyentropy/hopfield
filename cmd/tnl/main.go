@@ -570,7 +570,7 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 			if outcome == nil && ctx.Err() != nil {
 				outcome = context.Cause(ctx)
 			}
-			server := commandTelemetryServer(ctx, parsed, collector)
+			server := commandTelemetryServer(ctx, parsed, *flags, collector)
 			collector.ReportFor(server, clienttelemetry.Command(commandOutcome(telemetryCommand, telemetryAction, failureStage, classifyCommandError(outcome))))
 		}()
 	}

@@ -74,7 +74,7 @@ func selectedTelemetryCommand(parsed *cobra.Command) (api.CommandOutcomeCommand,
 	return name, action, true
 }
 
-func commandTelemetryServer(ctx context.Context, parsed *cobra.Command, collector *clienttelemetry.Collector) string {
+func commandTelemetryServer(ctx context.Context, parsed *cobra.Command, flags cli, collector *clienttelemetry.Collector) string {
 	// a resolved publication scope is more authoritative than CLI defaults.
 	explicit := ""
 	if f := parsed.Flags().Lookup("server"); f != nil {
@@ -83,10 +83,10 @@ func commandTelemetryServer(ctx context.Context, parsed *cobra.Command, collecto
 	allowSaved := true
 	if explicit == "" && parsed.Flags().Lookup("config") != nil {
 		// project selection is resolved by the command; an unavailable selection
-		// must not turn a setup failure into hosted usage reporting.
-		if parsed.Flags().Lookup("config").Value.String() != "" {
-			allowSaved = false
-		}
+		// must not turn a setup failure into hosted usage reporting. include
+		// discovered files and TNL_CONFIG without evaluating either again.
+		selection, _, err := selectProjectConfiguration(ctx, flags)
+		allowSaved = err == nil && selection.Path == ""
 	}
 	return collector.SelectedServer(ctx, explicit, allowSaved)
 }

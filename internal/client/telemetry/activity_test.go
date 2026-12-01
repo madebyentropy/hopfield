@@ -110,6 +110,40 @@ func TestReportingActivityDailyClaimSurvivesFailureAndRestart(t *testing.T) {
 	}
 }
 
+func TestReportingMinimalContextDoesNotDrainHostedUsageBacklog(t *testing.T) {
+	for _, mode := range []string{"self-hosted", "ci", "installed"} {
+		t.Run(mode, func(t *testing.T) {
+			hosted := collectorForTest(t, Config{Client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {
+				return &http.Response{StatusCode: 503, Body: http.NoBody}, nil
+			})}})
+			hosted.Report(Command(api.CommandOutcome{Command: "publish", Outcome: api.Failed}))
+			flushForTest(t, hosted)
+			root := hosted.state.Root()
+			hosted.Close(context.Background())
+			metadata := api.Client{Version: "test", Os: "linux", Arch: "arm64", Ci: mode == "ci"}
+			server := naming.DefaultControlURL
+			if mode == "self-hosted" {
+				server = "https://private.example"
+			}
+			minimal := collectorForTest(t, Config{Root: root, ServerURL: server, MinimalOnly: mode == "installed", Metadata: &metadata,
+				Client: &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
+					if r.URL.Path != "/api/telemetry/active" {
+						t.Error("minimal context delivered hosted usage backlog")
+					}
+					return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+				})}})
+			scope := minimal.BeginScope("connector")
+			scope.Active()
+			flushForTest(t, minimal)
+			pending, err := minimal.state.PendingTelemetryEvents(t.Context(), 25)
+			if err != nil || len(pending) != 1 {
+				t.Fatal("hosted usage backlog was lost", len(pending), err)
+			}
+			scope.Close()
+		})
+	}
+}
+
 func TestReportingUnknownAndDisabledScopesDoNotReportActivity(t *testing.T) {
 	deliveries := 0
 	c := collectorForTest(t, Config{Client: &http.Client{Transport: transportFunc(func(*http.Request) (*http.Response, error) {

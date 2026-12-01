@@ -130,3 +130,32 @@ func TestTelemetryReportsConfigurationFailureBeforePublishing(t *testing.T) {
 		t.Fatal("disabled telemetry collected")
 	}
 }
+
+func TestTelemetryUnresolvedProjectDoesNotFallBackToHosted(t *testing.T) {
+	for _, source := range []string{"discovered", "environment", "explicit"} {
+		t.Run(source, func(t *testing.T) {
+			directory := t.TempDir()
+			config := filepath.Join(directory, "tnl.json")
+			// a project that cannot resolve its selected server must fail closed.
+			if err := os.WriteFile(config, []byte(`{"tnl":{"server":"https://private.example","services":`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("TNL_STATE_DIR", filepath.Join(t.TempDir(), "state"))
+			t.Setenv("TNL_CONFIG", "")
+			args := []string{"--cwd", directory, "publish", "3000"}
+			switch source {
+			case "environment":
+				t.Setenv("TNL_CONFIG", config)
+			case "explicit":
+				args = append(args, "--config", config)
+			}
+			recorded := recordTelemetry(t)
+			if err := run(t.Context(), args, io.Discard, io.Discard, recorded.factory); err == nil {
+				t.Fatal("invalid project accepted")
+			}
+			if got := len(recorded.events()); got != 0 {
+				t.Fatal("unresolved project reported hosted command outcomes", got)
+			}
+		})
+	}
+}
