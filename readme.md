@@ -7,11 +7,13 @@
   by <a href="https://github.com/0xcadams">@0xcadams</a>
   <br/><br/>
   <i>hosted <code>tnl</code> is in private beta. email <a href="mailto:chase@tnl.dev?subject=tnl.dev%20beta%20access&amp;body=I'd%20like%20to%20try%20https%3A%2F%2Ftnl.dev.%20My%20email%20is%3A">chase@tnl.dev</a> for access,
-  or feel free to <a href="#custom-domains-or-self-hosting">self-host</a>.</i>
+  or feel free to <a href="https://tnl.dev/docs/self-hosting">self-host</a>.</i>
 </p>
 <br/>
 
 Give your local app an HTTPS URL you can share, or connect to a service on a private network. It's like if Tailscale and Cloudflare Tunnel had a baby. And that baby came with a great devex.
+
+Read the [documentation](https://tnl.dev/docs) for setup, commands, and server operation.
 
 ## `tnl` where?
 
@@ -147,7 +149,7 @@ export default defineConfig({
 });
 ```
 
-Start your app (for example, `vite dev`). It runs locally without a `tnl` account - you can [connect to local dependencies](https://tnl.dev/docs/private-services) without opening a tunnel.
+Start your app (for example, `vite dev`). It runs locally without a `tnl` account - you can [connect to local dependencies](https://tnl.dev/docs/local-services) without opening a tunnel.
 
 To get a public URL, sign in:
 
@@ -160,7 +162,7 @@ By default, visitors need a sign-in, share link, or token. Hot reloading, WebSoc
 Already have an app listening on port 3000? Run `pnpm exec tnl publish 3000`.
 Use `--hostname` to select an exact public hostname or restart at a saved address.
 
-See [installation options](https://tnl.dev/docs/publish), the
+See [installation options](https://tnl.dev/docs/installation), the
 [quickstart](https://tnl.dev/docs), and [framework integrations](https://tnl.dev/docs/frameworks).
 
 ## run worktrees side by side
@@ -206,7 +208,7 @@ The link expires after a week and can be revoked early. Similar to how Vercel co
 share link -> your app -> click an element -> leave feedback
 ```
 
-Then you (or your agent) can use `pnpm exec tnl feedback list` to read feedback from the CLI. See [sharing and feedback](https://tnl.dev/docs/development#share-a-preview).
+Then you (or your agent) can use `pnpm exec tnl feedback list` to read feedback from the CLI. See [reading and resolving feedback](https://tnl.dev/docs/sharing#read-and-resolve-feedback).
 
 ## register your callbacks once
 
@@ -264,7 +266,7 @@ Or, for webhooks, the same event fans out to all running worktrees:
                    main checkout            perf worktree
 ```
 
-You can also select a single webhook receiver, instead of fanning out. See [OAuth setup](https://tnl.dev/docs/development#register-one-oauth-callback-for-your-worktrees)
+You can also select a single webhook receiver, instead of fanning out. See [OAuth setup](https://tnl.dev/docs/oauth#register-one-oauth-callback-for-your-worktrees)
 and [webhook providers](https://tnl.dev/docs/webhooks).
 
 ## connect to prod
@@ -311,7 +313,7 @@ pnpm exec tnl connect orders --deployment production
 
 Team members use the printed connection settings with `psql` or their database driver and their normal database credentials. Kubernetes works with `kubectl` and your cluster's existing credentials.
 
-Read about [setting up private services](https://tnl.dev/docs/private-services) or [generating AWS publisher infrastructure](https://tnl.dev/docs/aws-publishers).
+Read about [setting up private services](https://tnl.dev/docs/private-services) or [running a publisher in AWS](https://tnl.dev/docs/aws-publishers).
 
 ### or from ci
 
@@ -376,7 +378,7 @@ export default defineConfig({
 });
 ```
 
-See [GitHub Actions setup](https://tnl.dev/docs/workloads#connect-a-github-actions-job).
+See [GitHub Actions setup](https://tnl.dev/docs/github-actions).
 
 ## custom domains or self-hosting
 
