@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -71,6 +72,13 @@ func (f HTTP) closeNativeHTTP(ctx context.Context) error {
 		return f.feedback.close(ctx)
 	}
 	return nil
+}
+
+func (f HTTP) refreshFeedbackRetention(ctx context.Context, until time.Time) error {
+	if !f.Demo || !f.Feedback {
+		return nil
+	}
+	return f.State.RefreshDemoFeedbackRetention(ctx, f.PreviewID, until)
 }
 
 func (f HTTP) prepareNativeApplication(w http.ResponseWriter, r *http.Request) *http.Request {

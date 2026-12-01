@@ -397,6 +397,74 @@ test("signed-out visitors cannot fetch or see feedback, pins, or a composer", as
   expect(api.append).not.toHaveBeenCalled();
 });
 
+test("denied feedback keeps the independently verified browser name without exposing content", async () => {
+  vi.mocked(fetch).mockImplementation(async (input) =>
+    String(input) === "/__tnl/team/session"
+      ? Response.json({ signed_in: true, display_name: "Sam Rivera", visit_allowed: true })
+      : new Response(null, { status: 403 }),
+  );
+  const { user, api } = mount(fixture([report]));
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByText("Feedback is unavailable for this preview.");
+  expect(screen.getByRole("dialog").getAttribute("data-layout")).toBe("compact");
+  await user.click(screen.getByRole("button", { name: "Account: Sam Rivera" }));
+  expect(within(await screen.findByRole("menu")).getByText("Sam Rivera")).toBeTruthy();
+  expect(screen.queryByText("This account cannot access feedback.")).toBeNull();
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(api.list).not.toHaveBeenCalled();
+  expect(api.report).not.toHaveBeenCalled();
+});
+
+test("a denied feedback response does not imply a signed-in account", async () => {
+  vi.mocked(fetch).mockImplementation(async (input) =>
+    String(input) === "/__tnl/team/session"
+      ? Response.json({ signed_in: false })
+      : new Response(null, { status: 403 }),
+  );
+  const { user, api } = mount();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await screen.findByRole("link", { name: "Sign in" });
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Account" })).toBeNull());
+  expect(screen.queryByText(/signed in as/i)).toBeNull();
+  expect(api.list).not.toHaveBeenCalled();
+});
+
+test("an unavailable identity check never fabricates an account name", async () => {
+  vi.mocked(fetch).mockImplementation(
+    async (input) =>
+      new Response(null, { status: String(input) === "/__tnl/team/session" ? 503 : 403 }),
+  );
+  const { user } = mount();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("button", { name: "Account" }));
+  await within(await screen.findByRole("menu")).findByText("Could not check sign-in.");
+  expect(screen.queryByText(/signed in as/i)).toBeNull();
+});
+
+test("signing out fences a late independent identity check", async () => {
+  const identity = Promise.withResolvers<Response>();
+  let signedIn = true;
+  vi.mocked(fetch).mockImplementation(async (input) => {
+    if (String(input).endsWith("/logout")) {
+      signedIn = false;
+      return new Response(null, { status: 204 });
+    }
+    if (String(input) === "/__tnl/team/session")
+      return signedIn ? identity.promise : Response.json({ signed_in: false });
+    return new Response(null, { status: signedIn ? 403 : 401 });
+  });
+  const { user } = mount();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  await user.click(await screen.findByRole("button", { name: "Account" }));
+  await user.click(await screen.findByRole("menuitem", { name: "Sign out" }));
+  await screen.findByRole("link", { name: "Sign in" });
+  await act(async () => {
+    identity.resolve(Response.json({ signed_in: true, display_name: "Previous account" }));
+  });
+  expect(screen.queryByRole("button", { name: /Account/ })).toBeNull();
+  expect(screen.queryByText("Previous account")).toBeNull();
+});
+
 test("picking an element prevents app activation and attaches context automatically", async () => {
   const { api, user } = mount();
   const app = appButton();

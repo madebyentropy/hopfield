@@ -24,7 +24,7 @@ import { Popover } from "./popover.tsx";
 import { usePageFeedback } from "./queries.ts";
 import { ReportForm } from "./report.tsx";
 import { ThreadView } from "./thread.tsx";
-import { feedbackSession } from "./session.ts";
+import { browserSession, feedbackSession } from "./session.ts";
 import { useAppearance } from "./theme.ts";
 
 type Props = { api: FeedbackAPI; document: Document; host: Element };
@@ -57,13 +57,14 @@ function FeedbackLayer({ api, document, host }: Props) {
   const session = useQuery({
     queryKey: ["feedback-session"],
     queryFn: async ({ signal }) => {
-      const result = await feedbackSession(document, signal);
-      signal.throwIfAborted();
-      if (!logoutGate.current) {
-        setBlocked(false);
-        setSwitching(false);
+      try {
+        const result = await feedbackSession(document, signal);
+        signal.throwIfAborted();
+        if (!logoutGate.current) setBlocked(false);
+        return result;
+      } finally {
+        if (!signal.aborted && !logoutGate.current) setSwitching(false);
       }
-      return result;
     },
     enabled: !logoutGate.current,
     retry: false,
@@ -115,7 +116,7 @@ function FeedbackLayer({ api, document, host }: Props) {
     onMutate: () => {
       logoutGate.current = true;
       forget();
-      return client.cancelQueries({ queryKey: ["feedback-session"] });
+      return client.cancelQueries();
     },
     mutationFn: async () => {
       const response = await document.defaultView?.fetch("/__tnl/team/logout", {
@@ -125,7 +126,8 @@ function FeedbackLayer({ api, document, host }: Props) {
       if (!response?.ok) throw new FeedbackError("unavailable");
     },
     onSuccess: async () => {
-      await client.cancelQueries({ queryKey: ["feedback-session"] });
+      await client.cancelQueries();
+      client.removeQueries({ queryKey: ["browser-session"] });
       logoutGate.current = false;
       client.setQueryData(["feedback-session"], {
         signed_in: false,
@@ -144,19 +146,32 @@ function FeedbackLayer({ api, document, host }: Props) {
   const allowed = !blocked && !session.isError && session.data?.read_allowed && account;
   const path = document.location.pathname + document.location.search;
   const expired = session.error instanceof FeedbackError && session.error.code === "access_expired";
+  const identity = useQuery({
+    queryKey: ["browser-session", session.errorUpdatedAt],
+    queryFn: ({ signal }) => browserSession(document, signal),
+    enabled: expired && !logoutGate.current && !switching,
+    retry: false,
+  });
   const close = () => setActive(false);
-  const accountName = session.data?.display_name || "Account";
-  const accountMenu = (session.data?.signed_in || expired) && (
+  const signedIn = session.isError
+    ? !identity.isError && identity.data?.signed_in
+    : session.data?.signed_in;
+  const accountName = signedIn
+    ? session.isError
+      ? identity.data?.display_name
+      : session.data?.display_name
+    : undefined;
+  const accountMenu = (signedIn || (expired && !identity.data)) && (
     <Menu.Root modal={false} open={accountOpen} onOpenChange={setAccountOpen}>
       <Menu.Trigger
         ref={accountTrigger}
         type="button"
         class="text-button account-button"
-        aria-label={`Account: ${accountName}`}
+        aria-label={accountName ? `Account: ${accountName}` : "Account"}
         title={accountName}
         disabled={logoutGate.current || switching}
       >
-        <span class="account-name">{accountName}</span>
+        <span class="account-name">{accountName ?? "Account"}</span>
         <PixelIcon name="down" />
       </Menu.Trigger>
       <Menu.Portal container={host.shadowRoot ?? (host instanceof HTMLElement ? host : null)}>
@@ -164,7 +179,15 @@ function FeedbackLayer({ api, document, host }: Props) {
           <Menu.Popup className="menu surface" finalFocus={accountTrigger}>
             <Menu.List>
               <div class="menu-label">
-                Signed in as <strong>{accountName}</strong>
+                {accountName ? (
+                  <>
+                    Signed in as <strong>{accountName}</strong>
+                  </>
+                ) : identity.isError ? (
+                  "Could not check sign-in."
+                ) : (
+                  "Checking sign-in…"
+                )}
               </div>
               <Menu.Separator className="menu-rule" />
               <Menu.Item
@@ -193,7 +216,8 @@ function FeedbackLayer({ api, document, host }: Props) {
           // keep the native form connected while the account menu and its panel are replaced.
           forget();
           setSwitching(true);
-          void client.cancelQueries({ queryKey: ["feedback-session"] });
+          void client.cancelQueries();
+          client.removeQueries({ queryKey: ["browser-session"] });
         }}
       />
       <div class="toolbar">
@@ -243,7 +267,7 @@ function FeedbackLayer({ api, document, host }: Props) {
             fallback={launcher.current ?? host}
             title="tnl feedback"
             close={close}
-            layout="list"
+            layout="compact"
             actions={accountMenu}
           >
             <div class="recovery">
@@ -275,18 +299,31 @@ function FeedbackLayer({ api, document, host }: Props) {
                     {session.isFetching ? "Checking…" : "Check sign-in"}
                   </button>
                 </>
-              ) : session.isPending ? (
+              ) : session.isPending || (expired && identity.isPending) ? (
                 <p role="status">Checking access…</p>
+              ) : expired && identity.isError ? (
+                <>
+                  <p role="status">Could not check sign-in.</p>
+                  <button type="button" onClick={() => void identity.refetch()}>
+                    Retry
+                  </button>
+                </>
+              ) : expired && signedIn ? (
+                <>
+                  <p>Feedback is unavailable for this preview.</p>
+                  <button type="button" onClick={() => void session.refetch()}>
+                    Retry
+                  </button>
+                </>
               ) : (
                 <>
-                  <p>
-                    {expired ? "This account cannot access feedback." : "Sign in to view feedback."}
-                  </p>
+                  <p>Sign in to view feedback.</p>
                   <a
                     class="account-link"
                     href={"/__tnl/team/login?return=" + encodeURIComponent(path)}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={() => setSwitching(true)}
                   >
                     Sign in
                   </a>

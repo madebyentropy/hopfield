@@ -207,7 +207,7 @@ test("the account menu dismisses with Escape and keeps the list and draft in pla
   await expect(dialog).toBeVisible();
 });
 
-test("sign-out hides private feedback immediately without resizing the panel", async ({
+test("sign-out hides private feedback immediately and uses a compact recovery panel", async ({
   page,
   feedback,
 }) => {
@@ -225,14 +225,42 @@ test("sign-out hides private feedback immediately without resizing the panel", a
   await expect(page.getByText("Signing out…", { exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Feedback list" })).toHaveCount(0);
   await expect(page.locator(".pin")).toHaveCount(0);
-  await expect.poll(() => page.getByRole("dialog").boundingBox()).toEqual(bounds);
+  await expect
+    .poll(async () => {
+      const box = await page.getByRole("dialog").boundingBox();
+      return !!box && box.width === bounds?.width && box.height < 260;
+    })
+    .toBe(true);
   logout.release();
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
-  await expect.poll(() => page.getByRole("dialog").boundingBox()).toEqual(bounds);
+  await expect
+    .poll(async () => (await page.getByRole("dialog").boundingBox())?.height ?? Infinity)
+    .toBeLessThan(260);
   await page.reload();
   await page.getByRole("button", { name: "Open tnl feedback" }).click();
   await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.locator(".pin")).toHaveCount(0);
+});
+
+test("denied feedback shows the verified browser name in a content-sized panel", async ({
+  page,
+  feedback,
+}) => {
+  feedback.account = "Sam Rivera";
+  await page.route("**/__tnl/feedback/session", (route) => route.fulfill({ status: 403 }));
+  await feedback.open();
+  await page.getByRole("button", { name: "Open tnl feedback" }).click();
+  await expect(page.getByText("Feedback is unavailable for this preview.")).toBeVisible();
+  await expect
+    .poll(async () => (await page.getByRole("dialog").boundingBox())?.height ?? Infinity)
+    .toBeLessThan(260);
+  await page.getByRole("button", { name: "Account: Sam Rivera" }).click();
+  await expect(page.getByRole("menu")).toContainText("Signed in as Sam Rivera");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Feedback", exact: true })).toHaveCount(0);
+  expect(feedback.requests.some((request) => request.path === "/__tnl/feedback")).toBe(false);
 });
 
 test("switching accounts opens sign-in and clears the old account's draft", async ({

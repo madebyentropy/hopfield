@@ -641,3 +641,47 @@ func TestFeedbackDemoCleanupAndRetainedProjectContent(t *testing.T) {
 		t.Fatal("client-state reopen kept expired demo content", err)
 	}
 }
+
+func TestFeedbackDemoRetentionFollowsPublisherWithoutBrowserActivity(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	ctx := t.Context()
+	now := time.Now()
+	f.store.database.now = func() time.Time { return now }
+	first := now.Add(time.Minute)
+	authorize := func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+		a, err := f.authorize(ctx, service, operation)
+		a.ContentExpiresAt = &first
+		return a, err
+	}
+	demo, err := f.store.DemoFeedback(ctx, feedbackPreview, authorize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := demo.Create(ctx, feedbackService, feedbackRun, "idle-demo", f.report(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewed := now.Add(2 * time.Minute)
+	if err := f.store.RefreshDemoFeedbackRetention(ctx, feedbackPreview, renewed); err != nil {
+		t.Fatal(err)
+	}
+	// an older authorization arriving after the heartbeat must not shorten it.
+	if _, err := demo.GetFeedbackThread(ctx, thread.Id); err != nil {
+		t.Fatal(err)
+	}
+	now = first.Add(time.Second)
+	if _, err := f.store.Feedback(ctx, f.local.project, feedbackPreview, f.authorize); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := f.store.database.db.QueryRowContext(ctx, "SELECT count(*) FROM feedback_threads WHERE id=?", thread.Id).Scan(&count); err != nil || count != 1 {
+		t.Fatal("an idle browser expired the renewed demo", count, err)
+	}
+	now = renewed.Add(time.Second)
+	if _, err := f.store.Feedback(ctx, f.local.project, feedbackPreview, f.authorize); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.database.db.QueryRowContext(ctx, "SELECT count(*) FROM feedback_threads WHERE id=?", thread.Id).Scan(&count); err != nil || count != 0 {
+		t.Fatal("a stopped publisher retained demo feedback", count, err)
+	}
+}

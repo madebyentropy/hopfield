@@ -4,6 +4,7 @@ package service
 
 import (
 	"context"
+	"time"
 
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
@@ -22,6 +23,7 @@ type feedbackState interface {
 	Feedback(context.Context, string, string, clientstate.FeedbackAuthorize) (*clientstate.FeedbackStore, error)
 	DemoFeedback(context.Context, string, clientstate.FeedbackAuthorize) (*clientstate.FeedbackStore, error)
 	DiscardDemoFeedback(context.Context, string) error
+	RefreshDemoFeedbackRetention(context.Context, string, time.Time) error
 }
 
 type nativeHTTPControl interface {

@@ -63,6 +63,18 @@ func (s *Store) DiscardDemoFeedback(ctx context.Context, preview string) error {
 	})
 }
 
+// RefreshDemoFeedbackRetention follows the publisher's validated run heartbeat,
+// not browser activity. an idle browser must not expire a still-running demo.
+func (s *Store) RefreshDemoFeedbackRetention(ctx context.Context, preview string, until time.Time) error {
+	if !opaqueid.Valid(preview, opaqueid.PreviewPrefix) || !until.After(s.database.now()) {
+		return ErrFeedbackInvalid
+	}
+	return s.database.queries.SetDemoFeedbackRetention(ctx, clientstatedb.SetDemoFeedbackRetentionParams{
+		ServerOrigin: s.controlEndpoint, ProjectRoot: "demo/" + preview, PreviewID: preview,
+		ExpiresAt: until.UnixNano(),
+	})
+}
+
 func (f *FeedbackStore) checked(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
 	a, err := f.authorize(ctx, service, operation)
 	if err != nil {
@@ -153,7 +165,7 @@ func (f *FeedbackStore) commit(ctx context.Context, tx *sql.Tx, decisions ...con
 				return ErrFeedbackAccess
 			}
 			if err := f.store.database.queries.WithTx(tx).SetDemoFeedbackRetention(ctx, clientstatedb.SetDemoFeedbackRetentionParams{
-				ExpiresAt:    sql.NullInt64{Int64: a.ContentExpiresAt.UnixNano(), Valid: true},
+				ExpiresAt:    a.ContentExpiresAt.UnixNano(),
 				ServerOrigin: f.store.controlEndpoint, ProjectRoot: f.project, PreviewID: f.preview,
 			}); err != nil {
 				return err

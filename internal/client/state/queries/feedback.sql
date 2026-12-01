@@ -7,8 +7,8 @@ SELECT DISTINCT service_id FROM feedback_threads
 WHERE server_origin=? AND project_root=? AND preview_id=? ORDER BY service_id;
 
 -- name: SetDemoFeedbackRetention :exec
-UPDATE feedback_clocks SET expires_at=?
-WHERE server_origin=? AND project_root=? AND preview_id=?;
+UPDATE feedback_clocks SET expires_at=MAX(COALESCE(expires_at,0),CAST(sqlc.arg(expires_at) AS INTEGER))
+WHERE server_origin=sqlc.arg(server_origin) AND project_root=sqlc.arg(project_root) AND preview_id=sqlc.arg(preview_id);
 
 -- name: PruneExpiredLocalFeedback :exec
 DELETE FROM feedback_clocks WHERE expires_at IS NOT NULL AND expires_at<=?;

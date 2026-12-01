@@ -128,10 +128,15 @@ func (d *Database) AuthorizeReviewerFeedback(ctx context.Context, auth ServiceHT
 		return result, err
 	}
 	if scope.DemoServiceRunID.Valid {
-		if scope.DemoServiceRunID.String != auth.RunID || !service.ExpiresAt.Valid {
+		if scope.DemoServiceRunID.String != auth.RunID {
 			return controlv1.FeedbackAuthorization{}, ErrFeedbackAccess
 		}
-		deadline := service.ExpiresAt.Time
+		// signed-in demos need not have a fixed service expiry. their publisher
+		// keeps local content alive with the same exact run's renewed lease.
+		deadline := run.PublisherExpiresAt.Time
+		if service.ExpiresAt.Valid {
+			deadline = service.ExpiresAt.Time
+		}
 		if service.GuestID.Valid {
 			serving, err := q.GuestServiceServingDeadline(ctx, controlstatedb.GuestServiceServingDeadlineParams{ServiceID: service.ID, Now: timestamptz(clock.current())})
 			if err != nil {

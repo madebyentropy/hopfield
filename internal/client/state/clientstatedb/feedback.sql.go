@@ -527,12 +527,12 @@ func (q *Queries) ReserveLocalFeedbackCursor(ctx context.Context, arg ReserveLoc
 }
 
 const setDemoFeedbackRetention = `-- name: SetDemoFeedbackRetention :exec
-UPDATE feedback_clocks SET expires_at=?
-WHERE server_origin=? AND project_root=? AND preview_id=?
+UPDATE feedback_clocks SET expires_at=MAX(COALESCE(expires_at,0),CAST(?1 AS INTEGER))
+WHERE server_origin=?2 AND project_root=?3 AND preview_id=?4
 `
 
 type SetDemoFeedbackRetentionParams struct {
-	ExpiresAt    sql.NullInt64
+	ExpiresAt    int64
 	ServerOrigin string
 	ProjectRoot  string
 	PreviewID    string

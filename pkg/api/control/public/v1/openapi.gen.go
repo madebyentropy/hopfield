@@ -2803,7 +2803,7 @@ type FeedbackAuthorization struct {
 	Actor  string         `json:"actor"`
 	Author FeedbackAuthor `json:"author"`
 
-	// ContentExpiresAt Fixed content-retention deadline for a run-bound demo preview; absent for project feedback.
+	// ContentExpiresAt Content-retention deadline for a run-bound demo preview; absent for project feedback. Demos without a fixed service expiry follow the active run's publisher lease, renewed locally by its heartbeat.
 	ContentExpiresAt *time.Time        `json:"content_expires_at,omitempty"`
 	ExpiresAt        time.Time         `json:"expires_at"`
 	Operation        FeedbackOperation `json:"operation"`

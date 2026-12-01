@@ -33,7 +33,7 @@ schemas:
       content_expires_at:
         type: string
         format: date-time
-        description: Fixed content-retention deadline for a run-bound demo preview; absent for project feedback.
+        description: Content-retention deadline for a run-bound demo preview; absent for project feedback. Demos without a fixed service expiry follow the active run's publisher lease, renewed locally by its heartbeat.
   AuthorizeReviewerFeedbackRequest:
     type: object
     additionalProperties: false

@@ -120,7 +120,7 @@ export class FeedbackFixture {
           contentType: "text/html",
           headers: {
             "Content-Security-Policy":
-              "default-src 'none'; script-src 'nonce-toolbar-test'; style-src 'nonce-toolbar-test'; img-src data:; font-src 'self'; connect-src 'self'",
+              "default-src 'none'; script-src 'nonce-toolbar-test'; style-src 'nonce-toolbar-test'; img-src data:; font-src 'self'; connect-src 'self'; form-action 'self'",
           },
           body: html,
         });
@@ -137,6 +137,11 @@ export class FeedbackFixture {
         await hold.wait;
       }
       const json = (value: unknown, status = 200) => route.fulfill({ json: value, status });
+      if (path === "/__tnl/team/session")
+        return json({
+          signed_in: this.signedIn,
+          ...(this.signedIn ? { display_name: this.account } : {}),
+        });
       if (path === "/__tnl/feedback/session")
         return json({
           signed_in: this.signedIn,

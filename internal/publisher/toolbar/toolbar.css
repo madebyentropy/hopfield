@@ -629,10 +629,8 @@ textarea::placeholder {
 .recovery {
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: flex-start;
   gap: 12px;
-  flex: 1;
   padding: 24px;
 }
 .recovery p {
