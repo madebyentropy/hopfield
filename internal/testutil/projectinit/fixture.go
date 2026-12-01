@@ -3,6 +3,7 @@
 package projectinittest
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,6 +26,21 @@ func CopyFixture(t testing.TB, directory string) string {
 			t.Fatal(err)
 		}
 	}
+	data, err := os.ReadFile(filepath.Join(root, "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var document map[string]json.RawMessage
+	if err := json.Unmarshal(data, &document); err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"dependencies", "devDependencies", "optionalDependencies"} {
+		var dependencies map[string]string
+		if json.Unmarshal(document[field], &dependencies) == nil && dependencies["@madebyentropy/tnl"] != "" {
+			installedSDK(t, root)
+			break
+		}
+	}
 	return root
 }
 
@@ -42,6 +58,7 @@ func GenericFixture(t testing.TB, script, manager string) string {
 	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"), []byte(`{"include":[".tnl/generated/project.d.ts"]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	installedSDK(t, root)
 	return root
 }
 
@@ -59,5 +76,19 @@ func APIFixture(t testing.TB, dependency, script, moduleType, source string) str
 	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(packageJSON), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	installedSDK(t, root)
 	return root
+}
+
+// routine fixtures need only installation metadata: configuration evaluation
+// stubs defineConfig. framework integration suites install the real built SDK.
+func installedSDK(t testing.TB, root string) {
+	t.Helper()
+	directory := filepath.Join(root, "node_modules", "@madebyentropy", "tnl")
+	if err := os.MkdirAll(directory, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(directory, "package.json"), []byte(`{"name":"@madebyentropy/tnl","version":"1.0.0"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 }

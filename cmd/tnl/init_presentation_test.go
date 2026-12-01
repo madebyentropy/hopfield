@@ -8,8 +8,8 @@ import (
 	"testing"
 )
 
-func TestInitReportsManualActionForExistingFrameworkConfig(t *testing.T) {
-	for _, test := range []struct{ framework, action string }{{"next", "withTnl"}, {"vite", "tnl() to plugins."}} {
+func TestInitAutomaticallyIntegratesExistingFrameworkConfig(t *testing.T) {
+	for _, test := range []struct{ framework, action string }{{"next", "withTnl("}, {"vite", "tnl("}} {
 		t.Run(test.framework, func(t *testing.T) {
 			root := copyInitFixture(t, test.framework)
 			path := filepath.Join(root, test.framework+".config.ts")
@@ -27,22 +27,19 @@ func TestInitReportsManualActionForExistingFrameworkConfig(t *testing.T) {
 				if err := runInit(t.Context(), initCommand{NoInstall: true}, &stdout, &stderr); err != nil {
 					t.Fatal(err)
 				}
-				for _, fragment := range []string{"Finish setup:", test.action} {
-					if !strings.Contains(stdout.String(), fragment) {
-						t.Fatalf("run %d missing %q: %q", run, fragment, stdout.String())
-					}
-				}
-				changes, manual, _ := strings.Cut(stdout.String(), "Finish setup:\n")
-				if run == 1 && !strings.Contains(changes, "Created tnl.config.ts") || run == 2 && changes != "" || !strings.Contains(manual, "Update "+filepath.Base(path)+":") || strings.Contains(manual, root) {
-					t.Fatalf("run %d: changes = %q, manual steps = %q", run, changes, manual)
+				if run == 1 && (!strings.Contains(stdout.String(), "Created tnl.config.ts") || !strings.Contains(stdout.String(), "Updated "+filepath.Base(path))) ||
+					run == 2 && strings.Contains(stdout.String(), "Updated "+filepath.Base(path)) ||
+					strings.Contains(stdout.String(), "Update "+filepath.Base(path)+":") {
+					t.Fatalf("run %d output = %q", run, stdout.String())
 				}
 				if stderr.Len() != 0 {
 					t.Fatalf("stderr = %q", stderr.String())
 				}
 				after, err := os.ReadFile(path)
-				if err != nil || !bytes.Equal(before, after) {
-					t.Fatalf("framework config changed: %q, %v", after, err)
+				if err != nil || !bytes.Contains(after, []byte(test.action)) || run == 1 && bytes.Equal(before, after) || run == 2 && !bytes.Equal(before, after) {
+					t.Fatalf("framework edit = %q, %v", after, err)
 				}
+				before = after
 				config, err := os.ReadFile(filepath.Join(root, "tnl.config.ts"))
 				if err != nil || !bytes.Equal(config, plan.NewConfiguration) {
 					t.Fatalf("config = %q, %v", config, err)
@@ -264,7 +261,7 @@ func TestInitPreservesCustomizedGenericService(t *testing.T) {
 				t.Fatal(err)
 			}
 			after, err := os.ReadFile(path)
-			if err != nil || !bytes.Equal(after, custom) || stdout.String() != "Project is already configured.\n" || stderr.Len() != 0 {
+			if err != nil || !bytes.Equal(after, custom) || !strings.Contains(stdout.String(), "tnl.prepare") || strings.Contains(stdout.String(), "already configured") || stderr.Len() != 0 {
 				t.Fatalf("config = %q, stdout = %q, stderr = %q, err = %v", after, stdout.String(), stderr.String(), err)
 			}
 		})

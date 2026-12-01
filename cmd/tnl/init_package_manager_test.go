@@ -39,7 +39,7 @@ func TestInitInstallsMissingPackageWithDetectedManager(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{cwd, "add", "--save-dev", "--reporter=silent", "@madebyentropy/tnl"}
-	if !slices.Equal(strings.Split(strings.TrimSuffix(string(arguments), "\n"), "\n"), want) || !strings.Contains(stdout.String(), "Installed @madebyentropy/tnl\n") || stderr.Len() != 0 {
+	if !slices.Equal(strings.Split(strings.TrimSuffix(string(arguments), "\n"), "\n"), want) || !strings.Contains(stdout.String(), "Installed @madebyentropy/tnl\n") || stderr.String() != "Installing project dependencies with pnpm...\n" {
 		t.Fatalf("arguments = %q, want %v; stdout = %q, stderr = %q", arguments, want, stdout.String(), stderr.String())
 	}
 }

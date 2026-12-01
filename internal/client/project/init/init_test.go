@@ -121,9 +121,11 @@ func TestInitApplyStopsBeforePythonAndTypesWhenGenerationFails(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := errors.New("generation stopped")
-	_, err = plan.Apply(t.Context(), Options{Generate: func(context.Context, string, string) ([]meta.ArtifactOutcome, error) { return nil, want }})
-	if !errors.Is(err, want) {
-		t.Fatalf("generation cause = %v", err)
+	result, err := plan.Apply(t.Context(), Options{Generate: func(context.Context, string, string) ([]meta.ArtifactOutcome, error) {
+		return []meta.ArtifactOutcome{{Path: ".tnl/generated/project.d.ts", Status: "created"}}, want
+	}})
+	if !errors.Is(err, want) || !slices.Contains(result.Report.Files, FileChange{Path: ".tnl/generated/project.d.ts", Status: "created"}) {
+		t.Fatalf("generation result = %+v, cause = %v", result, err)
 	}
 	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, source) {
 		t.Fatalf("failed generation edited types: %s, %v", data, err)
@@ -153,11 +155,11 @@ func TestInitDetectionDiagnosticsUseCallerActionsAndKeepReasons(t *testing.T) {
 		reasons = append(reasons, reason)
 		return "caller action: " + string(reason)
 	})
-	if err != nil || !slices.Equal(reasons, []failure.Reason{failure.InitPackageManager, failure.InitFramework}) || len(plan.Actions) != 3 || plan.Actions[2] != "tnl init" || !plan.InstallBlocked || plan.NeedsAppRegistration {
+	if err != nil || !slices.Equal(reasons, []failure.Reason{failure.InitPackageManager, failure.InitFramework}) || len(plan.Actions) != 5 || plan.Actions[4] != "tnl init" || !plan.InstallBlocked || plan.NeedsAppRegistration {
 		t.Fatalf("plan = %+v, reasons = %v, err = %v", plan, reasons, err)
 	}
 	for i, reason := range reasons {
-		if plan.Actions[i] != "caller action: "+string(reason) {
+		if plan.Actions[2*i] != "caller action: "+string(reason) {
 			t.Fatalf("caller action was reformatted: %v", plan.Actions)
 		}
 	}

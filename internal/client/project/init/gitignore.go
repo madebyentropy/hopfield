@@ -16,6 +16,10 @@ const LocalIgnoreRule = "/.tnl/local/"
 // projectGitignoreActions asks Git to evaluate its own patterns, including
 // ancestor, global, and repository-local rules. probe paths need not exist.
 func projectGitignoreActions(ctx context.Context, root string) []string {
+	return projectGitignoreActionsFrom(ctx, root, root)
+}
+
+func projectGitignoreActionsFrom(ctx context.Context, root, displayRoot string) []string {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	unverified := []string{"Check Git ignore rules: ignore only /.tnl/local/ at the project root and keep other .tnl files trackable."}
@@ -72,7 +76,7 @@ func projectGitignoreActions(ctx context.Context, root string) []string {
 			source = filepath.Join(ignoreRoot, source)
 		}
 		if source != "" {
-			source = RelativePath(root, source)
+			source = RelativePath(displayRoot, source)
 		}
 		location := source + ":" + line
 		if seen[location] {
