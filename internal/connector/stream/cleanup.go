@@ -12,6 +12,7 @@ import (
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
@@ -35,13 +36,33 @@ func (p *connectorConnection) denyTerminalAuthority(err error) {
 	p.mu.Unlock()
 }
 
-func (p *connectorConnection) observeControlDenial(err error) {
+// only an entered control call can produce this exact received decision. joined
+// failures and failed resource closes never gain serving-only provenance.
+type connectorReceivedControlDenial struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorReceivedControlDenial) Error() string { return e.err.Error() }
+func (e *connectorReceivedControlDenial) Unwrap() error { return e.err }
+
+func (p *connectorConnection) observeControlDenial(err error) error {
 	var problem *clientcontrol.ProblemError
 	if errors.As(err, &problem) && problem != nil &&
 		(problem.Status == http.StatusUnauthorized && problem.Problem.Code == controlv1.Unauthenticated ||
 			problem.Status == http.StatusForbidden && problem.Problem.Code == controlv1.Forbidden) {
 		p.denyTerminalAuthority(err)
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			switch cause.(type) {
+			case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError:
+				return err
+			}
+			if cause == problem {
+				return &connectorReceivedControlDenial{owner: p, err: err}
+			}
+		}
 	}
+	return err
 }
 
 // the existing connection and adapter share one first-stop cleanup budget.

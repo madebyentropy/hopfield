@@ -320,6 +320,12 @@ func (p *connectorConnection) idleLegStop() error {
 }
 
 func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
+	if denied, ok := err.(*connectorReceivedControlDenial); ok && denied != nil && denied.owner == p {
+		p.mu.Lock()
+		p.servingErr = errors.Join(p.servingErr, ErrServiceConnection, err)
+		p.mu.Unlock()
+		return
+	}
 	if denied, ok := err.(*connectorReceivedLegDenial); ok && denied != nil && denied.owner == p {
 		p.mu.Lock()
 		p.servingErr = errors.Join(p.servingErr, err)
@@ -338,6 +344,15 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 	p.mu.Lock()
 	p.useErr = errors.Join(p.useErr, err)
 	p.mu.Unlock()
+}
+
+// store an entered operation's terminal result before asking the owner to stop.
+// a caller cancellation can win the context race without erasing this result.
+func (p *connectorConnection) stopServing(err error) {
+	p.mu.Lock()
+	p.servingErr = errors.Join(p.servingErr, ErrServiceConnection, err)
+	p.mu.Unlock()
+	p.cancel(err)
 }
 
 func prepareConnectorConnection(ctx, setup context.Context, config Config, signer Signer) (_ *connectorConnection, result error) {
@@ -792,7 +807,7 @@ func (p *connectorConnection) refresh() {
 				return
 			}
 			if !result.retry {
-				p.cancel(fmt.Errorf("recover connector binding: %w", result.err))
+				p.stopServing(fmt.Errorf("recover connector binding: %w", result.err))
 				return
 			}
 		}
@@ -806,11 +821,15 @@ func (p *connectorConnection) refresh() {
 		if !activationUncertain && !lastAuthority.Add(authorityDelay).After(time.Now()) {
 			lastAuthority = time.Now()
 			if err := p.refreshAuthority(); err != nil {
+				if cause := context.Cause(p.ctx); cause != nil {
+					p.recordLegRecoveryFailure(err, cause)
+					return
+				}
 				p.mu.Lock()
 				pending := p.rebind != nil
 				p.mu.Unlock()
-				if !connectorTemporary(err) && !(pending && connectorPhaseConflict(err)) && p.ctx.Err() == nil {
-					p.cancel(fmt.Errorf("renew connector authority: %w", err))
+				if !connectorTemporary(err) && !(pending && connectorPhaseConflict(err)) {
+					p.stopServing(fmt.Errorf("renew connector authority: %w", err))
 					return
 				}
 			}
@@ -834,7 +853,7 @@ func (p *connectorConnection) refreshAuthority() error {
 	p.mu.Unlock()
 	call, stop := context.WithDeadline(p.ctx, minConnectorCall(until))
 	renewal, bound, err := renewConnectorPair(call, p.config.Control, p.signer, run, p.owner, previous)
-	p.observeControlDenial(err)
+	err = p.observeControlDenial(err)
 	pair, permission, next := renewal.Pair, renewal.VisitorPermission, run
 	if err == nil {
 		if pair.ObservedAt.Equal(previous.ObservedAt) {
@@ -858,6 +877,9 @@ func (p *connectorConnection) refreshAuthority() error {
 	}
 	if err != nil {
 		stop()
+		if _, received := err.(*connectorReceivedControlDenial); received {
+			return err
+		}
 		return fmt.Errorf("renew connector pair: %w", err)
 	}
 	// keep the previous ready pool behind its original authority fence while
@@ -978,7 +1000,7 @@ func (p *connectorConnection) maintainLeg(slot int) {
 		}
 		if binding.Err() != nil {
 			if connectorRetryVeto(err) || connectorTerminalProtocol(err) {
-				p.cancel(fmt.Errorf("maintain connector leg %d: %w", slot, err))
+				p.stopServing(fmt.Errorf("maintain connector leg %d: %w", slot, err))
 				return
 			}
 			p.recordLegRecoveryFailure(err, context.Cause(binding))
@@ -988,7 +1010,7 @@ func (p *connectorConnection) maintainLeg(slot int) {
 			p.requestRecovery(connectorRebinding)
 		}
 		if disposition == terminateConnection {
-			p.cancel(fmt.Errorf("maintain connector leg %d: %w", slot, err))
+			p.stopServing(fmt.Errorf("maintain connector leg %d: %w", slot, err))
 			return
 		}
 	}

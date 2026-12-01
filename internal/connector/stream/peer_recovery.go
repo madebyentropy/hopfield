@@ -184,8 +184,7 @@ func (p *connectorConnection) callRebind(phase *connectorRebindPhase) (controlv1
 	defer stop()
 	state, err := p.config.Control.RebindConnectorPeerPair(call, run.ServiceID, original.PairId, phase.request)
 	if err != nil {
-		p.observeControlDenial(err)
-		return state, time.Time{}, err
+		return state, time.Time{}, p.observeControlDenial(err)
 	}
 	pendingUntil, err := validateConnectorRebindState(call, p.signer, run, original, phase.request, state, phase.started, highWater)
 	if err != nil {

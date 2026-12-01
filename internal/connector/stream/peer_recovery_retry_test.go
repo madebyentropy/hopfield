@@ -852,12 +852,18 @@ func TestConnectorRecoveryCancellationOrigin(t *testing.T) {
 						}
 						got = result.err
 					}
-					if got != received || calls != 1 || dials != 0 || context.Cause(p.ctx) != context.Canceled {
+					if !errors.Is(got, received) || calls != 1 || dials != 0 || context.Cause(p.ctx) != context.Canceled {
 						t.Error("later owner cancellation replaced a received control failure or changed its work", got, calls, dials)
 					}
 					p.recordLegRecoveryFailure(got, context.Cause(p.ctx))
 					p.mu.Lock()
 					retained := p.useErr
+					if kind == "authority denial" {
+						retained = p.servingErr
+						if p.useErr != nil || !errors.Is(retained, ErrServiceConnection) {
+							t.Error("received control denial became failed resource cleanup", p.useErr, retained)
+						}
+					}
 					p.mu.Unlock()
 					if !errors.Is(retained, received) || kind == "canceled with independent failure" && !errors.Is(retained, independent) {
 						t.Error("owner shutdown lost a received failure or independent joined leaf", retained)
