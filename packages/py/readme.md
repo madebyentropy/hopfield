@@ -1,6 +1,6 @@
 # tnldev
 
-Give a Python ASGI app a public URL with tnl. Install the [tnl CLI](https://tnl.dev/docs/releases) first, then:
+Give a Python ASGI app a public URL with tnl. Install the [tnl CLI](https://tnl.dev/docs/installation#standalone-cli) first, then:
 
 ```sh
 uv add tnldev
@@ -33,4 +33,4 @@ An explicit publication can take a `ServiceCertificate` or a callback as `certif
 Use `await publication.export_certificate()` to read its installed chain, private
 key, and expiry. Treat the result as a secret.
 
-See the [publishing guide](https://tnl.dev/docs/publish), [quickstart](https://tnl.dev/docs), and [main README](https://github.com/madebyentropy/tnl#readme).
+See the [Python app setup](https://tnl.dev/docs/python), [quickstart](https://tnl.dev/docs), and [SDK guides](https://tnl.dev/docs/sdks).
