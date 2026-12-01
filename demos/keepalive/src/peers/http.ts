@@ -38,6 +38,7 @@ import {
   CERTIFICATE_PATH,
   CERTIFICATE_PROOF_PATH,
   certificateBundle,
+  CertificateHandoffError,
   CERTIFICATE_BYTES,
   describeCertificate,
   newerCertificate,
@@ -152,15 +153,20 @@ function options(signal: AbortSignal | undefined, timeout: number): RequestInit 
 
 export async function readInviterCertificate(host: Host, invitation: string, signal: AbortSignal) {
   const deadline = AbortSignal.any([signal, AbortSignal.timeout(8_000)]);
-  return retryOnce(deadline, async () => {
-    const attempt = AbortSignal.any([deadline, AbortSignal.timeout(4_000)]);
-    const response = await sendRequest(new URL(CERTIFICATE_PATH, host.origin), {
-      signal: attempt,
-      credentials: "omit",
-      headers: { [READY_HEADER]: invitation },
+  try {
+    return await retryOnce(deadline, async () => {
+      const attempt = AbortSignal.any([deadline, AbortSignal.timeout(4_000)]);
+      const response = await sendRequest(new URL(CERTIFICATE_PATH, host.origin), {
+        signal: attempt,
+        credentials: "omit",
+        headers: { [READY_HEADER]: invitation },
+      });
+      return readInheritedCertificate(await requireStatus(response), attempt);
     });
-    return readInheritedCertificate(await requireStatus(response), attempt);
-  });
+  } catch (cause) {
+    signal.throwIfAborted();
+    throw new CertificateHandoffError(cause);
+  }
 }
 
 export function peerServer(

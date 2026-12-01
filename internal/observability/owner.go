@@ -370,12 +370,14 @@ type metricExporter struct {
 func (e *metricExporter) Export(ctx context.Context, data *metricdata.ResourceMetrics) error {
 	ctx, cancel := e.state.exportContext(ctx)
 	defer cancel()
+	observation := &exportObservation{}
+	ctx = context.WithValue(ctx, exportObservationKey{}, observation)
 	if ctx.Err() != nil {
 		return ctx.Err()
 	}
 	if err := e.Exporter.Export(ctx, data); err != nil {
 		e.state.metricsFailures.Add(1)
-		return safeExportError("metrics export failed", err)
+		return metricExportFailure(err, int(observation.status.Load()))
 	}
 	return nil
 }

@@ -8,6 +8,7 @@ import {
 } from "../hosting/tab.ts";
 import { InvitationUnavailable } from "../peers/invitation.ts";
 import { NoReachableHost } from "../network.ts";
+import { CertificateHandoffError } from "../hosting/certificate.ts";
 import type { HostUpdate } from "../hosting/messages.ts";
 import { Show } from "solid-js";
 import { PULSE_SECONDS, requestPulse } from "../hosting/activity.ts";
@@ -106,6 +107,8 @@ export async function takeTurn(
     performance.mark("keepalive ended", { detail: result.expired ? "completed" : "stopped" });
     return { type: "finished", hosted, ...result } as const;
   } catch (error) {
+    if (error instanceof CertificateHandoffError)
+      performance.mark("keepalive certificate handoff failed", { detail: { code: error.code } });
     performance.mark("keepalive ended", {
       detail: signal.aborted
         ? "stopped"
@@ -124,9 +127,11 @@ export async function takeTurn(
           ? "This tab couldn't start hosting. Try again later."
           : error instanceof InvitationUnavailable
             ? `${error.message} Try again.`
-            : error instanceof UploadTooSlow
-              ? "This tab couldn't complete the upload check. Try again."
-              : "This tab couldn't host the site. Try again.";
+            : error instanceof CertificateHandoffError
+              ? error.message
+              : error instanceof UploadTooSlow
+                ? "This tab couldn't complete the upload check. Try again."
+                : "This tab couldn't host the site. Try again.";
     return { type: "failed", message } as const;
   }
 }

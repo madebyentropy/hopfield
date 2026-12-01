@@ -147,7 +147,7 @@ func TestChallengeManagerWaitsForLatestSharedTXTChange(t *testing.T) {
 	store.challenge.State = "cleaning"
 	store.challenge.Presentations[0].Active = false
 	provider.pending = true
-	if err := manager.CleanupSubject(t.Context(), serviceDNSSubject("svc_1"), "authorization_wildcard"); !errors.Is(err, errChallengePropagationPending) {
+	if err := manager.CleanupSubject(t.Context(), serviceDNSSubject("svc_1"), "authorization_wildcard"); !errors.Is(err, ErrChallengePropagationPending) {
 		t.Fatalf("cleanup completed before latest TXT change propagated: %v", err)
 	}
 	store.challenge.State = "presented"
@@ -155,7 +155,7 @@ func TestChallengeManagerWaitsForLatestSharedTXTChange(t *testing.T) {
 	store.challenge.Identifier = "member.tunnels.example.test"
 	store.challenge.ChallengeDigest = secondDigest
 	ready, err := manager.VerifySubject(t.Context(), serviceDNSSubject("svc_1"), "authorization_exact")
-	if !errors.Is(err, errChallengePropagationPending) || ready || provider.calls != 1 || verifier.calls != 0 {
+	if !errors.Is(err, ErrChallengePropagationPending) || ready || provider.calls != 1 || verifier.calls != 0 {
 		t.Fatalf("other authorization changed the pending shared TXT: ready=%t writes=%d checks=%d error=%v", ready, provider.calls, verifier.calls, err)
 	}
 	provider.pending = false

@@ -161,6 +161,7 @@ async function runHostTab(
   // keep only the current turn on this page's local performance timeline.
   for (const name of ["volunteered", "invited", "copying", "copied", "published", "ended"])
     performance.clearMarks(`keepalive ${name}`);
+  performance.clearMarks("keepalive certificate handoff failed");
   for (const name of ["copy", "verify", "startup"]) performance.clearMeasures(`keepalive ${name}`);
   performance.mark("keepalive volunteered");
   const release = await loadRelease(signal);
@@ -217,18 +218,29 @@ async function serveTurn(
   // donor's full startup window even if the upload reply has to be retried.
   const startupEndsAt = Date.now() + STARTUP_MS - 2_000;
   if (!bootstrap) performance.mark("keepalive invited");
-  const preparing = AbortSignal.any([signal, AbortSignal.timeout(startupEndsAt - Date.now())]);
+  const preparation = new AbortController();
+  const preparing = AbortSignal.any([
+    signal,
+    preparation.signal,
+    AbortSignal.timeout(startupEndsAt - Date.now()),
+  ]);
   if (invitation !== undefined && firstHostToContact !== undefined) {
     update({ type: "checking" });
     if (!(await checkUpload(firstHostToContact, invitation, preparing))) throw new UploadTooSlow();
   }
   const config = await getHostingConfig(preparing);
-  const [files, inherited] = await Promise.all([
+  const copies = [
     copySite(release, source, bootstrap, preparing, update),
     invitation === undefined || firstHostToContact === undefined
-      ? undefined
-      : readInviterCertificate(firstHostToContact, invitation, preparing).catch(() => undefined),
-  ]);
+      ? Promise.resolve(undefined)
+      : readInviterCertificate(firstHostToContact, invitation, preparing),
+  ] as const;
+  const [files, inherited] = await Promise.all(copies).catch(async (cause: unknown) => {
+    // cancel and join the other copy before releasing this invitation.
+    preparation.abort(cause);
+    await Promise.allSettled(copies);
+    throw cause;
+  });
   const code = files.get(WORKER_PATH);
   if (code === undefined) throw new Error("The copy is missing the hosting code.");
   preparing.throwIfAborted();

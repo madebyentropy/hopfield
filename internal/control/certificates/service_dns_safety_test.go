@@ -266,6 +266,59 @@ func TestServiceWorkerTerminalDNSCleanupErrorDoesNotRevokeIssuedCertificate(t *t
 	}
 }
 
+func TestServiceWorkerDNSPropagationWaitIsNotCertificateFailure(t *testing.T) {
+	for _, phase := range []string{"waiting_for_install", "installed", "failed", "canceled"} {
+		t.Run(phase, func(t *testing.T) {
+			now := time.Now().UTC().Truncate(time.Second)
+			api, work := dnsSafetyOrder(t, phase, now)
+			store := &certificateStoreStub{work: work}
+			var logs bytes.Buffer
+			worker := &ServiceWorker{
+				store: store,
+				config: ServiceConfig{
+					DNSChallenges: &dnsChallengesStub{err: dns.ErrChallengePropagationPending},
+					Logger:        slog.New(slog.NewTextHandler(&logs, nil)),
+				},
+				now:    func() time.Time { return now },
+				client: func(controlstate.ACMEAccount) (acmeAPI, error) { return api, nil },
+			}
+			found, err := worker.processOne(t.Context())
+			if err != nil || !found || store.saves != 1 || store.saved.State != work.State ||
+				store.saved.Authorizations[0].State != "cleaning" || store.saved.LastError != "" ||
+				!store.saved.AvailableAt.Equal(now.Add(5*time.Second)) ||
+				!bytes.Equal(store.saved.CertificatePEM, work.CertificatePEM) {
+				t.Fatalf("propagation wait changed state or became a failure: found=%t error=%v state=%q", found, err, store.saved.State)
+			}
+			if strings.Contains(logs.String(), "retry") || strings.Contains(logs.String(), "failed") {
+				t.Fatal("ordinary propagation wait was logged as a failure", logs.String())
+			}
+		})
+	}
+}
+
+func TestServiceWorkerPropagationWaitDoesNotHideIndependentCleanupFailure(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	api, work := dnsSafetyOrder(t, "installed", now)
+	cause := errors.New("private provider failure")
+	store := &certificateStoreStub{work: work}
+	var logs bytes.Buffer
+	worker := &ServiceWorker{
+		store: store,
+		config: ServiceConfig{
+			DNSChallenges: &dnsChallengesStub{err: errors.Join(dns.ErrChallengePropagationPending, cause)},
+			Logger:        slog.New(slog.NewTextHandler(&logs, nil)),
+		},
+		now:    func() time.Time { return now },
+		client: func(controlstate.ACMEAccount) (acmeAPI, error) { return api, nil },
+	}
+	found, err := worker.processOne(t.Context())
+	if err != nil || !found || store.saved.LastError == "" ||
+		!strings.Contains(logs.String(), "outcome=retry") || !strings.Contains(logs.String(), "cause_class=error") ||
+		strings.Contains(logs.String(), cause.Error()) {
+		t.Fatalf("cleanup failure was lost or exposed: found=%t error=%v logs=%s", found, err, logs.String())
+	}
+}
+
 func dnsSafetyOrder(t *testing.T, phase string, now time.Time) (*acmeStub, controlstate.ACMEOrderWork) {
 	t.Helper()
 	const hostname = "api.example.test"
