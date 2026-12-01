@@ -353,6 +353,7 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 	}
 	// the owned disposition already distinguished cancellation from cleanup.
 	// retain typed cleanup even when its underlying close returned Canceled.
+	traceRecoveryProbe(err, canceled)
 	p.mu.Lock()
 	p.useErr = errors.Join(p.useErr, err)
 	p.mu.Unlock()
@@ -1534,6 +1535,9 @@ func (p *connectorConnection) close(ctx context.Context) (operation, cleanup err
 			p.config.telemetry.Record(telemetryv1.Recovery, clienttelemetry.Path(p.paths[0].leg.transport), outcome, time.Since(p.recoveryStarted))
 		}
 		p.config.telemetry.Close()
+		if p.closeErr != nil {
+			traceRecoveryProbe(p.closeErr, context.Cause(p.ctx))
+		}
 	})
 	return p.servingErr, p.closeErr
 }

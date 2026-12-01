@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -75,6 +76,25 @@ func serveOwner(ctx context.Context, scope Context, directory, executable string
 			defer done()
 			cleanup, finish := observability.ClientOperation(cleanup, "connector.connections.shutdown")
 			closeError = backend.Close(cleanup)
+			if closeError != nil {
+				if file, err := os.OpenFile(filepath.Join(os.TempDir(), fmt.Sprintf("tnl-action-expiry-owner-types-%d.log", os.Getpid())), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0600); err == nil {
+					fmt.Fprintf(file, "owner pid=%d\n", os.Getpid())
+					var visit func(error)
+					visit = func(err error) {
+						fmt.Fprintf(file, "type=%T canceled=%t deadline=%t\n", err, err == context.Canceled, err == context.DeadlineExceeded)
+						switch wrapped := err.(type) {
+						case interface{ Unwrap() []error }:
+							for _, child := range wrapped.Unwrap() {
+								visit(child)
+							}
+						case interface{ Unwrap() error }:
+							visit(wrapped.Unwrap())
+						}
+					}
+					visit(closeError)
+					file.Close()
+				}
+			}
 			finish(closeError)
 			result = errors.Join(result, closeError)
 		})
