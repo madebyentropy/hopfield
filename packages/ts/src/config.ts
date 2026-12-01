@@ -28,13 +28,11 @@ type Reference<Names extends string> = { readonly service: Names };
 type ProtocolTarget<Protocol> = Protocol extends "http"
   ? { readonly type?: "app" | "address" | "compose" | "docker" }
   : Protocol extends "kubernetes"
-    ?
-        | { readonly type: "eks" }
-        | { readonly type?: "address"; readonly address: string | number; readonly tls: object }
-    :
-        | { readonly type?: "address"; readonly address: string | number }
-        | { readonly type: "compose" | "docker" }
-        | (Protocol extends "postgres" | "mysql" ? { readonly type: "rds" } : never);
+    ? | { readonly type: "eks" }
+      | { readonly type?: "address"; readonly address: string | number; readonly tls: object }
+    : | { readonly type?: "address"; readonly address: string | number }
+      | { readonly type: "compose" | "docker" }
+      | (Protocol extends "postgres" | "mysql" ? { readonly type: "rds" } : never);
 type BindingReferences<
   Config,
   Deployment extends PropertyKey,
