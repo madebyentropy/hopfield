@@ -19,7 +19,6 @@ import (
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
 	"github.com/madebyentropy/tnl/internal/config"
-	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	publisherapp "github.com/madebyentropy/tnl/internal/publisher/app"
 	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
 	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
@@ -29,13 +28,14 @@ import (
 )
 
 type viteCompositionTelemetry struct {
-	mu       sync.Mutex
-	events   []api.ReadyEvent
-	wire     [][]byte
-	private  []string
-	requests chan api.Batch
-	active   atomic.Int32
-	accepted atomic.Bool
+	mu         sync.Mutex
+	events     []api.ReadyEvent
+	wire       [][]byte
+	private    []string
+	requests   chan api.Batch
+	active     atomic.Int32
+	accepted   atomic.Bool
+	activities []api.Activity
 }
 
 func (c *viteCompositionTelemetry) ready() []api.ReadyEvent {
@@ -44,10 +44,33 @@ func (c *viteCompositionTelemetry) ready() []api.ReadyEvent {
 	return append([]api.ReadyEvent(nil), c.events...)
 }
 
+func (c *viteCompositionTelemetry) activityCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.activities)
+}
+
 func (c *viteCompositionTelemetry) receive(t *testing.T, w http.ResponseWriter, r *http.Request) {
 	c.active.Add(1)
 	defer c.active.Add(-1)
 	body, err := io.ReadAll(io.LimitReader(r.Body, api.MaximumBatchBytes+1))
+	if r.URL.Path == "/active" {
+		var activity api.Activity
+		if err != nil || api.ValidateActivity(body) != nil || json.Unmarshal(body, &activity) != nil {
+			t.Error("invalid framework activity snapshot")
+			w.WriteHeader(400)
+			return
+		}
+		if !c.accepted.Load() {
+			t.Error("activity overtook actual publication readiness")
+		}
+		c.mu.Lock()
+		c.wire = append(c.wire, bytes.Clone(body))
+		c.activities = append(c.activities, activity)
+		c.mu.Unlock()
+		w.WriteHeader(204)
+		return
+	}
 	var batch api.Batch
 	if err != nil || api.ValidateBatch(body) != nil || json.Unmarshal(body, &batch) != nil ||
 		r.Method != http.MethodPost || r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" ||
@@ -120,33 +143,11 @@ func closeViteCompositionCollector(t *testing.T, collector *clienttelemetry.Coll
 
 func viteCompositionBarrier(t *testing.T, collector *clienttelemetry.Collector, capture *viteCompositionTelemetry) {
 	t.Helper()
-	// this command marks queue delivery, never publication readiness.
-	marker := clienttelemetry.Command(api.CommandOutcome{Command: api.CommandOutcomeCommandStatus, Outcome: api.Succeeded})
-	command, err := marker.AsCommandEvent()
-	if err != nil {
-		t.Fatal(err)
-	}
-	collector.Report(marker)
-	collector.Flush()
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	for {
-		select {
-		case batch := <-capture.requests:
-			for _, item := range batch.Events {
-				if name, _ := item.Event.Discriminator(); name == "command.outcome" {
-					event, err := item.Event.AsCommandEvent()
-					if err != nil {
-						t.Fatal(err)
-					}
-					if event.EventId == command.EventId {
-						return
-					}
-				}
-			}
-		case <-deadline.C:
-			t.Fatal("central collector did not complete its framework delivery barrier")
-		}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	collector.FlushContext(ctx)
+	if ctx.Err() != nil {
+		t.Fatal("collector did not join framework delivery")
 	}
 }
 
@@ -178,7 +179,7 @@ func TestConfiguredViteRegistrationDeliversReadyFrameworkOnce(t *testing.T) {
 	var enteredOnce sync.Once
 	attach := a.AttachPublication
 	a.AttachPublication = func(ctx context.Context, service publisherapp.Service, cfg *publisherservice.RunConfig) error {
-		if service.Framework != string(publisherprotocol.FrameworkVite) || cfg.Ready == nil || cfg.Prepared == nil {
+		if service.Framework != string(publisherprotocol.FrameworkVite) || cfg.Framework != api.PublicationReadyFrameworkVite || cfg.Ready == nil || cfg.Prepared == nil {
 			return errors.New("public Vite registration did not reach the configured publication")
 		}
 		prepared := cfg.Prepared
@@ -248,7 +249,7 @@ func TestConfiguredViteRegistrationDeliversReadyFrameworkOnce(t *testing.T) {
 	}
 	// setup alone is not publication, even when it already knows framework=vite.
 	viteCompositionBarrier(t, collector, capture)
-	if len(capture.ready()) != 0 || f.Runs.Load() != 0 {
+	if len(capture.ready()) != 0 || capture.activityCount() != 0 || f.Runs.Load() != 0 {
 		t.Fatal("Vite preparation emitted success before actual registration/publication")
 	}
 	for _, app := range apps {
@@ -278,19 +279,14 @@ func TestConfiguredViteRegistrationDeliversReadyFrameworkOnce(t *testing.T) {
 	restoredWorkerReceive(t, entered, 2*time.Second)
 	disabled := restoredWorkerService(t, a, "disabled", func(s publisherapp.Service) bool { return s.Routable })
 	viteCompositionBarrier(t, collector, capture)
-	if len(capture.ready()) != 0 || capture.accepted.Load() || disabledCalls.Load() != 1 {
+	if len(capture.ready()) != 0 || capture.activityCount() != 0 || capture.accepted.Load() || disabledCalls.Load() != 1 {
 		t.Fatal("held actual Ready or nil-collector sibling emitted publication success")
 	}
 	unblock()
 	enabled := restoredWorkerService(t, a, "enabled", func(s publisherapp.Service) bool { return s.Routable })
-	deadline := time.NewTimer(2 * time.Second)
-	defer deadline.Stop()
-	for len(capture.ready()) == 0 {
-		select {
-		case <-capture.requests:
-		case <-deadline.C:
-			t.Fatal("actual observed Vite publication did not deliver tunnel.ready")
-		}
+	viteCompositionBarrier(t, collector, capture)
+	if capture.activityCount() != 1 {
+		t.Fatal("actual observed publication did not send activity")
 	}
 	for range 2 {
 		for _, app := range apps {
@@ -319,21 +315,8 @@ func TestConfiguredViteRegistrationDeliversReadyFrameworkOnce(t *testing.T) {
 	viteCompositionBarrier(t, collector, capture)
 	closeViteCompositionCollector(t, collector, capture)
 	events := capture.ready()
-	if len(events) != 1 || enabledCalls.Load() != 1 || disabledCalls.Load() != 1 || !capture.accepted.Load() {
-		t.Errorf("composed Vite Ready count=%d enabled observations=%d disabled observations=%d, want 1 each", len(events), enabledCalls.Load(), disabledCalls.Load())
-	}
-	for _, event := range events {
-		if event.Name != api.TunnelReady || event.EventVersion != 1 || !opaqueid.Valid(event.EventId, opaqueid.TelemetryEventPrefix) ||
-			event.Payload.Framework == nil || *event.Payload.Framework != api.PublicationReadyFrameworkVite ||
-			event.Payload.PublishMode != api.App || event.Payload.ServerKind != api.SelfHosted {
-			t.Error("actual registered Vite app's Ready payload lost framework=vite, app mode or current server kind")
-		}
-		body, err := json.Marshal(event.Payload)
-		var fields map[string]json.RawMessage
-		if err != nil || json.Unmarshal(body, &fields) != nil || len(fields) != 3 ||
-			fields["framework"] == nil || fields["publish_mode"] == nil || fields["server_kind"] == nil {
-			t.Error("actual Vite Ready payload did not retain exactly its anonymous publication facts")
-		}
+	if len(events) != 0 || capture.activityCount() != 1 || enabledCalls.Load() != 1 || disabledCalls.Load() != 1 || !capture.accepted.Load() {
+		t.Errorf("self-hosted Vite emitted detailed results or repeated readiness/activity")
 	}
 	if f.Enrollments.Load() != 2 || f.Runs.Load() != 2 || f.Allocations.Load() != 0 {
 		t.Error("Vite composition bypassed real exact-service enrollment or restarted a run")

@@ -358,11 +358,23 @@ type StateProtection struct {
 	KeyCheckCiphertext []byte
 }
 
+type TelemetryActivityAttempt struct {
+	ServerKind string
+	Ci         int64
+	Day        string
+}
+
+type TelemetryNotice struct {
+	Mode    string
+	Version int64
+}
+
 type TelemetryOutbox struct {
-	EventID        string
-	CreatedAt      int64
-	EventJson      string
-	TelemetryEpoch int64
+	EventID         string
+	CreatedAt       int64
+	EventJson       string
+	TelemetryEpoch  int64
+	ReportingPolicy int64
 }
 
 type VisitorDevice struct {

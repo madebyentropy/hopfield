@@ -77,6 +77,7 @@ type Telemetry interface {
 
 type Config struct {
 	Telemetry                       Telemetry
+	ControlURL                      string
 	telemetry                       *clienttelemetry.Scope
 	Control                         Control
 	ServiceID, IdentityID, Protocol string

@@ -228,7 +228,7 @@ func TestNativeProcessExpiredTelemetryCloseInterruptsOwnedIOAndJoins(t *testing.
 				}
 				return ctx.Err()
 			}
-			collector.Report(clienttelemetry.Demo())
+			collector.ReportFor("https://control.tnl.dev", clienttelemetry.Demo())
 			collector.Flush()
 			select {
 			case <-entered:

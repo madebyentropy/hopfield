@@ -9,6 +9,13 @@ export const clientSchema = z.strictObject({
   ci: z.boolean(),
 });
 
+export const activitySchema = z.strictObject({
+  schema_version: z.literal(1),
+  installation_id: z.string().regex(/^inst_[A-Za-z0-9]{22}$/),
+  server_kind: z.enum(["hosted", "self_hosted"]),
+  client: clientSchema,
+});
+
 export const publicationReadySchema = z.strictObject({
   server_kind: z.enum(["hosted", "self_hosted"]),
   publish_mode: z.enum(["app", "demo"]),

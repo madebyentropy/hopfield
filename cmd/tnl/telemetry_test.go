@@ -114,7 +114,7 @@ func TestTelemetryReportsConfigurationFailureBeforePublishing(t *testing.T) {
 	}
 	t.Setenv("TNL_STATE_DIR", filepath.Join(t.TempDir(), "state"))
 	r := recordTelemetry(t)
-	if err := run(t.Context(), []string{"--config", config, "publish", "3000"}, io.Discard, io.Discard, r.factory); err == nil {
+	if err := run(t.Context(), []string{"--config", config, "publish", "3000", "--server=https://control.tnl.dev"}, io.Discard, io.Discard, r.factory); err == nil {
 		t.Fatal("invalid config accepted")
 	}
 	events := r.events()

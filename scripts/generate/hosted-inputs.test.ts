@@ -9,10 +9,16 @@ it("bundles the hosted telemetry receiver with its bounded, closed event schemas
   const document = (await repositoryGraph()).bundle("telemetryv1");
   expect(operationInventory(document)).toEqual([
     { method: "post", path: "/api/telemetry", operationId: "recordTelemetryBatch" },
+    { method: "post", path: "/api/telemetry/active", operationId: "reportActivity" },
   ]);
   const ajv = new Ajv2020({ strictTypes: false });
   // these are annotations, not validation rules. unknown validation keywords still fail.
-  for (const keyword of ["components", "discriminator", "x-go-type-skip-optional-pointer"])
+  for (const keyword of [
+    "components",
+    "discriminator",
+    "x-go-type-skip-optional-pointer",
+    "x-enum-varnames",
+  ])
     ajv.addKeyword(keyword);
   ajv.addFormat("int64", { type: "number", validate: Number.isSafeInteger });
   const validate = ajv.compile({

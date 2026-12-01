@@ -6,7 +6,11 @@ import path from "node:path";
 
 // a real child-process boundary with private IPC; no tnl server or cloud calls.
 const args = process.argv.slice(2);
-const op = args.includes("owner") ? "owner" : args.includes("oidc") ? "oidc" : args[3];
+const op = args.includes("owner")
+  ? "owner"
+  : args.includes("oidc")
+    ? "oidc"
+    : args[args.indexOf("connections") + 1];
 const executable = process.argv[1];
 if (!executable) throw new Error("fixture executable missing");
 const config = (

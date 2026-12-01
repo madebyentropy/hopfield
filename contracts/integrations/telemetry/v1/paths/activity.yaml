@@ -1,0 +1,11 @@
+post:
+  operationId: reportActivity
+  summary: Update one installation's latest activity snapshot
+  requestBody:
+    required: true
+    content:
+      application/json:
+        schema: { $ref: "../schemas/activity.yaml#/schemas/Activity" }
+  responses:
+    "204": { description: Activity accepted }
+    "400": { description: Invalid activity snapshot }

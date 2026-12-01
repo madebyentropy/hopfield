@@ -12,6 +12,7 @@ import (
 	"time"
 
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
+	"github.com/madebyentropy/tnl/internal/naming"
 	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
@@ -25,6 +26,10 @@ func collectorForTest(t *testing.T, cfg Config) *Collector {
 		cfg.Root = filepath.Join(t.TempDir(), "state")
 	}
 	cfg.Protection, cfg.Interval = clientstate.ProtectionFile, time.Hour
+	if cfg.ServerURL == "" {
+		cfg.ServerURL = naming.DefaultControlURL
+	}
+	cfg.Notice = func(string) error { return nil }
 	// the optional collector's short setup budget is not a schema-creation
 	// benchmark. prepare native state before starting the collector under -race.
 	state, err := clientstate.OpenWithOptions(t.Context(), cfg.Root, clientstate.OpenOptions{Protection: cfg.Protection})
@@ -80,7 +85,7 @@ func TestTelemetryRetriesKeepIDsAndCollectedMetadata(t *testing.T) {
 		bodies = append(bodies, body)
 		return &http.Response{StatusCode: status, Body: http.NoBody}, nil
 	})}
-	metadata := api.Client{Version: "collected-version", Os: "linux", Arch: "arm64", Ci: true}
+	metadata := api.Client{Version: "collected-version", Os: "linux", Arch: "arm64"}
 	c := collectorForTest(t, Config{Client: client, Metadata: &metadata})
 	metadata.Version = "later-version"
 	c.Report(Command(api.CommandOutcome{Command: "publish", Outcome: api.Succeeded}))
@@ -113,7 +118,7 @@ func TestTelemetryRetriesKeepIDsAndCollectedMetadata(t *testing.T) {
 
 func TestTelemetryLaterSenderKeepsOriginalMetadata(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")
-	old := api.Client{Version: "old", Os: "linux", Arch: "arm64", Ci: true}
+	old := api.Client{Version: "old", Os: "linux", Arch: "arm64"}
 	c := collectorForTest(t, Config{Root: root, Metadata: &old})
 	c.Report(Demo())
 	flushForTest(t, c)
@@ -249,6 +254,7 @@ func TestTelemetryCollectionIsBoundedAndDoesNotWaitForIO(t *testing.T) {
 	// no state handle, HTTP client or worker exists: collection must only fill
 	// the bounded channel and drop overflow, without attempting external I/O.
 	c := &Collector{queue: make(chan queuedEvent, 64), metadata: api.Client{Version: "test", Os: "linux", Arch: "arm64"}}
+	c.defaultServer = naming.DefaultControlURL
 	c.preference.Store(&clientstate.TelemetryPreference{Enabled: true})
 	var work sync.WaitGroup
 	for range 4 {

@@ -192,6 +192,9 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 	var telemetry *clienttelemetry.Scope
 	if config.Telemetry != nil {
 		telemetry = config.Telemetry.BeginScope("publisher")
+		if config.Control != nil {
+			telemetry.Bind(config.Control.ControlURL())
+		}
 	}
 	defer telemetry.Close()
 	if config.Control == nil || config.Access == nil || !config.Metadata.Protocol.Valid() || !config.InspectionMode.Valid() || config.DrainTime < 0 ||
@@ -836,6 +839,7 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 					payload.Framework = &framework
 				}
 				telemetry.Ready(payload)
+				telemetry.Active()
 				startup(nil)
 			}
 		}

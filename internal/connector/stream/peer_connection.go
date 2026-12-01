@@ -394,6 +394,7 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 	}
 	if config.Telemetry != nil {
 		config.telemetry = config.Telemetry.BeginScope("connector")
+		config.telemetry.Bind(config.ControlURL)
 	}
 	config.Connectivity = config.telemetry.Connectivity(config.Connectivity)
 	life, cancelServing := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -616,6 +617,7 @@ func prepareConnectorConnection(ctx, setup context.Context, config Config, signe
 			}
 		})
 	}
+	p.config.telemetry.Active()
 	return p, nil
 }
 

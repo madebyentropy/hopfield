@@ -527,7 +527,7 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 		defer func() { finishInstall(result) }()
 	}
 	telemetryCommand, telemetryAction, tracked := selectedTelemetryCommand(parsed)
-	serving := parsedCommand == "runtime serve" || parsedCommand == "runtime connections serve" || parsedCommand == "service serve" || parsedCommand == "publisher serve" || parsedCommand == "publish <service-or-target>" || parsedCommand == "connect start <name>"
+	serving := parsedCommand == "runtime publisher" || parsedCommand == "runtime serve" || parsedCommand == "runtime connections serve" || parsedCommand == "service serve" || parsedCommand == "publisher serve" || parsedCommand == "publish <service-or-target>" || parsedCommand == "connect start <name>"
 	launcher := flags.Publish.Background || flags.Connect.Start.Background || flags.Publisher.Serve.Background
 	if launcher {
 		// only the launched serving process opens telemetry state.
@@ -539,10 +539,8 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 		enabled, preferenceErr = clientstate.TelemetryEnabledAt(ctx, root)
 	}
 	disabled := flags.NoTelemetry || preferenceErr != nil || !enabled
-	flags.Publish.TelemetryDisabled = flags.NoTelemetry || flags.Publish.Install && disabled
-	flags.Connect.Start.telemetryDisabled = flags.NoTelemetry || flags.Connect.Start.Install && disabled
-	flags.Publisher.Serve.telemetryDisabled = flags.NoTelemetry || flags.Publisher.Serve.Install && disabled
-	config := clienttelemetry.Config{Root: root}
+	config := clienttelemetry.Config{Root: root, MinimalOnly: parsedCommand == "service serve" || flags.Publish.Install || flags.Publisher.Serve.Install || flags.Connect.Start.Install,
+		Notice: func(message string) error { return writeResult(a.errOut, clioutput.Line(message)) }}
 	if parsedCommand == "service serve" {
 		options, err := flags.Service.Serve.options()
 		if err != nil {
@@ -551,12 +549,19 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 		config.Root, config.Protection = options.Root, clientstate.ProtectionFile
 	}
 	var collector *clienttelemetry.Collector
-	if !flags.NoTelemetry && stateErr == nil && (tracked || serving) && (enabled || serving) && len(factories) != 0 && factories[0] != nil {
+	if !flags.NoTelemetry && stateErr == nil && (tracked || serving) && (enabled || serving || preferenceErr != nil) && len(factories) != 0 && factories[0] != nil {
 		collector = factories[0](config)
 	}
+	if collector != nil {
+		disabled = flags.NoTelemetry || !collector.Enabled()
+	}
+	flags.Publish.TelemetryDisabled = flags.NoTelemetry || flags.Publish.Install && disabled
+	flags.Connect.Start.telemetryDisabled = flags.NoTelemetry || flags.Connect.Start.Install && disabled
+	flags.Publisher.Serve.telemetryDisabled = flags.NoTelemetry || flags.Publisher.Serve.Install && disabled
 	flags.Publish.telemetry, flags.Connect.Start.telemetry = collector, collector
 	flags.Publisher.Serve.telemetry, flags.Service.Serve.telemetry = collector, collector
 	flags.Runtime.Serve.telemetry, flags.Runtime.Connections.telemetry = collector, collector
+	flags.Runtime.Publisher.telemetry = collector
 	flags.Runtime.Connections.disabled = flags.NoTelemetry
 	failureStage := telemetryv1.Setup
 	if collector != nil && tracked && !flags.Publish.Install {
@@ -565,7 +570,8 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 			if outcome == nil && ctx.Err() != nil {
 				outcome = context.Cause(ctx)
 			}
-			collector.Report(clienttelemetry.Command(commandOutcome(telemetryCommand, telemetryAction, failureStage, classifyCommandError(outcome))))
+			server := commandTelemetryServer(ctx, parsed, collector)
+			collector.ReportFor(server, clienttelemetry.Command(commandOutcome(telemetryCommand, telemetryAction, failureStage, classifyCommandError(outcome))))
 		}()
 	}
 	call := commandCall{ctx: ctx, command: parsed, started: func() { failureStage = telemetryv1.Command }}

@@ -190,6 +190,7 @@ func EnsureOwner(ctx context.Context, project clientproject.Project, root string
 	command := exec.Command(executable, "runtime", "serve", "--directory", project.Root, "--state-dir", root, "--snapshot-stdin")
 	command.Env = observability.LaunchEnvironment(ctx, os.Environ())
 	command.Stdin = bytes.NewReader(snapshot)
+	command.Stderr = os.Stderr
 	if err := command.Start(); err != nil {
 		return publisherprotocol.Endpoint{}, err
 	}

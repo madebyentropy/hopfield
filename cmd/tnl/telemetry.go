@@ -61,7 +61,7 @@ func selectedTelemetryCommand(parsed *cobra.Command) (api.CommandOutcomeCommand,
 		}
 	}
 	name := api.CommandOutcomeCommand(command[0])
-	if !name.Valid() {
+	if name != "init" && name != "login" && name != "publish" && name != "connect" {
 		return "", "", false
 	}
 	var action api.CommandOutcomeAction
@@ -72,6 +72,23 @@ func selectedTelemetryCommand(parsed *cobra.Command) (api.CommandOutcomeCommand,
 		}
 	}
 	return name, action, true
+}
+
+func commandTelemetryServer(ctx context.Context, parsed *cobra.Command, collector *clienttelemetry.Collector) string {
+	// a resolved publication scope is more authoritative than CLI defaults.
+	explicit := ""
+	if f := parsed.Flags().Lookup("server"); f != nil {
+		explicit = f.Value.String()
+	}
+	allowSaved := true
+	if explicit == "" && parsed.Flags().Lookup("config") != nil {
+		// project selection is resolved by the command; an unavailable selection
+		// must not turn a setup failure into hosted usage reporting.
+		if parsed.Flags().Lookup("config").Value.String() != "" {
+			allowSaved = false
+		}
+	}
+	return collector.SelectedServer(ctx, explicit, allowSaved)
 }
 
 func commandStateRoot(parsed *cobra.Command) (string, error) {

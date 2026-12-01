@@ -22,11 +22,11 @@ func TestTelemetryDefaultAndPersistentOptOutAtCLIEntrypoints(t *testing.T) {
 			if err := os.WriteFile(config, []byte("{"), 0o600); err != nil {
 				t.Fatal(err)
 			}
-			args := []string{"--config", config, "publish", "3000"}
+			args := []string{"--config", config, "publish", "3000", "--server=https://control.tnl.dev"}
 			if entry == "demo" {
 				// invalid control origin stops before any external network request,
 				// after normal CLI telemetry selection and demo preparation.
-				args = []string{"publish", "--demo", "--open=false", "--server=http://control.example"}
+				args = []string{"--config", config, "publish", "--demo", "--open=false", "--server=https://control.tnl.dev"}
 			}
 			recorded := recordTelemetry(t)
 			invoke := func(prefix ...string) {

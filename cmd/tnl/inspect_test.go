@@ -58,12 +58,8 @@ func TestInspectCommandsScopeTypedJSONToCurrentProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := r.events()
-	if len(events) != 1 {
+	if len(events) != 0 {
 		t.Fatalf("list telemetry = %+v", events)
-	}
-	listed, _ := events[0].AsCommandEvent()
-	if listed.Payload.Command != "inspect" || listed.Payload.Action == nil || *listed.Payload.Action != "list" || listed.Payload.Outcome != "succeeded" {
-		t.Fatalf("list telemetry = %+v", listed)
 	}
 	var list struct {
 		SchemaVersion int                `json:"schema_version"`
@@ -78,12 +74,8 @@ func TestInspectCommandsScopeTypedJSONToCurrentProject(t *testing.T) {
 		t.Fatal("unknown inspection was found")
 	}
 	events = r.events()
-	if len(events) != 1 {
+	if len(events) != 0 {
 		t.Fatalf("show telemetry = %+v", events)
-	}
-	shown, _ := events[0].AsCommandEvent()
-	if shown.Payload.Action == nil || *shown.Payload.Action != "show" || shown.Payload.Outcome != "failed" {
-		t.Fatalf("show telemetry = %+v", shown)
 	}
 	if err := run(t.Context(), []string{"requests", "list"}, &stdout, &stderr, r.factory); err == nil {
 		t.Fatal("retired requests command is still accepted")

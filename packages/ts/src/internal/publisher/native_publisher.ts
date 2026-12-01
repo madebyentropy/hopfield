@@ -101,14 +101,13 @@ export async function publisher(options: PublisherOptions = {}): Promise<Publish
   const child = spawn(
     resolveNativeBinary(),
     [
-      "--no-telemetry",
       "runtime",
       "publisher",
       "--instance",
       selected.instance ?? "default",
       ...(selected.controlUrl === undefined ? [] : ["--control-url", selected.controlUrl]),
     ],
-    { env: launchEnvironment(environment), stdio: ["pipe", "pipe", "ignore"] },
+    { env: launchEnvironment(environment), stdio: ["pipe", "pipe", "inherit"] },
   );
   child.stdin.on("error", () => {});
   let launchError = false;

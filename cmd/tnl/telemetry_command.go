@@ -46,7 +46,13 @@ func runTelemetryPreference(ctx context.Context, command telemetryPreferenceComm
 	if enabled {
 		value = "on"
 	}
-	return writeResult(output, clioutput.Line("Usage telemetry is "+value+"."))
+	if err := writeResult(output, clioutput.Line("Usage telemetry is "+value+".")); err != nil {
+		return err
+	}
+	if enabled && action == "status" {
+		return writeResult(output, clioutput.Line("Self-hosted use, CI, and installed publishers/connectors send activity snapshots only. Hosted development also sends usage and connection results."))
+	}
+	return nil
 }
 
 func (a *commandApp) newTelemetryCommand() *cobra.Command {

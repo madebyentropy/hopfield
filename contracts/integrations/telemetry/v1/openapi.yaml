@@ -5,8 +5,11 @@ info:
 paths:
   /api/telemetry:
     $ref: paths/events.yaml
+  /api/telemetry/active:
+    $ref: paths/activity.yaml
 components:
   schemas:
+    Activity: { $ref: schemas/activity.yaml#/schemas/Activity }
     Batch: { $ref: schemas/events.yaml#/schemas/Batch }
     Client: { $ref: schemas/events.yaml#/schemas/Client }
     CollectedEvent: { $ref: schemas/events.yaml#/schemas/CollectedEvent }

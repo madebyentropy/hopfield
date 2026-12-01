@@ -95,7 +95,7 @@ export async function connectorJSON(
 ): Promise<unknown> {
   const result = await captureCommand(
     executable,
-    ["--no-telemetry", "runtime", "connections", ...args],
+    ["runtime", "connections", ...args],
     options,
   ).catch((cause: unknown) => {
     throw ownedError(cause, "TNL_ACTION_EXEC_FAILED");
