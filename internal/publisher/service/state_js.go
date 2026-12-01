@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"time"
 
 	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
 )
@@ -30,9 +31,10 @@ func validateFeedbackPlatform(feedback, demo bool, previewID string) error {
 	return nil
 }
 
-func (*HTTP) prepareNativeHTTP(context.Context) error { return nil }
-func (*HTTP) startNativeHTTP() error                  { return nil }
-func (HTTP) closeNativeHTTP(context.Context) error    { return nil }
+func (*HTTP) prepareNativeHTTP(context.Context) error                  { return nil }
+func (*HTTP) startNativeHTTP() error                                   { return nil }
+func (HTTP) closeNativeHTTP(context.Context) error                     { return nil }
+func (HTTP) refreshFeedbackRetention(context.Context, time.Time) error { return nil }
 
 func (HTTP) handleNativeReserved(http.ResponseWriter, *http.Request, *servicestream.ConnectorHTTPAuthorization) bool {
 	return false

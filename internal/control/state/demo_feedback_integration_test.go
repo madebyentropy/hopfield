@@ -1,6 +1,7 @@
 package state
 
 import (
+	"encoding/base64"
 	"errors"
 	"testing"
 	"time"
@@ -8,6 +9,52 @@ import (
 	"github.com/madebyentropy/tnl/internal/config"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
+
+func TestIntegrationDemoFeedbackUsesBrowserSignInWithoutAShare(t *testing.T) {
+	f := newServiceHTTPFixture(t)
+	d, ctx, now := f.database, t.Context(), f.now
+	f.service = f.local(t, "demo", &config.HTTPService{Access: &config.Access{Mode: "anonymous"}})
+	if _, err := d.pool.Exec(ctx, "UPDATE control.services SET ephemeral=true WHERE id=$1", f.service.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.run = f.publish(t, f.service)
+	preview, err := d.CreateServiceRunPreview(ctx, f.auth(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	handoff, _ := f.browser(t, preview.ID, f.project.ActorID)
+	browser, err := d.RedeemServiceBrowserHandoff(ctx, f.auth(), handoff.Token, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	identity, err := d.ServiceBrowserSession(ctx, f.auth(), browser.CookieSecret, false, now)
+	if err != nil || !identity.Authenticated || !identity.VisitAllowed {
+		t.Fatal("demo sign-in did not preserve current visitor access", err)
+	}
+	raw, err := base64.RawURLEncoding.Strict().DecodeString(browser.CookieSecret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issued, err := d.IssueVisitorToken(ctx, testVisitorIssuer, f.auth().Subject, BrowserSessionTokenSource{Secret: browser.CookieSecret}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, bearer := range []bool{false, true} {
+		actor := FeedbackActor{Kind: "reviewer", SourceIP: "2001:db8::9", BrowserCookieSecret: raw}
+		if bearer {
+			actor.VisitProof = FeedbackBearerVisitProof{Token: issued.Token}
+		}
+		for _, operation := range []string{"read", "report", "reply", "thread.resolved", "thread.reopened"} {
+			decision, err := d.AuthorizeReviewerFeedback(ctx, f.auth(), preview.ID, operation, actor, now)
+			if err != nil || decision.Author.DisplayName != identity.DisplayName || decision.Author.IdentityId == nil || *decision.Author.IdentityId != identity.IdentityID {
+				t.Fatal("signed-in demo reviewer required a share or lost its name", bearer, operation, err)
+			}
+			if decision.ContentExpiresAt == nil || !decision.ContentExpiresAt.Equal(f.run.ExpiresAt) {
+				t.Fatal("unbounded demo retention did not follow the active publisher lease", decision.ContentExpiresAt)
+			}
+		}
+	}
+}
 
 func TestIntegrationDemoFeedbackCleanupAndRetainedProjectFeedback(t *testing.T) {
 	for _, crashed := range []bool{false, true} {

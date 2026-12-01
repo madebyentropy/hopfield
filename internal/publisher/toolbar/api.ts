@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import { FeedbackError } from "./errors.ts";
 import {
   browserFeedbackEventRequestSchema,
@@ -22,7 +22,7 @@ import {
 
 /** same-origin publisher API; wire contract: contracts/publisher/browser/v1/openapi.yaml. */
 export interface FeedbackAPI {
-  /** hostname-scoped summaries; path omission selects all pages, cursor is a feedback ID. */
+  /** newest-first summaries; path omission selects all pages, cursor is a feedback ID. */
   list(
     path: string | undefined,
     cursor: string | undefined,
@@ -50,7 +50,7 @@ export interface FeedbackAPI {
 export function createFeedbackAPI(fetcher: typeof fetch = fetch): FeedbackAPI {
   async function request<T>(
     path: string,
-    schema: z.ZodType<T>,
+    schema: z.ZodMiniType<T>,
     signal: AbortSignal,
     body?: unknown,
     key?: string,
@@ -96,6 +96,7 @@ export function createFeedbackAPI(fetcher: typeof fetch = fetch): FeedbackAPI {
       request(
         "?" +
           new URLSearchParams({
+            order: "newest",
             ...(path ? { path } : {}),
             ...(cursor ? { cursor } : {}),
             ...(state ? { state } : {}),
@@ -117,7 +118,7 @@ export function createFeedbackAPI(fetcher: typeof fetch = fetch): FeedbackAPI {
       (
         await request(
           "/evidence",
-          browserFeedbackEvidenceSchema.extend({
+          z.extend(browserFeedbackEvidenceSchema, {
             schema_version: z.literal(1),
             failed_requests: evidenceSchema.shape.failed_requests,
           }),
@@ -140,7 +141,7 @@ export function createFeedbackAPI(fetcher: typeof fetch = fetch): FeedbackAPI {
   };
 }
 
-function parseInput<T>(value: unknown, schema: z.ZodType<T>): T {
+function parseInput<T>(value: unknown, schema: z.ZodMiniType<T>): T {
   const result = schema.safeParse(value);
   if (!result.success) throw new FeedbackError("input_invalid", { cause: result.error });
   return result.data;

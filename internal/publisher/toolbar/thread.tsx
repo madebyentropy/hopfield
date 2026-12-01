@@ -1,137 +1,155 @@
-import { useRef, useState } from "preact/hooks";
+import { useRef } from "preact/hooks";
+import { Popover } from "./popover.tsx";
+import { Composer } from "./composer.tsx";
+import { supportedAnchor } from "./anchors.ts";
+import type { ReplyDraft } from "./drafts.ts";
+import { relativeTime } from "./time.ts";
 import type { FeedbackAPI } from "./api.ts";
 import { mutationKey } from "./async.ts";
-import type { BrowserEvent } from "./model.ts";
-import { supportedAnchor } from "./anchors.ts";
+import type { BrowserEvent, Summary } from "./model.ts";
 import { useConversation } from "./queries.ts";
-import { EvidenceView } from "./evidence-view.tsx";
-import { FeedbackSignIn } from "./sign-in.tsx";
-
-const eventLabels = {
-  "thread.created": "reported",
-  reply: "reply",
-  update: "update",
-  "thread.resolved": "resolved",
-  "thread.reopened": "reopened",
-};
+import { safeFeedbackMessage } from "./errors.ts";
+import { Avatar, CommentMeta } from "./author.tsx";
+import { PixelIcon } from "./icon.tsx";
 
 export function ThreadView({
   api,
-  id,
-  signedIn,
+  summary,
+  writable,
+  draft,
+  changed,
+  back,
+  path,
+  document,
+  fallback,
+  close,
 }: {
   api: FeedbackAPI;
-  id: string;
-  signedIn: boolean;
+  summary: Summary;
+  writable: boolean;
+  draft: ReplyDraft;
+  changed: (draft: ReplyDraft) => void;
+  back: () => void;
+  path: string;
+  document: Document;
+  fallback: Element;
+  close: () => void;
 }) {
-  const [text, setText] = useState("");
+  const id = summary.id;
   const keys = useRef(mutationKey());
   const { query, append, history } = useConversation(api, id);
-  const data = query.data;
+  const thread = query.data?.thread ?? summary;
   const error = append.error ?? history.error ?? query.error;
-  const anchor = supportedAnchor(data?.thread.anchor);
+  const quote = supportedAnchor(thread.anchor)?.selection?.text;
   function send(type: BrowserEvent): void {
-    if (!signedIn) return;
+    if (!writable || append.isPending || (type === "reply" && !draft.text.trim())) return;
     append.mutate(
-      { type, text: text.trim(), key: keys.current({ id, type, text: text.trim() }) },
+      {
+        type,
+        text: type === "reply" ? draft.text.trim() : "",
+        key: type === "reply" ? draft.key : keys.current({ id, type }),
+      },
       {
         onSuccess: () => {
-          setText("");
+          if (type === "reply") changed({ text: "", key: crypto.randomUUID() });
           keys.current = mutationKey();
         },
       },
     );
   }
   return (
-    <section aria-label="Feedback thread">
-      {error && <p role="status">{safeFeedbackMessage(error)}</p>}
-      <FeedbackSignIn
-        error={append.error}
-        path={data?.thread.scope.page_path ?? "/"}
-        required={!signedIn}
-      />
-      {!data ? (
-        <p role="status">{query.isPending ? "Loading feedback…" : "Feedback is unavailable."}</p>
-      ) : (
-        <>
-          <div class="comment-meta">
-            <span>
-              {data.thread.report.author?.display_name ?? "anonymous"}
-              {data.thread.report.author && !data.thread.report.author.verified && (
-                <small> · unverified</small>
-              )}
-            </span>
-            <time dateTime={data.thread.report.created_at}>
-              {new Date(data.thread.report.created_at).toLocaleString()}
-            </time>
-          </div>
-          <h2>{data.thread.report.text}</h2>
-          <p>{data.thread.state}</p>
-          {anchor?.selection && (
-            <blockquote>
-              <small>quoted when posted</small>
-              <p>{anchor.selection.text}</p>
-            </blockquote>
-          )}
-          {data.thread.anchor && !anchor && (
-            <p>this anchor format is not supported; the conversation is still available</p>
-          )}
-          <EvidenceView evidence={data.thread.evidence} />
-          <ol aria-label="History">
-            {data.events.map((event) => (
-              <li key={event.cursor}>
-                <strong>{eventLabels[event.type]}</strong>{" "}
-                {event.author && (
-                  <span class="muted">
-                    by {event.author.display_name}
-                    {!event.author.verified && " (unverified)"}{" "}
-                  </span>
-                )}
-                <time dateTime={event.at}>{new Date(event.at).toLocaleString()}</time>
-                {event.text && <p>{event.text}</p>}
-              </li>
-            ))}
-          </ol>
-          {data.olderCursor !== undefined && (
-            <button
-              type="button"
-              disabled={history.isPending || append.isPending}
-              onClick={() => history.mutate(data.olderCursor ?? "0")}
-            >
-              Load more history
-            </button>
-          )}
-          <form
-            onSubmit={(event) => {
-              event.preventDefault();
-              send("reply");
-            }}
+    <Popover
+      document={document}
+      fallback={fallback}
+      title="tnl feedback"
+      close={close}
+      back={back}
+      anchor={thread.scope.page_path === path ? supportedAnchor(thread.anchor) : undefined}
+      pinId={thread.scope.page_path === path ? id : undefined}
+      actions={
+        writable && (
+          <button
+            type="button"
+            class="icon-button resolve-button"
+            aria-label={thread.state === "open" ? "Resolve" : "Reopen"}
+            title={thread.state === "open" ? "Resolve" : "Reopen"}
+            data-resolved={thread.state === "resolved"}
+            disabled={append.isPending}
+            onClick={() => send(thread.state === "open" ? "thread.resolved" : "thread.reopened")}
           >
-            <label>
-              Reply
-              <textarea
-                disabled={!signedIn || append.isPending}
-                maxLength={4000}
-                value={text}
-                onInput={(event) => setText(event.currentTarget.value)}
-              />
-            </label>
-            <button type="submit" disabled={!signedIn || append.isPending || !text.trim()}>
-              Send reply
-            </button>
+            <PixelIcon name="check" />
+          </button>
+        )
+      }
+    >
+      <section class="conversation" aria-label="Feedback thread">
+        <div class="messages">
+          {thread.scope.page_path !== path && (
+            <a class="page-link" href={thread.scope.page_path}>
+              {thread.scope.page_title || thread.scope.page_path}
+            </a>
+          )}
+          <div class="message">
+            <Avatar author={thread.report.author} />
+            <div class="message-body">
+              <CommentMeta author={thread.report.author} at={thread.report.created_at} />
+              <h2>{thread.report.text}</h2>
+              {quote && <blockquote>{quote}</blockquote>}
+            </div>
+          </div>
+          <ol aria-label="History">
+            {(query.data?.events ?? [])
+              .filter((event) => event.type !== "thread.created")
+              .map((event) => (
+                <li key={event.cursor} class={event.text ? undefined : "status-event"}>
+                  {event.text ? (
+                    <div class="message">
+                      <Avatar author={event.author} />
+                      <div class="message-body">
+                        <CommentMeta author={event.author} at={event.at} />
+                        <p>{event.text}</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <div class="comment-meta">
+                      <span>{event.author?.display_name ?? "Reviewer"}</span>
+                      <span>{event.type === "thread.resolved" ? "resolved" : "reopened"}</span>
+                      <span aria-hidden="true">·</span>
+                      <time dateTime={event.at}>{relativeTime(event.at)}</time>
+                    </div>
+                  )}
+                </li>
+              ))}
+          </ol>
+          {query.data?.olderCursor !== undefined && (
             <button
               type="button"
-              disabled={!signedIn || append.isPending}
-              onClick={() =>
-                send(data.thread.state === "open" ? "thread.resolved" : "thread.reopened")
-              }
+              class="text-button"
+              disabled={history.isPending || append.isPending}
+              onClick={() => history.mutate(query.data?.olderCursor ?? "0")}
             >
-              {data.thread.state === "open" ? "Resolve" : "Reopen"}
+              More replies
             </button>
-          </form>
-        </>
-      )}
-    </section>
+          )}
+          {error && !append.error && <p role="status">{safeFeedbackMessage(error)}</p>}
+        </div>
+        {writable ? (
+          <Composer
+            label="Reply"
+            placeholder="Reply…"
+            text={draft.text}
+            pending={append.isPending}
+            error={append.error ? safeFeedbackMessage(append.error) : undefined}
+            changed={(text) => {
+              append.reset();
+              changed({ text, key: crypto.randomUUID() });
+            }}
+            send={() => send("reply")}
+          />
+        ) : (
+          <p class="muted read-only">You can read comments, but cannot reply.</p>
+        )}
+      </section>
+    </Popover>
   );
 }
-import { safeFeedbackMessage } from "./errors.ts";

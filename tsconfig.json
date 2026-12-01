@@ -20,6 +20,8 @@
     "packages/ts/test/fixtures/**/*.tsx",
     "scripts/**/*.ts",
     "tests/integration/**/*.test.ts",
+    "tnl.config.ts",
+    "playwright.config.ts",
     "vitest*.ts"
   ],
   "exclude": ["**/.next/**", "**/dist/**", "**/node_modules/**"]

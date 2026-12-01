@@ -1,4 +1,4 @@
-import { z } from "zod";
+import * as z from "zod/mini";
 import {
   browserFeedbackEventRequestSchema,
   browserFeedbackReportRequestSchema,
@@ -17,46 +17,46 @@ import {
 // fields are ignored, and a future anchor can never hide a readable conversation.
 export const elementSchema = z.object(feedbackElementSchema.shape);
 const boundarySchema = z.object(feedbackTextBoundarySchema.shape);
-const selection = feedbackAnchorSchema.shape.selection.unwrap();
+const selection = feedbackAnchorSchema.shape.selection._zod.def.innerType;
 export const anchorSchema = z.object({
   ...feedbackAnchorSchema.shape,
   schema_version: z.literal(1),
-  selection: z
-    .object({ ...selection.shape, start: boundarySchema, end: boundarySchema })
-    .optional(),
+  selection: z.optional(
+    z.object({ ...selection.shape, start: boundarySchema, end: boundarySchema }),
+  ),
 });
-const unsupportedAnchorSchema = z.looseObject({ schema_version: z.int().min(2) });
-export const actionSchema = z.object(feedbackEvidenceSchema.shape.actions.element.shape);
-const failure = feedbackEvidenceSchema.shape.failed_requests.element;
+const unsupportedAnchorSchema = z.looseObject({ schema_version: z.int().check(z.minimum(2)) });
+export const actionSchema = z.object(feedbackEvidenceSchema.shape.actions._zod.def.element.shape);
+const failure = feedbackEvidenceSchema.shape.failed_requests._zod.def.element;
 export const failureSchema = z.object({
   ...failure.shape,
-  path: failure.shape.path.refine((value) => !value.includes("?")),
-  status: failure.shape.status.refine((status) => status === 0 || status >= 400),
+  path: failure.shape.path.check(z.refine((value) => !value.includes("?"))),
+  status: failure.shape.status.check(z.refine((status) => status === 0 || status >= 400)),
 });
 export const evidenceSchema = z.object({
   ...feedbackEvidenceSchema.shape,
   schema_version: z.literal(1),
-  element: elementSchema.optional(),
-  actions: z.array(actionSchema).max(20),
-  failed_requests: z.array(failureSchema).max(20),
+  element: z.optional(elementSchema),
+  actions: z.array(actionSchema).check(z.maxLength(20)),
+  failed_requests: z.array(failureSchema).check(z.maxLength(20)),
 });
 const report = feedbackThreadSummarySchema.shape.report;
-const authorSchema = z.object(report.shape.author.unwrap().shape);
+const authorSchema = z.object(report.shape.author._zod.def.innerType.shape);
 export const summarySchema = z.object({
   ...feedbackThreadSummarySchema.shape,
   schema_version: z.literal(1),
-  id: feedbackThreadSummarySchema.shape.id.regex(/^fb_[A-Za-z0-9]{22}$/),
+  id: feedbackThreadSummarySchema.shape.id.check(z.regex(/^fb_[A-Za-z0-9]{22}$/)),
   report: z.object({
     ...report.shape,
     created_at: z.iso.datetime({ offset: true }),
-    author: authorSchema.optional(),
+    author: z.optional(authorSchema),
   }),
-  anchor: z.union([anchorSchema, unsupportedAnchorSchema]).optional(),
-  scope: z.object(feedbackScopeSchema.pick({ page_path: true, page_title: true }).shape),
+  anchor: z.optional(z.union([anchorSchema, unsupportedAnchorSchema])),
+  scope: z.object(z.pick(feedbackScopeSchema, { page_path: true, page_title: true }).shape),
 });
-export const threadSchema = summarySchema.extend({ evidence: evidenceSchema });
+export const threadSchema = z.extend(summarySchema, { evidence: evidenceSchema });
 export const eventSchema = z.object({
-  ...feedbackEventSchema.pick({
+  ...z.pick(feedbackEventSchema, {
     cursor: true,
     feedback_id: true,
     type: true,
@@ -64,22 +64,22 @@ export const eventSchema = z.object({
     text: true,
   }).shape,
   schema_version: z.literal(1),
-  author: authorSchema.optional(),
+  author: z.optional(authorSchema),
   at: z.iso.datetime({ offset: true }),
 });
 export const threadPageSchema = z.object({
   ...feedbackThreadPageSchema.shape,
   schema_version: z.literal(1),
-  threads: z.array(summarySchema).max(100),
+  threads: z.array(summarySchema).check(z.maxLength(100)),
 });
 export const eventPageSchema = z.object({
   ...feedbackEventPageSchema.shape,
   schema_version: z.literal(1),
-  events: z.array(eventSchema).max(25),
+  events: z.array(eventSchema).check(z.maxLength(25)),
 });
-export const reportInputSchema = browserFeedbackReportRequestSchema.extend({
+export const reportInputSchema = z.extend(browserFeedbackReportRequestSchema, {
   schema_version: z.literal(1),
-  anchor: anchorSchema.optional(),
+  anchor: z.optional(anchorSchema),
   evidence: evidenceSchema,
 });
 

@@ -79,7 +79,8 @@ type Prepared struct {
 	aliasPolicyOwner       *httpaccess.Policy
 	metadataRevision       int64
 
-	certificateInstalled <-chan struct{}
+	refreshFeedbackRetention func(context.Context, time.Time) error
+	certificateInstalled     <-chan struct{}
 }
 
 // mutable certificate state stays behind a pointer so redacted value

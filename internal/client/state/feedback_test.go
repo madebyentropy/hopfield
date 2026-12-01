@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -243,6 +244,86 @@ func TestFeedbackCursorsOrderConcurrentReports(t *testing.T) {
 	}
 }
 
+func TestFeedbackNewestPaginationKeepsCreationOrder(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	ctx := t.Context()
+	body := f.report(t)
+	var ids []string
+	for i := range 105 {
+		thread, err := f.local.Create(ctx, feedbackService, feedbackRun, strconv.Itoa(i), body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, thread.Id)
+	}
+	first, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "open", "")
+	if err != nil || len(first.Threads) != 100 || first.NextCursor == nil || *first.NextCursor != ids[5] {
+		t.Fatal("first newest page", first, err)
+	}
+	for i, thread := range first.Threads {
+		if thread.Id != ids[104-i] {
+			t.Fatal("creation order changed", i, thread.Id)
+		}
+	}
+	if _, err := f.local.AppendFeedbackEvent(ctx, ids[0], "reply", controlv1.AppendFeedbackEventRequest{Type: "reply", Text: new("later activity")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.local.Create(ctx, feedbackService, feedbackRun, "new-report-between-pages", body); err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "open", *first.NextCursor)
+	if err != nil || len(second.Threads) != 5 || second.NextCursor != nil {
+		t.Fatal("resumed newest page", second, err)
+	}
+	for i, thread := range second.Threads {
+		if thread.Id != ids[4-i] {
+			t.Fatal("reply moved a report between pages", i, thread.Id)
+		}
+	}
+	byID, err := f.local.List(ctx, feedbackService, "", "", "")
+	if err != nil || len(byID.Threads) != 100 || byID.NextCursor == nil {
+		t.Fatal("default pagination changed", byID, err)
+	}
+	for i := 1; i < len(byID.Threads); i++ {
+		if byID.Threads[i-1].Id >= byID.Threads[i].Id {
+			t.Fatal("default order is no longer ID order")
+		}
+	}
+	if _, err := f.local.AppendFeedbackEvent(ctx, ids[1], "resolve", controlv1.AppendFeedbackEventRequest{Type: "thread.resolved"}); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "resolved", "")
+	if err != nil || len(resolved.Threads) != 1 || resolved.Threads[0].Id != ids[1] {
+		t.Fatal("newest ignored state or path", resolved, err)
+	}
+	empty, err := f.local.ListNewest(ctx, feedbackService, "/another-page", "", "")
+	if err != nil || len(empty.Threads) != 0 {
+		t.Fatal("newest ignored the page filter", empty, err)
+	}
+	for _, scope := range []*FeedbackStore{
+		feedbackForDirectory(t, f.store, t.TempDir(), feedbackPreview, f.authorize),
+		feedbackForDirectory(t, f.store, f.root, "pv_abcdefghijkl0123456789", func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+			decision, err := f.authorize(ctx, service, operation)
+			decision.PreviewId = "pv_abcdefghijkl0123456789"
+			return decision, err
+		}),
+	} {
+		if _, err := scope.ListNewest(ctx, feedbackService, "", "", ids[0]); !errors.Is(err, ErrFeedbackNotFound) {
+			t.Fatal("cursor escaped its project or preview", err)
+		}
+	}
+	if _, err := f.local.ListNewest(ctx, "svc_abcdefghijkl0123456789", "", "", ids[0]); !errors.Is(err, ErrFeedbackNotFound) {
+		t.Fatal("cursor escaped its service", err)
+	}
+	if _, err := f.local.ListNewest(ctx, feedbackService, "", "", "bad"); !errors.Is(err, ErrFeedbackInvalid) {
+		t.Fatal("malformed newest cursor accepted", err)
+	}
+	f.denied = true
+	if _, err := f.local.ListNewest(ctx, feedbackService, "", "", ""); !errors.Is(err, ErrFeedbackAccess) {
+		t.Fatal("newest reused revoked read access", err)
+	}
+}
+
 func TestFeedbackDeletionIsCompleteScopedAndDoesNotRewind(t *testing.T) {
 	f := newLocalFeedbackFixture(t)
 	ctx := t.Context()
@@ -440,6 +521,33 @@ func TestFeedbackRejectsUnboundAuthorAndDecisionBeforePersistence(t *testing.T) 
 	}
 }
 
+func TestFeedbackReadsRejectAnonymousAndUnverifiedDecisions(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	thread, err := f.local.Create(t.Context(), feedbackService, feedbackRun, "read-policy", f.report(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, verified := range []bool{false, true} {
+		f.local.authorize = func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+			a, err := f.authorize(ctx, service, operation)
+			a.Author.Verified = verified
+			if verified {
+				a.Author.IdentityId = nil
+			}
+			return a, err
+		}
+		if _, err := f.local.List(t.Context(), feedbackService, "", "", ""); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision listed feedback", err)
+		}
+		if _, err := f.local.GetFeedbackThread(t.Context(), thread.Id); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision read a thread", err)
+		}
+		if _, err := f.local.Events(t.Context(), feedbackService, thread.Id, 0); !errors.Is(err, ErrFeedbackAccess) {
+			t.Fatal("unverified decision read events", err)
+		}
+	}
+}
+
 func TestFeedbackDemoCleanupAndRetainedProjectContent(t *testing.T) {
 	f := newLocalFeedbackFixture(t)
 	ctx := t.Context()
@@ -531,5 +639,49 @@ func TestFeedbackDemoCleanupAndRetainedProjectContent(t *testing.T) {
 	}
 	if _, err = demo.GetFeedbackThread(ctx, demoThread.Id); !errors.Is(err, ErrFeedbackNotFound) {
 		t.Fatal("client-state reopen kept expired demo content", err)
+	}
+}
+
+func TestFeedbackDemoRetentionFollowsPublisherWithoutBrowserActivity(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	ctx := t.Context()
+	now := time.Now()
+	f.store.database.now = func() time.Time { return now }
+	first := now.Add(time.Minute)
+	authorize := func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+		a, err := f.authorize(ctx, service, operation)
+		a.ContentExpiresAt = &first
+		return a, err
+	}
+	demo, err := f.store.DemoFeedback(ctx, feedbackPreview, authorize)
+	if err != nil {
+		t.Fatal(err)
+	}
+	thread, err := demo.Create(ctx, feedbackService, feedbackRun, "idle-demo", f.report(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	renewed := now.Add(2 * time.Minute)
+	if err := f.store.RefreshDemoFeedbackRetention(ctx, feedbackPreview, renewed); err != nil {
+		t.Fatal(err)
+	}
+	// an older authorization arriving after the heartbeat must not shorten it.
+	if _, err := demo.GetFeedbackThread(ctx, thread.Id); err != nil {
+		t.Fatal(err)
+	}
+	now = first.Add(time.Second)
+	if _, err := f.store.Feedback(ctx, f.local.project, feedbackPreview, f.authorize); err != nil {
+		t.Fatal(err)
+	}
+	var count int
+	if err := f.store.database.db.QueryRowContext(ctx, "SELECT count(*) FROM feedback_threads WHERE id=?", thread.Id).Scan(&count); err != nil || count != 1 {
+		t.Fatal("an idle browser expired the renewed demo", count, err)
+	}
+	now = renewed.Add(time.Second)
+	if _, err := f.store.Feedback(ctx, f.local.project, feedbackPreview, f.authorize); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.store.database.db.QueryRowContext(ctx, "SELECT count(*) FROM feedback_threads WHERE id=?", thread.Id).Scan(&count); err != nil || count != 0 {
+		t.Fatal("a stopped publisher retained demo feedback", count, err)
 	}
 }

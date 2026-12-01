@@ -129,6 +129,68 @@ mise exec -- pnpm exec oxfmt --write contributing.md
 mise exec -- pnpm exec oxfmt --check contributing.md
 ```
 
+## work on the feedback toolbar
+
+To work on the feedback toolbar without a server or sign-in:
+
+```sh
+mise exec -- task js:toolbar:dev
+```
+
+Open the local URL Vite prints. The sample chat app uses local canned replies;
+**Settings** contains the theme toggle and **Reset feedback**.
+Edit `internal/publisher/toolbar/*.tsx` or
+`toolbar.css`; changes appear automatically. CSS updates keep the current draft;
+component updates remount the toolbar; reopening feedback restores tab-local edits.
+Saved mock feedback survives both updates
+and page reloads. **Reset feedback** or restarting Vite restores the sample threads.
+The playground uses mock accounts and feedback, not real authorization or storage.
+Mock sign-in belongs to each browser session. Feedback is shared between sessions.
+The Preact aliases in Vite, Vitest, and the production build must agree: Base UI
+and TanStack use `preact/compat`. Vitest also aliases the external-store shim,
+whose CommonJS imports otherwise bypass its React alias. Floating UI
+positions text selections and annotation pins. Browser validators are generated
+as Zod Mini. The Base UI patch in `patches/` adds missing type imports only;
+`react-compat.d.ts` maps React type names to Preact without skipping strict checks.
+Retain the Shadow DOM, menu, selection, and mobile keyboard browser assertions
+when updating these dependencies.
+
+Run the feedback journeys in installed Chrome:
+
+```sh
+mise exec -- task js:toolbar:test
+mise exec -- task js:toolbar:test FLAGS='--project=desktop --grep "element comment"'
+mise exec -- task js:toolbar:test FLAGS='--ui'
+```
+
+These Playwright tests use the committed `toolbar.js`, so run `task generate`
+after changing toolbar source. Each test gets a fresh browser context and mock API;
+desktop and touch viewports cover posting, drafts, account actions, and moving
+annotations. The playground tests cover its chat/composer flows, Settings integration,
+and scrolling layout, not router or theme-library internals.
+Use request gates and web-first assertions instead of sleeps. CI runs the same
+suite through `task js:test:browser` and uploads traces, screenshots, and the HTML
+report on failure. Open a local report with `mise exec -- pnpm exec playwright show-report`.
+
+To visit it from another machine, run this in a second terminal:
+
+```sh
+mise exec -- task js:toolbar:publish
+```
+
+This builds `./tnl` from this checkout and uses `tnl.config.ts` to publish the
+playground on port 5174 with access for the `tnl-dev` team. Sign in to tnl first. Restart Vite
+with the printed hostname allowed:
+
+```sh
+mise exec -- task js:toolbar:dev HOST=the-printed-hostname
+```
+
+Keep both commands running. The HTTPS URL supports hot reload too. The published
+preview requires real browser sign-in; toolbar accounts and feedback remain mock
+data. If the public URL shows access denied, open
+`/__tnl/team/login?return=%2F` on that hostname to sign in.
+
 ## try the local stack
 
 With Docker running:

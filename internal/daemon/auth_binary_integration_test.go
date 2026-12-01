@@ -33,7 +33,7 @@ func TestBinaryIntegrationControlSessionRefreshAndLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runIntegrationBinaryCommand(t, fixture.repositoryRoot, fixture.environment, fixture.tnlPath, "team", "current")
+	runIntegrationBinaryCommand(t, fixture.repositoryRoot, fixture.environment, fixture.tnlPath, "--no-config", "team", "current")
 
 	state, err = clientstate.Open(integrationOperationContext(t), fixture.stateDirectory)
 	if err != nil {
@@ -58,7 +58,7 @@ func TestBinaryIntegrationControlSessionRefreshAndLogout(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	runIntegrationBinaryCommand(t, fixture.repositoryRoot, fixture.environment, fixture.tnlPath, "auth", "logout")
+	runIntegrationBinaryCommand(t, fixture.repositoryRoot, fixture.environment, fixture.tnlPath, "--no-config", "auth", "logout")
 	state, err = clientstate.Open(integrationOperationContext(t), fixture.stateDirectory)
 	if err != nil {
 		t.Fatal(err)

@@ -69,14 +69,29 @@ func (f *feedbackRuntime) local(ctx context.Context, access controlv1.FeedbackRe
 		if service != f.serviceID {
 			return controlv1.FeedbackAuthorization{}, clientstate.ErrFeedbackNotFound
 		}
-		return f.client.AuthorizeReviewerFeedback(ctx, service, f.runID, controlv1.AuthorizeReviewerFeedbackRequest{
-			PreviewId: f.previewID, Hostname: f.hostname, RunNumber: f.number, Operation: controlv1.FeedbackOperation(operation), Access: access,
-		}, f.token)
+		return f.authorize(ctx, access, operation)
 	}
 	if f.demo {
 		return f.state.DemoFeedback(ctx, f.previewID, authorize)
 	}
 	return f.state.Feedback(ctx, f.projectID, f.previewID, authorize)
+}
+
+func (f *feedbackRuntime) authorize(ctx context.Context, access controlv1.FeedbackReviewerAccess, operation string) (controlv1.FeedbackAuthorization, error) {
+	result, err := f.client.AuthorizeReviewerFeedback(ctx, f.serviceID, f.runID, controlv1.AuthorizeReviewerFeedbackRequest{
+		PreviewId: f.previewID, Hostname: f.hostname, RunNumber: f.number, Operation: controlv1.FeedbackOperation(operation), Access: access,
+	}, f.token)
+	if err != nil {
+		return result, err
+	}
+	now := time.Now()
+	if result.ServiceId != f.serviceID || result.PreviewId != f.previewID || string(result.Operation) != operation ||
+		result.ServiceRunId != f.runID || result.RunNumber != f.number ||
+		result.Actor != "reviewer" || !result.ExpiresAt.After(now) || result.ExpiresAt.After(now.Add(5*time.Second)) ||
+		result.Author.IdentityId == nil || *result.Author.IdentityId == "" || !result.Author.Verified || result.Author.DisplayName == "" {
+		return controlv1.FeedbackAuthorization{}, clientstate.ErrFeedbackAccess
+	}
+	return result, nil
 }
 
 func (f *feedbackRuntime) close(ctx context.Context) error {

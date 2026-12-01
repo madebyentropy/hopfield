@@ -1,0 +1,24 @@
+diff --git a/floating-ui-react/utils/composite.d.mts b/floating-ui-react/utils/composite.d.mts
+--- a/floating-ui-react/utils/composite.d.mts
++++ b/floating-ui-react/utils/composite.d.mts
+@@ -1,1 +1,2 @@
++import type * as React from 'react';
+ import type { Dimensions } from "../types.mjs";
+diff --git a/floating-ui-react/utils/composite.d.ts b/floating-ui-react/utils/composite.d.ts
+--- a/floating-ui-react/utils/composite.d.ts
++++ b/floating-ui-react/utils/composite.d.ts
+@@ -1,1 +1,2 @@
++import type * as React from 'react';
+ import type { Dimensions } from "../types.js";
+diff --git a/number-field/utils/types.d.mts b/number-field/utils/types.d.mts
+--- a/number-field/utils/types.d.mts
++++ b/number-field/utils/types.d.mts
+@@ -1,1 +1,2 @@
++import type * as React from 'react';
+ import type { REASONS } from "../../internals/reasons.mjs";
+diff --git a/number-field/utils/types.d.ts b/number-field/utils/types.d.ts
+--- a/number-field/utils/types.d.ts
++++ b/number-field/utils/types.d.ts
+@@ -1,1 +1,2 @@
++import type * as React from 'react';
+ import type { REASONS } from "../../internals/reasons.js";

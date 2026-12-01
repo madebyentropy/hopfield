@@ -1,0 +1,9 @@
+{
+  "extends": "../../internal/publisher/toolbar/tsconfig.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "types": ["vitest", "node", "vite/client"]
+  },
+  "include": ["*.ts", "*.tsx", "../../internal/publisher/toolbar/compat.d.ts"]
+}

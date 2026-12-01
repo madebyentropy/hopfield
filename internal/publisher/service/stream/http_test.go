@@ -11,6 +11,7 @@ import (
 	"syscall"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/browserpage"
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 	"github.com/madebyentropy/tnl/internal/security/visitortoken"
@@ -115,6 +116,19 @@ func TestDenyHTTPUsesDiagnosticResponse(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestDenyHTTPRecoveryActionsDoNotMaskAuthorizationFailures(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable, http.StatusInternalServerError, http.StatusMisdirectedRequest} {
+		request := httptest.NewRequest(http.MethodGet, "https://service.example.test/", nil)
+		request.Header.Set("Accept", "text/html")
+		response := httptest.NewRecorder()
+		DenyHTTP(response, request, status, browserpage.Action{Label: "sign in again", URL: "/__tnl/team/login?return=%2F"})
+		if response.Code != status || response.Header().Get("Connection") != "close" ||
+			strings.Contains(response.Body.String(), "sign in again") != (status == http.StatusForbidden) {
+			t.Fatal("recovery action changed failure status or connection cleanup", response.Code, response.Header())
 		}
 	}
 }

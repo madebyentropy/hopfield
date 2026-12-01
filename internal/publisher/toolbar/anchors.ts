@@ -104,7 +104,10 @@ function safeText(node: Text): boolean {
 export function captureSelection(document: Document): AnchorTarget | undefined {
   const selection = document.getSelection();
   if (!selection || !selection.rangeCount || selection.isCollapsed) return undefined;
-  const range = selection.getRangeAt(0);
+  return captureRange(document, selection.getRangeAt(0));
+}
+
+export function captureRange(document: Document, range: Range): AnchorTarget | undefined {
   if (
     range.startContainer.getRootNode() !== document ||
     range.endContainer.getRootNode() !== document
@@ -157,6 +160,32 @@ export function captureSelection(document: Document): AnchorTarget | undefined {
 }
 
 export type ResolvedAnchor = { element: Element; range?: Range | undefined; textChanged: boolean };
+
+export function anchorPoint(
+  document: Document,
+  anchor: Anchor,
+  restored: ResolvedAnchor,
+): { x: number; y: number } | undefined {
+  const window = document.defaultView;
+  const rect = restored.element.getBoundingClientRect();
+  if (!window || !rect.width || !rect.height) return;
+  const text = restored.range
+    ? Array.from(restored.range.getClientRects()).find(
+        (rect) =>
+          rect.width > 0 &&
+          rect.height > 0 &&
+          rect.bottom > 0 &&
+          rect.top < window.innerHeight &&
+          rect.right > 0 &&
+          rect.left < window.innerWidth,
+      )
+    : undefined;
+  if (restored.range && !text) return;
+  const x = text ? text.right : rect.left + rect.width * anchor.x;
+  const y = text ? text.bottom : rect.top + rect.height * anchor.y;
+  if (x < 0 || x > window.innerWidth || y < 0 || y > window.innerHeight) return;
+  return { x, y };
+}
 
 export function restoreAnchor(
   document: Document,

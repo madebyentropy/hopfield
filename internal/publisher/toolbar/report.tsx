@@ -1,141 +1,110 @@
-import { useRef, useState } from "preact/hooks";
-import { useMutation, useQuery } from "@tanstack/react-query";
-import type { FeedbackAPI } from "./api.ts";
-import { mutationKey } from "./async.ts";
+import { useMutation } from "@tanstack/react-query";
+import { PixelIcon } from "./icon.tsx";
 import { useViewSignal } from "./queries.ts";
-import type { AnchorTarget } from "./anchors.ts";
-import { boundedText } from "./evidence.ts";
-import { EvidenceView } from "./evidence-view.tsx";
-import { FeedbackSignIn } from "./sign-in.tsx";
-import type { Action, Evidence, ReportInput, Thread } from "./model.ts";
+import type { FeedbackAPI } from "./api.ts";
+import type { ReportDraft } from "./drafts.ts";
+import type { Thread } from "./model.ts";
+import { FeedbackError, safeFeedbackMessage } from "./errors.ts";
+import { Composer } from "./composer.tsx";
 
 export function ReportForm({
   api,
-  path,
-  document,
-  actions,
-  target,
+  draft,
+  changed,
   saved,
-  cancel,
-  signedIn,
-  browserName,
+  pick,
+  focusRequest,
 }: {
   api: FeedbackAPI;
-  path: string;
-  document: Document;
-  actions: () => Action[];
-  target?: AnchorTarget | undefined;
+  draft: ReportDraft;
+  changed: (draft: ReportDraft) => void;
   saved: (thread: Thread) => void;
-  cancel: () => void;
-  signedIn: boolean;
-  browserName?: string | undefined;
+  pick: (() => void) | undefined;
+  focusRequest: number;
 }) {
-  const [text, setText] = useState("");
-  const [includeActivity, setIncludeActivity] = useState(false);
-  const [activity] = useState(() => actions().slice(-20));
-  const [draftKey] = useState(() => crypto.randomUUID());
-  const key = useRef(mutationKey());
   const signal = useViewSignal();
-  const failures = useQuery({
-    queryKey: ["draft-context", draftKey],
-    queryFn: ({ signal }) => api.evidence(signal),
-    enabled: includeActivity,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-  const evidence: Evidence = {
-    schema_version: 1,
-    ...(target?.element ? { element: target.element } : {}),
-    actions: includeActivity ? activity : [],
-    failed_requests: includeActivity ? (failures.data ?? []) : [],
-  };
   const send = useMutation({
-    mutationFn: async (input: ReportInput) => {
-      if (new TextEncoder().encode(input.text).length > 4000)
+    mutationFn: async () => {
+      if (new TextEncoder().encode(draft.text.trim()).length > 4000)
         throw new FeedbackError("text_too_long");
-      return api.report(input, key.current(input), signal);
+      let submission = draft.submission;
+      if (!submission) {
+        // context is best effort; a slow trail must not prevent a comment.
+        const failures =
+          draft.failures ??
+          (await api
+            .evidence(AbortSignal.any([signal, AbortSignal.timeout(1500)]))
+            .catch(() => []));
+        signal.throwIfAborted();
+        submission = {
+          key: crypto.randomUUID(),
+          input: {
+            schema_version: 1,
+            text: draft.text.trim(),
+            page_path: draft.path,
+            page_title: draft.title,
+            ...(draft.target ? { anchor: draft.target.anchor } : {}),
+            evidence: {
+              schema_version: 1,
+              ...(draft.target ? { element: draft.target.element } : {}),
+              actions: draft.actions,
+              failed_requests: failures,
+            },
+          },
+        };
+        changed({ ...draft, failures, submission });
+      }
+      return api.report(submission.input, submission.key, signal);
     },
     onSuccess: (thread) => {
       if (!signal.aborted) saved(thread);
     },
   });
-  function submit(): void {
-    if (!signedIn) return;
-    send.mutate({
-      schema_version: 1,
-      text: text.trim(),
-      page_path: path,
-      page_title: boundedText(document.title, 256),
-      ...(target ? { anchor: target.anchor } : {}),
-      evidence,
-    });
-  }
   return (
-    <section aria-label="New feedback">
-      {target?.anchor.selection && (
-        <blockquote>
-          <p>{target.anchor.selection.text}</p>
-        </blockquote>
+    <>
+      {draft.target?.anchor.selection && (
+        <blockquote class="draft-quote">{draft.target.anchor.selection.text}</blockquote>
       )}
-      {!target && <small>on this page</small>}
-      {send.error && <p role="alert">{safeFeedbackMessage(send.error)}</p>}
-      <FeedbackSignIn error={send.error} path={path} required={!signedIn} />
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
+      <Composer
+        label="Feedback"
+        placeholder="Leave feedback…"
+        text={draft.text}
+        pending={send.isPending}
+        error={send.error ? safeFeedbackMessage(send.error) : undefined}
+        focusRequest={focusRequest}
+        changed={(text) => {
+          send.reset();
+          changed({ ...draft, text, submission: undefined });
         }}
+        send={() => send.mutate()}
       >
-        <fieldset disabled={send.isPending}>
-          <label>
-            <span class="sr-only">Feedback</span>
-            <textarea
-              autoFocus
-              required
-              maxLength={4000}
-              placeholder="Leave feedback…"
-              value={text}
-              onInput={(event) => setText(event.currentTarget.value)}
-            />
-          </label>
-          {signedIn && browserName && <small>posting as {browserName}</small>}
-          <EvidenceView evidence={evidence} />
-          <label class="activity-choice">
-            <input
-              type="checkbox"
-              checked={includeActivity}
-              onChange={(event) => setIncludeActivity(event.currentTarget.checked)}
-            />
-            Include activity
-          </label>
-          {includeActivity && (
-            <small>
-              Review context before sharing. Labels and paths may contain sensitive text.
-            </small>
-          )}
-          {includeActivity && failures.isPending && <small>loading request context…</small>}
-          {includeActivity && failures.error && (
-            <small>request context unavailable; omit activity to send</small>
-          )}
-          <div class="composer-actions">
-            <button type="button" onClick={cancel}>
-              cancel
-            </button>
-            <button
-              type="submit"
-              disabled={
-                !signedIn ||
-                !text.trim() ||
-                (includeActivity && (failures.isPending || failures.isError))
-              }
-            >
-              {send.isPending ? "sending…" : "send feedback"}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-    </section>
+        {draft.target ? (
+          <button
+            type="button"
+            class="text-button target-chip"
+            aria-label="Remove selected element"
+            title={draft.target.element.label || "Selected element"}
+            disabled={send.isPending}
+            onClick={() => {
+              send.reset();
+              changed({ ...draft, target: undefined, submission: undefined });
+            }}
+          >
+            <span>{draft.target.element.label || "Selected element"}</span>
+            <PixelIcon name="close" />
+          </button>
+        ) : pick ? (
+          <button
+            type="button"
+            class="text-button pick-element"
+            disabled={send.isPending}
+            onClick={pick}
+          >
+            <PixelIcon name="pick" />
+            Pick element
+          </button>
+        ) : null}
+      </Composer>
+    </>
   );
 }
-import { FeedbackError, safeFeedbackMessage } from "./errors.ts";

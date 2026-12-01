@@ -249,6 +249,7 @@ func configureServiceRun(ctx context.Context, config RunConfig, prepared *Prepar
 			return nil, nil, err
 		}
 		prepared.connectorHTTP = httpFrontend
+		prepared.refreshFeedbackRetention = httpFrontend.refreshFeedbackRetention
 		prepared.policy = httpFrontend.Policy
 		prepared.policyOwner = httpFrontend.browser.Policy
 		prepared.refreshPolicies = append(prepared.refreshPolicies, prepared.policyOwner.Refresh)

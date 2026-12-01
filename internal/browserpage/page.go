@@ -69,6 +69,11 @@ func AcceptsHTML(accept string) bool {
 type Message struct {
 	Title, Summary, Code, RequestID, HelpURL string
 	Paragraphs                               []string
+	Actions                                  []Action
+}
+
+type Action struct {
+	Label, URL string
 }
 
 // keep the portable message and handoff pages on fixed markup. html/template
@@ -84,6 +89,9 @@ func MessageHTML(message Message) string {
 	page.WriteByte('\n')
 	for _, paragraph := range message.Paragraphs {
 		page.WriteString("<p>" + html.EscapeString(paragraph) + "</p>")
+	}
+	for _, action := range message.Actions {
+		page.WriteString(`<p><a class="button" href="` + urlAttribute(action.URL, true) + `">` + html.EscapeString(action.Label) + "</a></p>")
 	}
 	page.WriteByte('\n')
 	if message.Code != "" || message.RequestID != "" || message.HelpURL != "" {

@@ -65,7 +65,7 @@ func binaryOIDCLogin(t *testing.T, root string, env []string, binary, trustFile 
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
-	command := exec.CommandContext(ctx, binary, "auth", "login", "start", "--output=json")
+	command := exec.CommandContext(ctx, binary, "--no-config", "auth", "login", "start", "--output=json")
 	command.Dir = root
 	command.Env = env
 	payload, err := command.Output()
@@ -73,5 +73,5 @@ func binaryOIDCLogin(t *testing.T, root string, env []string, binary, trustFile 
 		t.Fatal(err)
 	}
 	op := binaryApproveDevice(t, payload, trustFile)
-	runIntegrationBinaryCommand(t, root, env, binary, "auth", "login", "wait", op.ID, "--output=json")
+	runIntegrationBinaryCommand(t, root, env, binary, "--no-config", "auth", "login", "wait", op.ID, "--output=json")
 }

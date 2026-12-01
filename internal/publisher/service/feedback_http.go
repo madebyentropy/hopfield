@@ -3,8 +3,10 @@
 package service
 
 import (
+	"errors"
 	"net/http"
 
+	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	"github.com/madebyentropy/tnl/internal/httpjson"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
@@ -48,7 +50,45 @@ func (h *feedbackHTTP) CreateBrowserFeedbackReport(response http.ResponseWriter,
 }
 
 func (h *feedbackHTTP) GetBrowserFeedbackEvidence(response http.ResponseWriter, request *http.Request) {
+	access, ok := feedbackHTTPAccess(response, request)
+	if !ok {
+		return
+	}
+	if _, err := h.runtime.authorize(request.Context(), access, "read"); err != nil {
+		h.runtime.writeResult(response, nil, err)
+		return
+	}
 	httpjson.Write(response, http.StatusOK, publisherv1.BrowserFeedbackEvidence{SchemaVersion: 1, FailedRequests: h.runtime.evidenceForBrowser(request)})
+}
+
+func (h *feedbackHTTP) GetBrowserFeedbackSession(response http.ResponseWriter, request *http.Request) {
+	access, ok := feedbackHTTPAccess(response, request)
+	if !ok {
+		return
+	}
+	result := publisherv1.BrowserFeedbackSession{ServiceId: h.runtime.serviceID}
+	if access.BrowserCookieSecret == nil {
+		httpjson.Write(response, http.StatusOK, result)
+		return
+	}
+	read, err := h.runtime.authorize(request.Context(), access, "read")
+	if err != nil {
+		h.runtime.writeResult(response, nil, err)
+		return
+	}
+	result.SignedIn, result.ReadAllowed = true, true
+	result.IdentityId, result.DisplayName = read.Author.IdentityId, &read.Author.DisplayName
+	write, err := h.runtime.authorize(request.Context(), access, "report")
+	if err == nil {
+		result.WriteAllowed = write.Author.IdentityId != nil && *write.Author.IdentityId == *read.Author.IdentityId
+	} else {
+		var problem *clientcontrol.ProblemError
+		if !errors.As(err, &problem) || problem.Status != http.StatusForbidden {
+			h.runtime.writeResult(response, nil, err)
+			return
+		}
+	}
+	httpjson.Write(response, http.StatusOK, result)
 }
 
 func feedbackHTTPID(response http.ResponseWriter, request *http.Request, id string) bool {

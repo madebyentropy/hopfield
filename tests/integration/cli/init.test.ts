@@ -1,7 +1,7 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { devNull, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
@@ -106,7 +106,7 @@ describe.skipIf(!inject("integration"))("init from ordinary framework configs", 
                     cwd: root,
                     env: subprocessEnvironment({
                       TNL_STATE_DIR: join(root, "unused-state"),
-                      GIT_CEILING_DIRECTORIES: root,
+                      GIT_CEILING_DIRECTORIES: dirname(root),
                       GIT_CONFIG_GLOBAL: devNull,
                       GIT_CONFIG_NOSYSTEM: "1",
                     }),

@@ -6,6 +6,8 @@
 !.env.bench.example
 node_modules/
 coverage/
+/test-results/
+/playwright-report/
 dist/
 __pycache__/
 *.pyc

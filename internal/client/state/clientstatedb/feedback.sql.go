@@ -303,6 +303,74 @@ func (q *Queries) ListLocalFeedbackThreads(ctx context.Context, arg ListLocalFee
 	return items, nil
 }
 
+const listLocalFeedbackThreadsNewest = `-- name: ListLocalFeedbackThreadsNewest :many
+SELECT t.id, t.server_origin, t.project_root, t.preview_id, t.service_id, t.service_run_id, t.page_path, t.state, t.message_count, t.latest_event_cursor, t.report, t.actor_reference, t.idempotency_key, t.request_digest FROM feedback_threads t
+WHERE t.server_origin=?1 AND t.project_root=?2 AND t.preview_id=?3
+AND (?4='' OR t.service_id=?4)
+AND (?5='' OR t.page_path=?5)
+AND (?6='' OR t.state=?6)
+AND (?7='' OR
+    (SELECT min(cursor) FROM feedback_events WHERE feedback_id=t.id) <
+    (SELECT min(cursor) FROM feedback_events WHERE feedback_id=?7))
+ORDER BY (SELECT min(cursor) FROM feedback_events WHERE feedback_id=t.id) DESC LIMIT 101
+`
+
+type ListLocalFeedbackThreadsNewestParams struct {
+	ServerOrigin string
+	ProjectRoot  string
+	PreviewID    string
+	ServiceID    interface{}
+	PagePath     interface{}
+	ThreadState  interface{}
+	BeforeID     interface{}
+}
+
+func (q *Queries) ListLocalFeedbackThreadsNewest(ctx context.Context, arg ListLocalFeedbackThreadsNewestParams) ([]FeedbackThread, error) {
+	rows, err := q.db.QueryContext(ctx, listLocalFeedbackThreadsNewest,
+		arg.ServerOrigin,
+		arg.ProjectRoot,
+		arg.PreviewID,
+		arg.ServiceID,
+		arg.PagePath,
+		arg.ThreadState,
+		arg.BeforeID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FeedbackThread
+	for rows.Next() {
+		var i FeedbackThread
+		if err := rows.Scan(
+			&i.ID,
+			&i.ServerOrigin,
+			&i.ProjectRoot,
+			&i.PreviewID,
+			&i.ServiceID,
+			&i.ServiceRunID,
+			&i.PagePath,
+			&i.State,
+			&i.MessageCount,
+			&i.LatestEventCursor,
+			&i.Report,
+			&i.ActorReference,
+			&i.IdempotencyKey,
+			&i.RequestDigest,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const localFeedbackEventRetry = `-- name: LocalFeedbackEventRetry :one
 SELECT feedback_id, cursor, actor_kind, actor_reference, idempotency_key, request_digest, event FROM feedback_events WHERE feedback_id=? AND actor_kind=? AND actor_reference=? AND idempotency_key=?
 `
@@ -459,12 +527,12 @@ func (q *Queries) ReserveLocalFeedbackCursor(ctx context.Context, arg ReserveLoc
 }
 
 const setDemoFeedbackRetention = `-- name: SetDemoFeedbackRetention :exec
-UPDATE feedback_clocks SET expires_at=?
-WHERE server_origin=? AND project_root=? AND preview_id=?
+UPDATE feedback_clocks SET expires_at=MAX(COALESCE(expires_at,0),CAST(?1 AS INTEGER))
+WHERE server_origin=?2 AND project_root=?3 AND preview_id=?4
 `
 
 type SetDemoFeedbackRetentionParams struct {
-	ExpiresAt    sql.NullInt64
+	ExpiresAt    int64
 	ServerOrigin string
 	ProjectRoot  string
 	PreviewID    string

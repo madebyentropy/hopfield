@@ -78,6 +78,7 @@ func TestCLIExposesTeamDomainRouteAndFinalAdminCommands(t *testing.T) {
 }
 
 func TestInstallRequiresASavedPublicURLSelectorBeforeProjectState(t *testing.T) {
+	t.Chdir(t.TempDir())
 	state := filepath.Join(t.TempDir(), "user-state")
 	service := filepath.Join(t.TempDir(), "service-state")
 	var output, diagnostics bytes.Buffer

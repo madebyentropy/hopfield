@@ -44,6 +44,7 @@ type feedbackControlStub struct {
 	preview          func(context.Context, string, string, int64, credentials.ServiceRunToken) (controlv1.Preview, error)
 	err              error
 	authorization    controlv1.AuthorizeReviewerFeedbackRequest
+	decide           func(controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error)
 }
 
 func testFeedbackState(t *testing.T) *clientstate.Store {
@@ -71,7 +72,51 @@ func (s *feedbackControlStub) AuthorizeReviewerFeedback(_ context.Context, servi
 	s.page = controlv1.PreviewPageFeedbackRequest{PreviewId: body.PreviewId, RunNumber: body.RunNumber, Access: body.Access}
 	s.read = controlv1.ReviewerFeedbackReadRequest{PreviewId: body.PreviewId, RunNumber: body.RunNumber, Access: body.Access}
 	s.event = controlv1.AppendReviewerFeedbackEventRequest{RunNumber: body.RunNumber, Access: body.Access, Type: controlv1.ReviewerFeedbackEventInputType(body.Operation)}
+	if s.decide != nil {
+		return s.decide(testFeedbackDecision(service, run, body))
+	}
 	return testFeedbackDecision(service, run, body), s.err
+}
+
+func TestFeedbackSessionAndEvidenceUseCurrentReadAuthority(t *testing.T) {
+	control := &feedbackControlStub{}
+	client, _, _, token := serviceHTTPConfiguredFixture(t, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("feedback reached the application")
+	}), false, true, func(f *HTTP) { testFeedbackRuntime(t, f, control) })
+	cookies := httpaccess.VisitorTokenCookie + "=" + token.Reveal()
+	response, body := feedbackVisit(t, client, http.MethodGet, "/__tnl/feedback/session", cookies)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"signed_in":false`) {
+		t.Fatal("anonymous session response", response.StatusCode, string(body))
+	}
+	cookies += "; " + httpaccess.BrowserCookieName + "=" + visitorfixture.BrowserCookie
+	control.decide = func(a controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error) {
+		if a.Operation != "read" {
+			return a, &clientcontrol.ProblemError{Status: http.StatusForbidden}
+		}
+		return a, nil
+	}
+	response, body = feedbackVisit(t, client, http.MethodGet, "/__tnl/feedback/session", cookies)
+	if response.StatusCode != http.StatusOK || !strings.Contains(string(body), `"read_allowed":true`) || !strings.Contains(string(body), `"write_allowed":false`) {
+		t.Fatal("read-only session response", response.StatusCode, string(body))
+	}
+	for name, mutate := range map[string]func(*controlv1.FeedbackAuthorization){
+		"unverified": func(a *controlv1.FeedbackAuthorization) { a.Author.Verified = false },
+		"run":        func(a *controlv1.FeedbackAuthorization) { a.ServiceRunId = "other-run" },
+		"run number": func(a *controlv1.FeedbackAuthorization) { a.RunNumber++ },
+	} {
+		control.decide = func(a controlv1.FeedbackAuthorization) (controlv1.FeedbackAuthorization, error) {
+			// even older control decisions must identify the current run and a
+			// verified author before exposing feedback or the evidence trail.
+			mutate(&a)
+			return a, nil
+		}
+		for _, path := range []string{"/__tnl/feedback/session", "/__tnl/feedback/evidence", "/__tnl/feedback"} {
+			response, _ := feedbackVisit(t, client, http.MethodGet, path, cookies)
+			if response.StatusCode != http.StatusForbidden {
+				t.Fatal("invalid read decision exposed feedback", name, path, response.StatusCode)
+			}
+		}
+	}
 }
 
 func (s *feedbackControlStub) CreateServiceRunPreview(ctx context.Context, service, run string, number int64, token credentials.ServiceRunToken) (controlv1.Preview, error) {
@@ -246,7 +291,7 @@ func TestFeedbackReportDoesNotAddUnselectedBrowserActivity(t *testing.T) {
 }
 
 func TestFeedbackListFiltersKeepPublisherScope(t *testing.T) {
-	for _, path := range []string{"/__tnl/feedback?state=resolved", "/__tnl/feedback?state=resolved&path=%2Fsettings"} {
+	for _, path := range []string{"/__tnl/feedback?state=resolved", "/__tnl/feedback?state=resolved&path=%2Fsettings", "/__tnl/feedback?state=resolved&order=newest"} {
 		client := &feedbackControlStub{}
 		runtime := &feedbackRuntime{client: client, state: testFeedbackState(t), demo: true, serviceID: "svc_0123456789abcdefghijkl", runID: "srun_0123456789abcdefghijkl", number: 2, token: "run-token", previewID: "pv_0123456789abcdefghijkl"}
 		request := httptest.NewRequest(http.MethodGet, path+"&preview_id=other&service_id=other&service_run_id=other&run_number=99", nil)
@@ -259,6 +304,53 @@ func TestFeedbackListFiltersKeepPublisherScope(t *testing.T) {
 		}
 		if client.page.PagePath != nil {
 			t.Fatal("page filter was sent to control", client.page.PagePath)
+		}
+	}
+}
+
+func TestFeedbackListOrderIsExplicit(t *testing.T) {
+	client := &feedbackControlStub{}
+	runtime := &feedbackRuntime{client: client, state: testFeedbackState(t), demo: true, previewID: "pv_0123456789abcdefghijkl", service: "web", serviceID: "svc_0123456789abcdefghijkl", runID: "srun_0123456789abcdefghijkl", number: 2, token: "run-token"}
+	local, err := runtime.local(t.Context(), controlv1.FeedbackReviewerAccess{VisitAllowed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for i := range 3 {
+		body := controlv1.CreateFeedbackReportRequest{PreviewId: runtime.previewID, Service: "web", PagePath: "/", RunNumber: runtime.number}
+		body.Report.Text = "A suggestion"
+		body.SourceAtReport = controlv1.SourceState{SchemaVersion: 1, ChangedFiles: []controlv1.SourceFileState{}}
+		body.Evidence = controlv1.FeedbackEvidence{SchemaVersion: 1}
+		thread, err := local.Create(t.Context(), runtime.serviceID, runtime.runID, strconv.Itoa(i), body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, thread.Id)
+	}
+	for _, order := range []string{"", "id", "newest", "invalid"} {
+		response := httptest.NewRecorder()
+		path := "/__tnl/feedback"
+		if order != "" {
+			path += "?order=" + order
+		}
+		runtime.handle(response, httptest.NewRequest(http.MethodGet, path, nil), feedbackAuthorization{allowed: true})
+		if order == "invalid" {
+			if response.Code != http.StatusBadRequest {
+				t.Fatal("invalid list order accepted", response.Code)
+			}
+			continue
+		}
+		var page controlv1.FeedbackThreadPage
+		if response.Code != http.StatusOK || json.Unmarshal(response.Body.Bytes(), &page) != nil || len(page.Threads) != 3 {
+			t.Fatal("list response", order, response.Code, response.Body.String())
+		}
+		for i, thread := range page.Threads {
+			if order == "newest" && thread.Id != ids[2-i] {
+				t.Fatal("newest order was not selected", page)
+			}
+			if order != "newest" && i > 0 && page.Threads[i-1].Id >= thread.Id {
+				t.Fatal("default ID order changed", page)
+			}
 		}
 	}
 }

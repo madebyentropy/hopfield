@@ -72,7 +72,8 @@ func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 		strings.Contains(page.Header.Get("Content-Security-Policy"), "fonts.gstatic.com") ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "font-src 'self'") ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "img-src data:") ||
-		!strings.Contains(page.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") {
+		!strings.Contains(page.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
+		!strings.Contains(page.Header.Get("Content-Security-Policy"), "form-action 'self'") {
 		t.Fatalf("demo page = %d, %v, %q", page.StatusCode, err, data)
 	}
 	for _, name := range []string{"jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono-symbols-wght-normal.woff2"} {

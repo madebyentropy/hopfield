@@ -78,8 +78,19 @@ jobs:
       - name: Execute browser Go/WASM bridge tests
         run: task go:test:wasm:optimized PACKAGES=./packages/ts/wasm RUNTIME=chrome TAGS=tnlsdk
 
-      - name: Test embedded toolbar
+      - name: Test browser storage and feedback interactions
         run: task js:test:browser
+
+      - name: Upload feedback browser failures
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: feedback-browser-failures
+          path: |
+            test-results/toolbar
+            playwright-report
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Test portable relay WebSockets
         run: task go:test:integration:websocket

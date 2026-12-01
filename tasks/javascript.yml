@@ -37,9 +37,32 @@ tasks:
       - pnpm test:coverage
 
   test:browser:
-    desc: Test the feedback toolbar and Keepalive page in installed Google Chrome
+    desc: Test the feedback toolbar, Vite playground, and Keepalive page in installed Google Chrome
     cmds:
       - pnpm exec vitest run --config vitest.browser.config.ts
+      - task: toolbar:test
+
+  toolbar:test:
+    desc: Test the embedded feedback toolbar on desktop and touch viewports with Playwright
+    vars:
+      FLAGS: '{{default "" .FLAGS}}'
+    cmds:
+      - pnpm exec playwright test {{.FLAGS}}
+
+  toolbar:dev:
+    desc: Play with the feedback toolbar using Vite hot reload and local mock feedback
+    vars:
+      HOST: '{{default "" .HOST}}'
+    env:
+      __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS: "{{.HOST}}"
+    cmds:
+      - pnpm dev:toolbar
+
+  toolbar:publish:
+    desc: Build local tnl and publish the toolbar playground with team access
+    cmds:
+      - go build -o tnl ./cmd/tnl
+      - ./tnl publish feedback --open
 
   build:
     cmds:

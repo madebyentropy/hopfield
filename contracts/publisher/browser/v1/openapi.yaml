@@ -12,6 +12,8 @@ info:
     filter never grants access by itself. The browser tracking cookie only selects a short failed-request
     trail. Control rechecks current feedback access from browser and share proofs
     and the validated visitor source; a local visit_allowed observation is not authority.
+    Reading feedback also requires a verified browser sign-in. Writing additionally
+    requires eligibility under the team's feedback author policy.
     Requests and responses use Cache-Control no-store. Errors are plain
     text diagnostics and never include upstream response bodies or credentials.
 jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
@@ -22,6 +24,8 @@ paths:
     $ref: "./paths/browser-access.yaml#/paths/~1__tnl~1access"
   /__tnl/feedback:
     $ref: "./paths/feedback.yaml#/paths/~1__tnl~1feedback"
+  /__tnl/feedback/session:
+    $ref: "./paths/feedback.yaml#/paths/~1__tnl~1feedback~1session"
   /__tnl/feedback/{feedback_id}:
     $ref: "./paths/feedback.yaml#/paths/~1__tnl~1feedback~1{feedback_id}"
   /__tnl/feedback/{feedback_id}/events:
@@ -41,6 +45,8 @@ components:
     FeedbackError:
       $ref: "./schemas/common.yaml#/responses/FeedbackError"
   schemas:
+    BrowserFeedbackSession:
+      $ref: "./schemas/feedback.yaml#/schemas/BrowserFeedbackSession"
     BrowserAccessStatus:
       $ref: "./schemas/browser-access.yaml#/schemas/BrowserAccessStatus"
     BrowserFeedbackReportRequest:

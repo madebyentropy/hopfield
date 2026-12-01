@@ -533,6 +533,9 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 			if err == nil {
 				err = bound.ApplyHeartbeat(state)
 			}
+			if err == nil && prepared.refreshFeedbackRetention != nil {
+				err = prepared.refreshFeedbackRetention(ctx, state.PublisherExpiresAt)
+			}
 			if err == nil {
 				servingConfirmation = next
 				delay := time.Duration(state.RenewAfterMs) * time.Millisecond

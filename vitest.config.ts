@@ -75,14 +75,27 @@ export default defineConfig(({ mode }) => ({
         resolve: {
           alias: [
             { find: /^react$/, replacement: "preact/compat" },
+            { find: /^react-dom$/, replacement: "preact/compat" },
+            { find: /^react-dom\/client$/, replacement: "preact/compat/client" },
             { find: /^react\/jsx-runtime$/, replacement: "preact/jsx-runtime" },
+            { find: /^use-sync-external-store\/shim$/, replacement: "preact/compat" },
           ],
         },
         test: {
           name: "dom",
           environment: "jsdom",
           include: ["**/*.dom.test.ts", "**/*.dom.test.tsx"],
-          server: { deps: { inline: ["@tanstack/react-query"] } },
+          server: {
+            deps: {
+              inline: [
+                /@tanstack/,
+                /@base-ui/,
+                /@floating-ui/,
+                /pixelarticons/,
+                /use-sync-external-store/,
+              ],
+            },
+          },
         },
       },
     ],
