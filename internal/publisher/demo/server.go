@@ -13,7 +13,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/browserfonts"
 	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
@@ -88,17 +87,11 @@ func (d *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; font-src 'self'; img-src data:; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
+	w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
 	switch {
 	case r.URL.Path == "/" && r.Method == http.MethodGet:
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(page)
-	case r.URL.Path == "/fonts/jetbrains-mono-latin-wght-normal.woff2" && r.Method == http.MethodGet:
-		w.Header().Set("Content-Type", "font/woff2")
-		_, _ = w.Write(browserfonts.Latin)
-	case r.URL.Path == "/fonts/jetbrains-mono-symbols-wght-normal.woff2" && r.Method == http.MethodGet:
-		w.Header().Set("Content-Type", "font/woff2")
-		_, _ = w.Write(browserfonts.Symbols)
 	case r.URL.Path == "/state" && r.Method == http.MethodGet:
 		d.mu.Lock()
 		state := d.state

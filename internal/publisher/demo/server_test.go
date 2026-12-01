@@ -22,6 +22,32 @@ func TestDemoUsesWhiteOnDarkBranding(t *testing.T) {
 	}
 }
 
+func TestDemoHeaderAndFont(t *testing.T) {
+	html := string(page)
+	for _, want := range []string{
+		"<header>\n        <h1>tnl demo</h1>",
+		`<code>tnl publish --demo</code>`,
+		`href="https://tnl.dev/docs"`,
+		`viewBox="0 0 24 24"`,
+		`aria-hidden="true"`,
+		`M11 5H5v2h6V5Z`,
+		"14px/1.75 ui-monospace",
+		"SFMono-Regular",
+		"Menlo",
+		"Consolas",
+		"p code {\n        border: 1px solid var(--rule)",
+	} {
+		if !strings.Contains(html, want) {
+			t.Errorf("demo page missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"JetBrains Mono", "@font-face", "/fonts/", `class="brand"`, "<main>\n        <h1>"} {
+		if strings.Contains(html, unwanted) {
+			t.Errorf("demo page still contains %q", unwanted)
+		}
+	}
+}
+
 func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 	var mu sync.Mutex
 	var received []State
@@ -62,7 +88,7 @@ func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 	page := get("/")
 	data, err := io.ReadAll(page.Body)
 	page.Body.Close()
-	if err != nil || page.StatusCode != http.StatusOK || !strings.Contains(string(data), `font-family: "JetBrains Mono"`) ||
+	if err != nil || page.StatusCode != http.StatusOK ||
 		!strings.Contains(string(data), "tnl server") || !strings.Contains(string(data), "round trip") ||
 		!strings.Contains(string(data), "generated at") ||
 		page.Header.Get("Cache-Control") != "no-store" ||
@@ -70,22 +96,18 @@ func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 		page.Header.Get("Permissions-Policy") != "camera=(), microphone=(), geolocation=()" ||
 		strings.Contains(string(data), "fonts.googleapis.com") ||
 		strings.Contains(page.Header.Get("Content-Security-Policy"), "fonts.gstatic.com") ||
-		!strings.Contains(page.Header.Get("Content-Security-Policy"), "font-src 'self'") ||
+		strings.Contains(page.Header.Get("Content-Security-Policy"), "font-src") ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "img-src data:") ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "form-action 'self'") {
 		t.Fatalf("demo page = %d, %v, %q", page.StatusCode, err, data)
 	}
 	for _, name := range []string{"jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono-symbols-wght-normal.woff2"} {
-		if !strings.Contains(string(data), "/fonts/"+name) {
-			t.Fatalf("demo page does not load %s", name)
-		}
 		font := get("/fonts/" + name)
-		data, err := io.ReadAll(font.Body)
+		_, err := io.Copy(io.Discard, font.Body)
 		font.Body.Close()
-		if err != nil || font.StatusCode != http.StatusOK || font.Header.Get("Content-Type") != "font/woff2" ||
-			len(data) < 4 || string(data[:4]) != "wOF2" {
-			t.Fatalf("demo font %s = %d, %v", name, font.StatusCode, err)
+		if err != nil || font.StatusCode != http.StatusNotFound {
+			t.Fatalf("removed demo font %s = %d, %v", name, font.StatusCode, err)
 		}
 	}
 
