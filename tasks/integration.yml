@@ -164,9 +164,8 @@ tasks:
     deps: [":js:build", ":py:sync"]
     vars:
       RUN: '{{default "^TestIntegration" .RUN}}'
-      COUNT: '{{default "1" .COUNT}}'
     cmds:
-      - go -C tools/testharness run . connections -- go test -race -v ./tests/integration/connector -run='{{.RUN}}' -count={{.COUNT}} -timeout=8m -args -tnl-test-tier=integration
+      - go -C tools/testharness run . connections -- go test -race -v ./tests/integration/connector -run='{{.RUN}}' -count=1 -timeout=8m -args -tnl-test-tier=integration
 
   owner-lifecycle:
     desc: Check shared HTTP/PostgreSQL owner isolation with disposable PostgreSQL

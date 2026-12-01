@@ -66,6 +66,43 @@ type connectorOpeningStop struct {
 func (e *connectorOpeningStop) Error() string { return e.err.Error() }
 func (e *connectorOpeningStop) Unwrap() error { return e.err }
 
+// a renewal capped by this owner's authority has a different cause from its
+// independent two-second RPC budget. only that exact timer can produce this stop.
+type connectorRenewalExpiry struct {
+	owner *connectorConnection
+	until time.Time
+}
+
+func (*connectorRenewalExpiry) Error() string { return "connector renewal authority expired" }
+func (*connectorRenewalExpiry) Unwrap() []error {
+	return []error{ErrServiceConnection, context.DeadlineExceeded}
+}
+
+func connectorRenewalExpiryOnly(err error, expiry *connectorRenewalExpiry) bool {
+	if err == expiry {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError,
+		*clientcontrol.ProblemError, *tunnel.ProtocolError, *failure.Error, interface{ FailureReason() failure.Reason }:
+		return false
+	case interface{ Unwrap() []error }:
+		children := wrapped.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !connectorRenewalExpiryOnly(child, expiry) {
+				return false
+			}
+		}
+		return true
+	case interface{ Unwrap() error }:
+		return connectorRenewalExpiryOnly(wrapped.Unwrap(), expiry)
+	}
+	return false
+}
+
 func (p *connectorConnection) openingContextStop(ctx context.Context) error {
 	if cause := context.Cause(ctx); cause != nil {
 		return &connectorOpeningStop{owner: p, err: cause}

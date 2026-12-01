@@ -194,7 +194,7 @@ func TestConnectorOpeningPreparationExpiryIsNotResourceCleanup(t *testing.T) {
 					if kind == "entered control deadline" {
 						<-ctx.Done()
 						p.cancel(&connectorAuthorityExpiry{owner: p, until: originalUntil})
-						return controlv1.ConnectorPeerPairRenewal{}, context.Cause(ctx)
+						return controlv1.ConnectorPeerPairRenewal{}, context.DeadlineExceeded
 					}
 					signing = ctx
 					return controlv1.ConnectorPeerPairRenewal{

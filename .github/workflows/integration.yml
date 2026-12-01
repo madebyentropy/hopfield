@@ -13,30 +13,6 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  action-expiry-diagnostic:
-    name: Action expiry diagnostic (${{ matrix.sample }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        sample: [1, 2, 3, 4]
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Set up tools
-        uses: ./.github/actions/setup # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
-        with:
-          tools: go node pnpm task python uv aqua:WebAssembly/binaryen
-          go-cache: race
-          pnpm: true
-
-      - name: Repeat existing Action expiry cases
-        run: task go:test:integration:connections RUN='^TestIntegrationConnectionConnectorOwnerActionBackgroundRefresh$' COUNT=3
-
   postgres:
     name: PostgreSQL (${{ matrix.suite }}, ${{ matrix.shard }})
     runs-on: ubuntu-latest

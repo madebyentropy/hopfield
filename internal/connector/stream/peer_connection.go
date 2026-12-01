@@ -320,6 +320,17 @@ func (p *connectorConnection) idleLegStop() error {
 }
 
 func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
+	if expired, ok := err.(*connectorRenewalExpiry); ok && expired != nil && expired.owner == p {
+		p.mu.Lock()
+		current := expired.until.Equal(p.until) && !expired.until.After(time.Now())
+		if current {
+			p.servingErr = errors.Join(p.servingErr, err)
+		}
+		p.mu.Unlock()
+		if current {
+			return
+		}
+	}
 	if stopped, ok := err.(*connectorOpeningStop); ok && stopped != nil && stopped.owner == p {
 		if stopped.err == context.Canceled && canceled == context.Canceled && context.Cause(p.ctx) == context.Canceled {
 			return
@@ -353,7 +364,6 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 	}
 	// the owned disposition already distinguished cancellation from cleanup.
 	// retain typed cleanup even when its underlying close returned Canceled.
-	traceRecoveryProbe(err, canceled)
 	p.mu.Lock()
 	p.useErr = errors.Join(p.useErr, err)
 	p.mu.Unlock()
@@ -868,7 +878,14 @@ func (p *connectorConnection) refreshAuthority() error {
 	p.mu.Lock()
 	run, previous, until := p.run, p.pair, p.until
 	p.mu.Unlock()
-	call, stop := context.WithDeadline(p.ctx, minConnectorCall(until))
+	callUntil := minConnectorCall(until)
+	var expiry *connectorRenewalExpiry
+	var deadlineCause error
+	if callUntil.Equal(until) {
+		expiry = &connectorRenewalExpiry{owner: p, until: until}
+		deadlineCause = expiry
+	}
+	call, stop := context.WithDeadlineCause(p.ctx, callUntil, deadlineCause)
 	renewal, bound, err := renewConnectorPair(call, p.config.Control, p.signer, run, p.owner, previous)
 	err = p.observeControlDenial(err)
 	pair, permission, next := renewal.Pair, renewal.VisitorPermission, run
@@ -896,6 +913,9 @@ func (p *connectorConnection) refreshAuthority() error {
 		stop()
 		if _, received := err.(*connectorReceivedControlDenial); received {
 			return err
+		}
+		if expiry != nil && context.Cause(call) == expiry && connectorRenewalExpiryOnly(err, expiry) {
+			return expiry
 		}
 		return fmt.Errorf("renew connector pair: %w", err)
 	}
@@ -1535,9 +1555,6 @@ func (p *connectorConnection) close(ctx context.Context) (operation, cleanup err
 			p.config.telemetry.Record(telemetryv1.Recovery, clienttelemetry.Path(p.paths[0].leg.transport), outcome, time.Since(p.recoveryStarted))
 		}
 		p.config.telemetry.Close()
-		if p.closeErr != nil {
-			traceRecoveryProbe(p.closeErr, context.Cause(p.ctx))
-		}
 	})
 	return p.servingErr, p.closeErr
 }

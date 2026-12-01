@@ -87,12 +87,6 @@ func qualifyActionBackgroundRefresh(t *testing.T, f actionRefreshFixture) {
 		calls, _, _ := f.inspect()
 		t.Logf("expired-owner cleanup: record=%t decoded=%t schema=%d clean=%t signed_retirements=%d revoke_calls=%d",
 			readErr == nil, decodeErr == nil, stopped.Schema, stopped.Clean, f.signedRetirements.Load(), calls["DELETE /v1/workload-sessions/{session}"])
-		for _, name := range []string{"tnl-action-expiry-error-types-", "tnl-action-expiry-owner-types-"} {
-			trace, err := os.ReadFile(filepath.Join(os.TempDir(), name+strconv.Itoa(f.state.PID)+".log"))
-			if err == nil {
-				t.Logf("cleanup type trace %s (owner pid %d):\n%s", name, f.state.PID, trace[:min(len(trace), 64<<10)])
-			}
-		}
 	})
 	_, original, _ := f.inspect()
 	first := f.prepared.Connection
