@@ -28,9 +28,16 @@ func TestDemoHeaderAndFont(t *testing.T) {
 		"<header>\n        <h1>tnl demo</h1>",
 		`<code>tnl publish --demo</code>`,
 		`href="https://tnl.dev/docs"`,
+		`<span>[ docs ]</span>`,
+		`width="24"`,
+		`height="24"`,
 		`viewBox="0 0 24 24"`,
 		`aria-hidden="true"`,
-		`M11 5H5v2h6V5Z`,
+		`M11 5H5v2h6V5ZM5 7H3v12h2V7Zm12 12H5v2h12v-2Zm2-6h-2v6h2v-6Zm-8 0H9v2h2v-2Zm2-2h-2v2h2v-2Zm2-2h-2v2h2V9Zm2-2h-2v2h2V7Zm2-2h-2v2h2V5Zm2-2h-2v8h2V3Z`,
+		`M21 3h-8v2h8V3Z`,
+		"align-items: baseline",
+		"min-height: 44px",
+		`<button id="ping" type="button" disabled>ping</button>`,
 		"14px/1.75 ui-monospace",
 		"SFMono-Regular",
 		"Menlo",
@@ -41,7 +48,7 @@ func TestDemoHeaderAndFont(t *testing.T) {
 			t.Errorf("demo page missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"JetBrains Mono", "@font-face", "/fonts/", `class="brand"`, "<main>\n        <h1>"} {
+	for _, unwanted := range []string{"JetBrains Mono", "@font-face", "/fonts/", `class="brand"`, "<main>\n        <h1>", "[ ping ]"} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}
