@@ -70,8 +70,8 @@ func TestPublisherWatchComparison503sShareOneLog(t *testing.T) {
 
 type failedComparisonStore struct{ watchTestStore }
 
-func (*failedComparisonStore) AuthorizeConnectorPeerWatch(context.Context, string, string, int64, string, time.Time) error {
-	return nil
+func (*failedComparisonStore) AuthorizeConnectorPeerWatches(_ context.Context, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	return make([]error, len(runs)), nil
 }
 
 type watchTestStore struct {
@@ -82,12 +82,29 @@ type watchTestStore struct {
 	authCalls int
 }
 
-func (store *watchTestStore) AuthorizeConnectorPeerWatch(context.Context, string, string, int64, string, time.Time) error {
-	store.authCalls++
-	if store.denied {
-		return controlstate.ErrServiceAccess
+func (store *watchTestStore) AuthorizeConnectorPeerWatches(ctx context.Context, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	return testWatchAuthorizationPass(ctx, runs, func() error {
+		store.authCalls++
+		if store.denied {
+			return controlstate.ErrServiceAccess
+		}
+		return nil
+	})
+}
+
+func testWatchAuthorizationPass(ctx context.Context, runs []controlv1.PublisherWatchRun, authorize func() error) ([]error, error) {
+	var results []error
+	for range runs {
+		err := authorize()
+		if err == nil {
+			err = ctx.Err()
+		}
+		results = append(results, err)
+		if err != nil && !watchAuthorityDenied(err) {
+			return results, err
+		}
 	}
-	return nil
+	return results, nil
 }
 
 func (store *watchTestStore) CompareConnectorPeerWatchVersions(_ context.Context, scopes []controlstate.ConnectorPeerWatchVersion) ([]controlstate.ConnectorPeerWatchVersion, error) {
@@ -349,13 +366,15 @@ type stalledWatchAuthorization struct {
 	fail    func(error) error
 }
 
-func (s *stalledWatchAuthorization) AuthorizeConnectorPeerWatch(ctx context.Context, _ string, _ string, _ int64, _ string, _ time.Time) error {
-	s.authCalls++
-	if s.authCalls == s.stallAt {
-		<-ctx.Done()
-		return s.fail(ctx.Err())
-	}
-	return nil
+func (s *stalledWatchAuthorization) AuthorizeConnectorPeerWatches(ctx context.Context, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	return testWatchAuthorizationPass(ctx, runs, func() error {
+		s.authCalls++
+		if s.authCalls == s.stallAt {
+			<-ctx.Done()
+			return s.fail(ctx.Err())
+		}
+		return nil
+	})
 }
 
 type timedWatchAuthorization struct {
@@ -365,7 +384,11 @@ type timedWatchAuthorization struct {
 	delay     time.Duration
 }
 
-func (s *timedWatchAuthorization) AuthorizeConnectorPeerWatch(ctx context.Context, _ string, _ string, _ int64, _ string, _ time.Time) error {
+func (s *timedWatchAuthorization) AuthorizeConnectorPeerWatches(ctx context.Context, runs []controlv1.PublisherWatchRun) ([]error, error) {
+	return testWatchAuthorizationPass(ctx, runs, func() error { return s.authorize(ctx) })
+}
+
+func (s *timedWatchAuthorization) authorize(ctx context.Context) error {
 	s.authCalls++
 	deadline, _ := ctx.Deadline()
 	s.deadlines = append(s.deadlines, deadline)

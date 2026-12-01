@@ -42,7 +42,7 @@ func newConnectorDeadlineOwner(t *testing.T) *connectorConnection {
 	p.cleanup = newConnectorCleanup(t.Context(), func() context.Context { return p.ctx })
 	p.config = Config{ServiceID: run.ServiceID, Protocol: run.Protocol, TrustRevision: run.TrustRevision, Endpoint: run.Endpoint, MaxConnections: 1}
 	var err error
-	p.openings, err = prepareConnectorOpenings(ctx, signer, run, pair, p.permission, p.source, p.config.MaxConnections)
+	p.openings, err = p.prepareOpenings(ctx, run, pair, p.permission, p.source, p.config.MaxConnections)
 	if err != nil {
 		t.Fatal(err)
 	}

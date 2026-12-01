@@ -405,6 +405,167 @@ func TestDeploymentRuntimeCancellationFencesInFlightAssignment(t *testing.T) {
 	}
 }
 
+func TestDeploymentRuntimeLeaseExpiryFencesInFlightAssignment(t *testing.T) {
+	for _, boundary := range []string{"initial_poll", "poll", "replacement_join"} {
+		for _, faults := range []string{"none", "worker", "retryable_worker_and_stop"} {
+			t.Run(boundary+"/"+faults, func(t *testing.T) {
+				synctest.Test(t, func(t *testing.T) {
+					base, key := deploymentFixture(t)
+					base.expires = time.Now().Add(40 * time.Millisecond)
+					until := base.expires
+					control := &deploymentCleanupControl{deploymentControl: base}
+					control.denyRenew.Store(true)
+					var workerFailure error
+					if faults == "worker" {
+						workerFailure = errors.New("lease-expired publication cleanup failed")
+					}
+					if faults == "retryable_worker_and_stop" {
+						workerFailure = clientcontrol.ErrUnavailable
+						control.stopFailure = errors.New("process stop failed")
+					}
+					pollHeld, releasePoll := make(chan struct{}), make(chan struct{})
+					var polls int
+					control.assignmentRead = func() {
+						polls++
+						if boundary == "initial_poll" && polls == 1 || boundary == "poll" && polls == 2 {
+							close(pollHeld)
+							<-releasePoll
+						}
+					}
+					started, canceled, releaseCleanup := make(chan struct{}), make(chan struct{}), make(chan struct{})
+					release := sync.OnceFunc(func() { close(releaseCleanup) })
+					resumePoll := sync.OnceFunc(func() { close(releasePoll) })
+					var attempts atomic.Int32
+					var joined atomic.Bool
+					control.joined = func() bool { return attempts.Load() == 0 || joined.Load() }
+					expected := base.assignment.Services[0]
+					run := startDeploymentCleanupRun(t, Runtime{
+						Control: control, Member: base.assignment.Member, Private: key, PollInterval: time.Millisecond,
+						Publish: func(ctx context.Context, assignment controlv1.DeploymentPublisherServiceAssignment, healthy func(bool), _ func() time.Time) error {
+							defer joined.Store(true)
+							if attempts.Add(1) != 1 || !time.Now().Before(until) {
+								return errors.New("expired lease started a publication")
+							}
+							if !reflect.DeepEqual(assignment, expected) {
+								t.Error("runtime changed the exact initial assignment")
+							}
+							close(started)
+							healthy(true)
+							<-ctx.Done()
+							close(canceled)
+							<-releaseCleanup
+							joined.Store(true)
+							return errors.Join(context.Cause(ctx), workerFailure)
+						},
+					}, func() { release(); resumePoll() })
+					if boundary != "initial_poll" {
+						awaitDeploymentCleanup(t, started)
+					}
+					if boundary == "replacement_join" {
+						base.mu.Lock()
+						base.assignment.Services = append([]controlv1.DeploymentPublisherServiceAssignment(nil), base.assignment.Services...)
+						base.assignment.Services[0].Configuration.Target = "replacement.internal:5432"
+						base.assignment.Revision = 2
+						base.assignment.ConfigurationHash = strings.Repeat("b", 64)
+						base.mu.Unlock()
+						awaitDeploymentCleanup(t, canceled)
+					} else {
+						awaitDeploymentCleanup(t, pollHeld)
+					}
+					// advance the virtual clock across the actual lease while the
+					// successful poll or replacement join is still held.
+					time.Sleep(time.Until(until))
+					if boundary != "initial_poll" {
+						awaitDeploymentCleanup(t, canceled)
+					}
+					release()
+					synctest.Wait()
+					resumePoll()
+					synctest.Wait()
+					wantAttempts := int32(1)
+					if boundary == "initial_poll" {
+						wantAttempts = 0
+						workerFailure = nil
+					}
+					if attempts.Load() != wantAttempts || run.ctx.Err() != nil {
+						t.Error("expired reconciliation started a publication before caller stop", attempts.Load(), run.ctx.Err())
+					}
+					run.cancel()
+					assertDeploymentCleanupResult(t, run, workerFailure, control.stopFailure)
+					if attempts.Load() != wantAttempts {
+						t.Error("shutdown started an expired publication", attempts.Load())
+					}
+					control.assertOwnerStopped(t)
+				})
+			})
+		}
+	}
+}
+
+func TestDeploymentRuntimeLateRenewalKeepsExpiredWorkerFailure(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		base, key := deploymentFixture(t)
+		base.expires = time.Now().Add(40 * time.Millisecond)
+		until := base.expires
+		control := &deploymentCleanupControl{deploymentControl: base}
+		control.denyRenew.Store(true)
+		pollHeld, releasePoll := make(chan struct{}), make(chan struct{})
+		var polls int
+		control.assignmentRead = func() {
+			polls++
+			if polls == 2 {
+				close(pollHeld)
+				<-releasePoll
+			}
+		}
+		started := make(chan int32, 2)
+		canceled, releaseCleanup := make(chan struct{}), make(chan struct{})
+		release := sync.OnceFunc(func() { close(releaseCleanup) })
+		resumePoll := sync.OnceFunc(func() { close(releasePoll) })
+		var attempts atomic.Int32
+		var joined, replacementJoined atomic.Bool
+		control.joined = func() bool { return joined.Load() && replacementJoined.Load() }
+		expected := base.assignment.Services[0]
+		run := startDeploymentCleanupRun(t, Runtime{
+			Control: control, Member: base.assignment.Member, Private: key, PollInterval: time.Millisecond,
+			Publish: func(ctx context.Context, assignment controlv1.DeploymentPublisherServiceAssignment, healthy func(bool), _ func() time.Time) error {
+				attempt := attempts.Add(1)
+				if !reflect.DeepEqual(assignment, expected) || attempt > 2 || attempt == 2 && !joined.Load() {
+					t.Error("renewal changed the assignment or overlapped expired cleanup", attempt)
+				}
+				started <- attempt
+				healthy(true)
+				<-ctx.Done()
+				if attempt == 1 {
+					close(canceled)
+					<-releaseCleanup
+					joined.Store(true)
+					return errors.Join(context.Cause(ctx), clientcontrol.ErrUnavailable)
+				}
+				replacementJoined.Store(true)
+				return context.Cause(ctx)
+			},
+		}, func() { release(); resumePoll() })
+		awaitDeploymentCleanup(t, started)
+		awaitDeploymentCleanup(t, pollHeld)
+		time.Sleep(time.Until(until))
+		awaitDeploymentCleanup(t, canceled)
+		base.mu.Lock()
+		base.expires = time.Now().Add(time.Second)
+		base.mu.Unlock()
+		control.denyRenew.Store(false)
+		release()
+		synctest.Wait()
+		resumePoll()
+		if got := awaitDeploymentCleanup(t, started); got != 2 {
+			t.Fatal("fresh lease did not resume the exact assignment", got)
+		}
+		run.cancel()
+		assertDeploymentCleanupResult(t, run, clientcontrol.ErrUnavailable, nil)
+		control.assertOwnerStopped(t)
+	})
+}
+
 func TestDeploymentRuntimeLeaseLossKeepsJoinedPublicationFailure(t *testing.T) {
 	for _, fail := range []bool{false, true} {
 		name := "pure_cancellation"

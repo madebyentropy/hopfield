@@ -15,7 +15,7 @@ import (
 )
 
 func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
-	for _, variant := range []string{"quic", "blocked_udp", "denied"} {
+	for _, variant := range []string{"quic", "quic_after_fallback", "blocked_udp", "denied"} {
 		t.Run(variant, func(t *testing.T) {
 			material := newForwardingTestMaterial(t)
 			tcp, packet, err := transporttest.ListenTCPUDP()
@@ -25,9 +25,19 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			var workers sync.WaitGroup
 			accepted := make(chan string, 2)
+			fallbackStarted, selected := make(chan struct{}), make(chan struct{})
+			startFallback := sync.OnceFunc(func() { close(fallbackStarted) })
+			wantQUIC := variant == "quic" || variant == "quic_after_fallback"
 			serverTLS := &tls.Config{Certificates: []tls.Certificate{material.relay}}
 			handle := func(transport muxsession.Session, name string) {
 				defer transport.Close()
+				if variant == "quic_after_fallback" && name == "quic" {
+					select {
+					case <-fallbackStarted:
+					case <-ctx.Done():
+						return
+					}
+				}
 				session, _, err := tunnel.Accept(ctx, transport, func(_ context.Context, hello tunnelv1.Message) error {
 					if hello.Role != tunnelv1.Ingress || hello.Credential != forwardingClusterSecret {
 						return &tunnel.ProtocolError{Code: tunnelv1.Unauthenticated}
@@ -66,9 +76,21 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 					if err != nil {
 						return
 					}
+					startFallback()
 					workers.Go(func() {
 						stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
 						defer stop()
+						defer connection.Close()
+						if wantQUIC {
+							// the pool authenticates either transport; scheduling
+							// beyond its fallback delay must not pick this test's
+							// transport. hold WSS until QUIC is selected.
+							select {
+							case <-selected:
+							case <-ctx.Done():
+								return
+							}
+						}
 						session, err := muxsession.AcceptWebSocket(ctx, connection, serverTLS, muxsession.WebSocketConfig{})
 						if err == nil {
 							handle(session, "wss")
@@ -97,6 +119,7 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			}()
 			target := relayTarget{address: tcp.Addr().String(), serverName: material.serverName, relayServiceID: "relay", relayID: "process", relayRunID: "run", relayLeaseRevision: 1}
 			session, reused, err := forwarder.session(ctx, target)
+			close(selected)
 			if variant == "denied" {
 				var rejection *tunnel.ProtocolError
 				if session != nil || !errors.As(err, &rejection) || rejection.Code != tunnelv1.Unauthenticated {

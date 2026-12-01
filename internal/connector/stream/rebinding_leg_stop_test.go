@@ -11,6 +11,7 @@ import (
 
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/internal/transport/peer"
+	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
@@ -121,6 +122,135 @@ func TestConnectorRebindingStopsOldReconnectBeforeReplacement(t *testing.T) {
 					t.Fatal("coordinator's binding stop became failed owner cleanup", got.err, p.useErr)
 				}
 			})
+		})
+	}
+}
+
+func TestConnectorRebindingJoinsConcurrentStaleHello(t *testing.T) {
+	for _, kind := range []string{"stale reply", "independent hello failure", "independent close failure", "received denial", "caller stop"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				budget, finish := context.WithTimeout(t.Context(), 5*time.Second)
+				defer finish()
+				p, _ := pendingRetryOwner(t, budget)
+				p.rebind, p.recoveryState = nil, connectorBindingReady
+				p.bindingCtx, p.bindingCancel = context.WithCancel(p.packetCtx)
+				defer p.bindingCancel()
+				raw := newLegRetrySession(t, budget, p.pair, 0, legRetryScript{response: tunnelv1.HelloAccepted})
+				var calls [2]atomic.Int32
+				previous, err := dialConnectorLeg(budget, p.packetCtx,
+					legRetryConfig("quic", raw, muxsession.ErrConnectorDisabled, &calls),
+					p.signer, p.pair, [32]byte{1}, 0, nil, tunnelv1.ConnectorHandoffID{1})
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer previous.Close()
+				if err := previous.session.Close(); err != nil {
+					t.Fatal(err)
+				}
+				p.paths[0] = connectorPath{leg: previous, carrier: peer.NewCarrierSlot(), inspected: true}
+				defer p.paths[0].carrier.Close()
+				closeEntered, closeRelease := make(chan struct{}), make(chan struct{})
+				releaseClose := sync.OnceFunc(func() { close(closeRelease) })
+				defer releaseClose()
+				script := legRetryScript{response: tunnelv1.Error, code: tunnelv1.StaleNetworkBinding,
+					closeEntered: closeEntered, closeRelease: closeRelease}
+				independent := errors.New("independent old binding failure")
+				if kind == "independent close failure" {
+					script.closeErr = independent
+				}
+				if kind == "received denial" {
+					script.code = tunnelv1.Unauthenticated
+				}
+				stale := newLegRetrySession(t, budget, p.pair, 0, script)
+				gate := &fixtureTLSGate{entered: make(chan struct{}), release: make(chan struct{})}
+				releaseHello := sync.OnceFunc(func() { close(gate.release) })
+				defer releaseHello()
+				alternate := legRetryScript{response: tunnelv1.HelloAccepted, helloGate: gate}
+				if kind == "independent hello failure" {
+					alternate.readErr = independent
+				}
+				interrupted := newLegRetrySession(t, budget, p.pair, 0, alternate)
+				p.config.RelayQUIC = muxsession.ConnectorFunc(func(context.Context, muxsession.Endpoint) (muxsession.Session, error) {
+					return stale, nil
+				})
+				p.config.RelayWebSocket = muxsession.ConnectorFunc(func(context.Context, muxsession.Endpoint) (muxsession.Session, error) {
+					return interrupted, nil
+				})
+				done := make(chan struct{})
+				go func() { defer close(done); p.maintainLeg(0) }()
+				<-closeEntered
+				<-gate.entered
+				// a sibling has already selected rebinding while this old leg joins a
+				// received stale reply and a locally interrupted alternate hello.
+				until, prepared := p.until, p.preparedUntil
+				p.requestRecovery(connectorRebinding)
+				if kind == "caller stop" {
+					p.cancel(context.Canceled)
+				}
+				releaseClose()
+				synctest.Wait()
+				p.mu.Lock()
+				serving, cleanup, cause := p.servingErr, p.useErr, context.Cause(p.ctx)
+				p.mu.Unlock()
+				result := errors.Join(cause, serving, cleanup)
+				switch kind {
+				case "stale reply":
+					if result != nil {
+						t.Error("handled binding replacement terminated its retained owner", result)
+					}
+				case "independent hello failure", "independent close failure":
+					if cause == nil || !errors.Is(result, independent) {
+						t.Error("binding replacement hid an independent failure", result)
+					}
+				case "received denial":
+					var denied *tunnel.ProtocolError
+					if cause == nil || !errors.As(result, &denied) || denied.Code != tunnelv1.Unauthenticated {
+						t.Error("binding replacement hid a received authority denial", result)
+					}
+				case "caller stop":
+					if cause != context.Canceled || cleanup == nil {
+						t.Error("caller cancellation borrowed the coordinator's recovery decision", result)
+					}
+				}
+				if p.until != until || p.preparedUntil != prepared || stale.closes.Load() != 1 || interrupted.closes.Load() != 1 {
+					t.Error("binding replacement changed authority or failed to join old candidates")
+				}
+				p.cancel(context.Canceled)
+				<-done
+				releaseHello()
+			})
+		})
+	}
+}
+
+func TestConnectorReplacedBindingPreservesDeadlineAndIndependentFailures(t *testing.T) {
+	stale := &tunnel.ProtocolError{Code: tunnelv1.StaleNetworkBinding}
+	independent := errors.New("independent operation failure")
+	for _, test := range []struct {
+		name    string
+		err     error
+		cleanup error
+		context error
+		want    bool
+	}{
+		{name: "stale", err: stale, context: context.Canceled, want: true},
+		{name: "stale with stop", err: errors.Join(stale, context.Canceled), context: context.Canceled, want: true},
+		{name: "original deadline", err: errors.Join(stale, context.DeadlineExceeded), context: context.DeadlineExceeded},
+		{name: "independent result", err: errors.Join(stale, independent), context: context.Canceled},
+		{name: "typed close", err: &CleanupError{Err: stale}, context: context.Canceled},
+		{name: "failed cleanup", err: stale, cleanup: independent, context: context.Canceled},
+		{name: "cancellation without stale", err: context.Canceled, context: context.Canceled},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			attempt := &connectorLegAttemptError{count: 1, context: test.context, cleanup: test.cleanup,
+				candidates: [2]connectorCandidateFailure{{stage: connectorAttemptHello, cause: test.err}}}
+			if attempt.replacedBinding(context.Canceled) != test.want {
+				t.Fatal("binding replacement changed the operation's outcome", attempt)
+			}
+			if attempt.replacedBinding(context.DeadlineExceeded) {
+				t.Fatal("an expired binding acquired coordinator-stop provenance")
+			}
 		})
 	}
 }

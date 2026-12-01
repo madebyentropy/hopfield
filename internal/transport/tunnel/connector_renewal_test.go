@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net"
 	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	yamux "github.com/libp2p/go-yamux/v5"
@@ -38,6 +41,194 @@ func TestConnectorLegRenewalDenialPreservesAcknowledgmentCloseFailure(t *testing
 	}
 	if err := await(t, done); err == nil {
 		t.Fatal("relay denial became success")
+	}
+}
+
+type observedConnectorStop struct {
+	muxsession.Stream
+	interrupted chan struct{}
+	once        sync.Once
+}
+
+func (s *observedConnectorStop) SetDeadline(until time.Time) error {
+	err := s.Stream.SetDeadline(until)
+	if !until.IsZero() && !until.After(time.Now()) {
+		s.once.Do(func() { close(s.interrupted) })
+	}
+	return err
+}
+
+func TestConnectorEnteredRenewalRejectionSurvivesAuthorityStop(t *testing.T) {
+	for _, transport := range []string{"quic", "wss"} {
+		t.Run(transport, func(t *testing.T) {
+			ctx := tunnelContext(t)
+			left, right := realTunnelTransportPair(t, ctx, transport)
+			client, server, proof, initial := connectorRenewalTransportPair(t, left, right)
+			authority, cancel := context.WithCancel(ctx)
+			defer cancel()
+			control := &observedConnectorStop{Stream: server.control, interrupted: make(chan struct{})}
+			server.control = control
+			denial := &ProtocolError{Code: tunnelv1.Unauthenticated}
+			done := tunnelWorker(t, func() { _ = server.Close() }, func() error {
+				defer server.Close()
+				return server.HandleConnectorLegControl(authority, nil, func(context.Context, tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
+					cancel()
+					select {
+					case <-control.interrupted:
+					case <-ctx.Done():
+						return tunnelv1.ConnectorPairLegAccepted{}, ctx.Err()
+					}
+					return tunnelv1.ConnectorPairLegAccepted{}, denial
+				})
+			})
+			_, err := client.RenewConnectorLeg(ctx, "revoked", proof, initial)
+			if !client.ConnectorLegRenewalDeniedOnly(err) || errors.Is(err, io.EOF) || errors.Is(err, net.ErrClosed) {
+				t.Error("authority stop destroyed the entered rejection", err)
+			}
+			if err := await(t, done); !errors.Is(err, denial) || !errors.Is(err, context.Canceled) {
+				t.Fatal("relay lost its original denial or authority stop", err)
+			}
+		})
+	}
+}
+
+func TestConnectorEnteredActivationRejectionSurvivesAuthorityStop(t *testing.T) {
+	for _, transport := range []string{"quic", "wss"} {
+		t.Run(transport, func(t *testing.T) {
+			ctx := tunnelContext(t)
+			left, right := realTunnelTransportPair(t, ctx, transport)
+			client, server, _, _ := connectorRenewalTransportPair(t, left, right)
+			authority, cancel := context.WithCancel(ctx)
+			defer cancel()
+			control := &observedConnectorStop{Stream: server.control, interrupted: make(chan struct{})}
+			server.control = control
+			denial := &ProtocolError{Code: tunnelv1.StaleNetworkBinding}
+			done := tunnelWorker(t, func() { _ = server.Close() }, func() error {
+				defer server.Close()
+				return server.HandleConnectorLegControl(authority, func(context.Context, tunnelv1.ConnectorLegBinding) error {
+					cancel()
+					select {
+					case <-control.interrupted:
+					case <-ctx.Done():
+						return ctx.Err()
+					}
+					return denial
+				}, func(context.Context, tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
+					t.Error("activation entered renewal")
+					return tunnelv1.ConnectorPairLegAccepted{}, nil
+				})
+			})
+			err := client.ActivateConnectorLeg(ctx, "stale")
+			var received *ProtocolError
+			if !errors.As(err, &received) || received.Code != denial.Code || errors.Is(err, io.EOF) ||
+				ConnectorActivationStopped(err, context.Canceled) {
+				t.Error("authority stop destroyed or reclassified the entered rejection", err)
+			}
+			if err := await(t, done); !errors.Is(err, denial) || !errors.Is(err, context.Canceled) {
+				t.Fatal("relay lost its original activation denial or authority stop", err)
+			}
+		})
+	}
+}
+
+func TestConnectorRejectionKeepsOriginalDeadlineAndDrainBudget(t *testing.T) {
+	for _, original := range []time.Duration{0, 250 * time.Millisecond} {
+		t.Run(original.String(), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				client, server, proof, _ := connectorRenewalPair(t)
+				authority, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				bound := rejectionDrainTimeout
+				if original != 0 {
+					bounded, stop := context.WithTimeout(authority, original)
+					defer stop()
+					authority, bound = bounded, original
+				}
+				denial := &ProtocolError{Code: tunnelv1.Unauthenticated}
+				started := time.Now()
+				done := tunnelWorker(t, func() { _ = server.Close() }, func() error {
+					return server.HandleConnectorLegControl(authority, nil, func(context.Context, tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
+						cancel()
+						return tunnelv1.ConnectorPairLegAccepted{}, denial
+					})
+				})
+				// the peer sends a valid request but never reads its rejection.
+				if err := tunnelv1.WriteControl(client.control, tunnelv1.Message{Type: tunnelv1.ConnectorLegRenew,
+					ProtocolVersion: tunnelv1.Version, RequestID: "unread", Role: tunnelv1.Connector, ConnectorPairLegProof: &proof}); err != nil {
+					t.Fatal(err)
+				}
+				err := await(t, done)
+				var timeout net.Error
+				if !errors.Is(err, denial) || !errors.Is(err, context.Canceled) || !errors.As(err, &timeout) || !timeout.Timeout() ||
+					time.Since(started) != bound {
+					t.Fatal("rejection lost a failure or changed its original budget", err, time.Since(started), bound)
+				}
+			})
+		})
+	}
+}
+
+type failedConnectorRejection struct {
+	muxsession.Stream
+	writeErr, clearErr error
+	armed              *atomic.Bool
+}
+
+func (s failedConnectorRejection) Write([]byte) (int, error) { return 0, s.writeErr }
+func (s failedConnectorRejection) SetDeadline(until time.Time) error {
+	err := s.Stream.SetDeadline(until)
+	if until.IsZero() && s.armed.Load() {
+		err = errors.Join(err, s.clearErr)
+	}
+	return err
+}
+
+func TestConnectorRejectionRetainsIndependentWriteAndDeadlineFailures(t *testing.T) {
+	client, server, proof, _ := connectorRenewalPair(t)
+	authority, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	denial := &ProtocolError{Code: tunnelv1.Unauthenticated}
+	writeFailure, clearFailure := errors.New("rejection write failed"), errors.New("deadline cleanup failed")
+	armed := new(atomic.Bool)
+	server.control = failedConnectorRejection{Stream: server.control, writeErr: writeFailure, clearErr: clearFailure, armed: armed}
+	done := tunnelWorker(t, func() { _ = server.Close() }, func() error {
+		return server.HandleConnectorLegControl(authority, nil, func(context.Context, tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
+			armed.Store(true)
+			cancel()
+			return tunnelv1.ConnectorPairLegAccepted{}, denial
+		})
+	})
+	if err := tunnelv1.WriteControl(client.control, tunnelv1.Message{Type: tunnelv1.ConnectorLegRenew,
+		ProtocolVersion: tunnelv1.Version, RequestID: "failed", Role: tunnelv1.Connector, ConnectorPairLegProof: &proof}); err != nil {
+		t.Fatal(err)
+	}
+	err := await(t, done)
+	for _, cause := range []error{denial, context.Canceled, writeFailure, clearFailure} {
+		if !errors.Is(err, cause) {
+			t.Errorf("rejection lost %v: %v", cause, err)
+		}
+	}
+}
+
+func TestConnectorRenewalCannotReviveStoppedAuthority(t *testing.T) {
+	client, server, proof, initial := connectorRenewalPair(t)
+	authority, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	done := tunnelWorker(t, func() { _ = server.Close() }, func() error {
+		defer server.Close()
+		return server.HandleConnectorLegControl(authority, nil, func(context.Context, tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
+			cancel()
+			return initial, nil
+		})
+	})
+	receipt, err := client.RenewConnectorLeg(t.Context(), "stopped", proof, initial)
+	var rejected *ProtocolError
+	if !errors.As(err, &rejected) || rejected.Code != tunnelv1.Unavailable || receipt != (tunnelv1.ConnectorPairLegAccepted{}) ||
+		client.ConnectorLegRenewalDenied(err) {
+		t.Fatal("stopped authority renewed serving or fabricated a subject denial", receipt, err)
+	}
+	if err := await(t, done); !errors.Is(err, context.Canceled) {
+		t.Fatal("relay lost its authority stop", err)
 	}
 }
 

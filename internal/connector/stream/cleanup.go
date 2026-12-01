@@ -12,6 +12,7 @@ import (
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
@@ -35,13 +36,135 @@ func (p *connectorConnection) denyTerminalAuthority(err error) {
 	p.mu.Unlock()
 }
 
-func (p *connectorConnection) observeControlDenial(err error) {
+// only an entered control call can produce this exact received decision. joined
+// failures and failed resource closes never gain serving-only provenance.
+type connectorReceivedControlDenial struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorReceivedControlDenial) Error() string { return e.err.Error() }
+func (e *connectorReceivedControlDenial) Unwrap() error { return e.err }
+
+// the serving result is retained before this marker cancels sibling requests.
+// a transport may return the exact context cause instead of context.Canceled.
+type connectorServingStop struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorServingStop) Error() string { return e.err.Error() }
+func (e *connectorServingStop) Unwrap() error { return e.err }
+
+// local opening preparation owns no transport or cleanup. only its context
+// guards produce this marker; signing and entered control failures stay separate.
+type connectorOpeningStop struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorOpeningStop) Error() string { return e.err.Error() }
+func (e *connectorOpeningStop) Unwrap() error { return e.err }
+
+// a renewal capped by this owner's authority has a different cause from its
+// independent two-second RPC budget. only that exact timer can produce this stop.
+type connectorRenewalExpiry struct {
+	owner *connectorConnection
+	until time.Time
+}
+
+func (*connectorRenewalExpiry) Error() string { return "connector renewal authority expired" }
+func (*connectorRenewalExpiry) Unwrap() []error {
+	return []error{ErrServiceConnection, context.DeadlineExceeded}
+}
+
+func connectorRenewalExpiryOnly(err error, expiry *connectorRenewalExpiry) bool {
+	if err == expiry {
+		return true
+	}
+	switch wrapped := err.(type) {
+	case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError,
+		*clientcontrol.ProblemError, *tunnel.ProtocolError, *failure.Error, interface{ FailureReason() failure.Reason }:
+		return false
+	case interface{ Unwrap() []error }:
+		children := wrapped.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !connectorRenewalExpiryOnly(child, expiry) {
+				return false
+			}
+		}
+		return true
+	case interface{ Unwrap() error }:
+		return connectorRenewalExpiryOnly(wrapped.Unwrap(), expiry)
+	}
+	return false
+}
+
+func (p *connectorConnection) openingContextStop(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return &connectorOpeningStop{owner: p, err: cause}
+	}
+	return nil
+}
+
+func (p *connectorConnection) propagatedServingStopOnly(err, cause error) bool {
+	stop, ok := cause.(*connectorServingStop)
+	if !ok || stop == nil || stop.owner != p || context.Cause(p.ctx) != stop {
+		return false
+	}
+	observed := false
+	var only func(error) bool
+	only = func(err error) bool {
+		if err == stop {
+			observed = true
+			return true
+		}
+		if err == context.Canceled {
+			return true
+		}
+		switch wrapped := err.(type) {
+		case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError,
+			*connectorServingStop, *failure.Error, interface{ FailureReason() failure.Reason }:
+			return false
+		case interface{ Unwrap() []error }:
+			children := wrapped.Unwrap()
+			if len(children) == 0 {
+				return false
+			}
+			for _, child := range children {
+				if !only(child) {
+					return false
+				}
+			}
+			return true
+		case interface{ Unwrap() error }:
+			return only(wrapped.Unwrap())
+		}
+		return false
+	}
+	return only(err) && observed
+}
+
+func (p *connectorConnection) observeControlDenial(err error) error {
 	var problem *clientcontrol.ProblemError
 	if errors.As(err, &problem) && problem != nil &&
 		(problem.Status == http.StatusUnauthorized && problem.Problem.Code == controlv1.Unauthenticated ||
 			problem.Status == http.StatusForbidden && problem.Problem.Code == controlv1.Forbidden) {
 		p.denyTerminalAuthority(err)
+		for cause := err; cause != nil; cause = errors.Unwrap(cause) {
+			switch cause.(type) {
+			case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError:
+				return err
+			}
+			if cause == problem {
+				return &connectorReceivedControlDenial{owner: p, err: err}
+			}
+		}
 	}
+	return err
 }
 
 // the existing connection and adapter share one first-stop cleanup budget.

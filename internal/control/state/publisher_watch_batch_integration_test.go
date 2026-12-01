@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/madebyentropy/tnl/internal/testutil"
+	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
 func TestIntegrationPublisherWatchBatchRoundTrips(t *testing.T) {
@@ -108,18 +109,18 @@ func testPublisherWatchBatchRoundTrips(t *testing.T, delays []time.Duration) {
 			defer stop()
 			call, diagnostics := WithWatchAuthorizationDiagnostics(call)
 			started := time.Now()
-			attempted, completed := 0, 0
-			var failure error
-			for _, run := range runs {
-				attempted++
-				failure = reader.AuthorizeConnectorPeerWatch(call, service.ID, run.RunID, run.RunNumber, run.Token, time.Now())
-				if failure == nil {
-					failure = call.Err()
+			watched := make([]controlv1.PublisherWatchRun, len(runs))
+			for i, run := range runs {
+				watched[i] = controlv1.PublisherWatchRun{
+					ServiceId: service.ID, ServiceRunId: run.RunID, RunNumber: run.RunNumber, RunToken: run.Token,
 				}
-				if failure != nil {
-					break
+			}
+			results, failure := reader.AuthorizeConnectorPeerWatches(call, watched)
+			attempted, completed := len(results), 0
+			for _, result := range results {
+				if result == nil {
+					completed++
 				}
-				completed++
 			}
 			t.Logf("offered=%d attempted=%d completed=%d failed=%d unattempted=%d elapsed=%s delay_per_round_trip=%s database=%+v",
 				len(runs), attempted, completed, attempted-completed, len(runs)-attempted, time.Since(started), delay, diagnostics.Snapshot())
@@ -130,6 +131,9 @@ func testPublisherWatchBatchRoundTrips(t *testing.T, delays []time.Duration) {
 			// host speed. the opt-in latency case checks wall time separately.
 			if exchanges := tracer.exchanges.Load(); exchanges > 4*total {
 				t.Fatalf("watch authorization regressed its exchange budget: got %d, maximum %d", exchanges, 4*total)
+			}
+			if acquired := diagnostics.Snapshot().Acquires; acquired != 1 {
+				t.Fatalf("watch authorization reentered the pool queue: got %d acquisitions, want 1", acquired)
 			}
 			if reader.PoolStats().AcquiredConns() != 0 {
 				t.Fatal("completed batch retained a connection")
