@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
@@ -23,6 +24,7 @@ type ConnectorAcceptor struct {
 	SigningKey   ed25519.PrivateKey
 	Claim        ConnectorPeerLegClaimClient
 	Publishers   *ServiceRegistry
+	Observer     ConnectorDeliveryObserver
 	mu           sync.Mutex
 	sessions     int
 	runs         map[string]int
@@ -35,8 +37,11 @@ type connectorLegID struct {
 	slot       int
 }
 
-const maxConnectorSessions = 64
-const maxConnectorSessionsPerRun = 8
+const ConnectorSessionCapacity = 64
+const ConnectorRunSessionCapacity = 8
+const ConnectorLegSessionCapacity = 2
+const maxConnectorSessions = ConnectorSessionCapacity
+const maxConnectorSessionsPerRun = ConnectorRunSessionCapacity
 
 func (a *ConnectorAcceptor) reserve(proof tunnelv1.ConnectorPairLegProof) (func(), error) {
 	if a == nil || a.CurrentLease == nil || a.Claim == nil || a.Publishers == nil || len(a.SigningKey) != ed25519.PrivateKeySize || !bytes.Equal(ed25519.NewKeyFromSeed(a.SigningKey.Seed()), a.SigningKey) {
@@ -45,7 +50,16 @@ func (a *ConnectorAcceptor) reserve(proof tunnelv1.ConnectorPairLegProof) (func(
 	id := connectorLegID{proof.PairID, proof.DeliveryGeneration, proof.ConnectionSlot}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if a.sessions >= maxConnectorSessions || a.runs[proof.ServiceRunID] >= maxConnectorSessionsPerRun || a.legs[id] >= 2 {
+	if a.sessions >= maxConnectorSessions || a.runs[proof.ServiceRunID] >= maxConnectorSessionsPerRun || a.legs[id] >= ConnectorLegSessionCapacity {
+		if a.Observer != nil {
+			scope := "leg"
+			if a.sessions >= maxConnectorSessions {
+				scope = "process"
+			} else if a.runs[proof.ServiceRunID] >= maxConnectorSessionsPerRun {
+				scope = "run"
+			}
+			a.Observer.ObserveRelayConnectorCapacityRejection(scope)
+		}
 		return nil, &tunnel.ProtocolError{Code: tunnelv1.CapacityExceeded}
 	}
 	if a.legs == nil {
@@ -55,12 +69,18 @@ func (a *ConnectorAcceptor) reserve(proof tunnelv1.ConnectorPairLegProof) (func(
 		a.runs = make(map[string]int)
 	}
 	a.sessions++
+	if a.Observer != nil {
+		a.Observer.AddRelayConnectorReservations(1)
+	}
 	a.runs[proof.ServiceRunID]++
 	a.legs[id]++
 	return sync.OnceFunc(func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
 		a.sessions--
+		if a.Observer != nil {
+			a.Observer.AddRelayConnectorReservations(-1)
+		}
 		a.runs[proof.ServiceRunID]--
 		if a.runs[proof.ServiceRunID] == 0 {
 			delete(a.runs, proof.ServiceRunID)
@@ -89,7 +109,13 @@ func (a *ConnectorAcceptor) currentLease(proof tunnelv1.ConnectorPairLegProof) (
 	return lease, valid
 }
 
-func (a *ConnectorAcceptor) claim(ctx context.Context, outer muxsession.Session, proof tunnelv1.ConnectorPairLegProof) (connectorClaim, error) {
+func (a *ConnectorAcceptor) claim(ctx context.Context, outer muxsession.Session, proof tunnelv1.ConnectorPairLegProof) (_ connectorClaim, retErr error) {
+	started := time.Now()
+	defer func() {
+		if a.Observer != nil {
+			a.Observer.ObserveRelayConnectorOperation(observability.ConnectorDeliveryClaim, retErr, time.Since(started))
+		}
+	}()
 	claim, err := a.claimFromControl(ctx, outer, proof)
 	if err = errors.Join(err, context.Cause(ctx)); err != nil {
 		return connectorClaim{}, connectorClaimError(err)
@@ -154,7 +180,13 @@ func (a *ConnectorAcceptor) claimFromControl(ctx context.Context, outer muxsessi
 	return r, nil
 }
 
-func (a *ConnectorAcceptor) serve(ctx context.Context, outer muxsession.Session, session *tunnel.Session, proof tunnelv1.ConnectorPairLegProof, claim connectorClaim) error {
+func (a *ConnectorAcceptor) serve(ctx context.Context, outer muxsession.Session, session *tunnel.Session, proof tunnelv1.ConnectorPairLegProof, claim connectorClaim) (retErr error) {
+	started := time.Now()
+	defer func() {
+		if a.Observer != nil {
+			a.Observer.ObserveRelayConnectorOperation(observability.ConnectorDeliverySession, retErr, time.Since(started))
+		}
+	}()
 	lease, valid := a.currentLease(proof)
 	connection, present := a.Publishers.connectorCandidate(claim.ref, lease)
 	if !valid || !present {
@@ -170,6 +202,11 @@ func (a *ConnectorAcceptor) serve(ctx context.Context, outer muxsession.Session,
 	}
 	d := newConnectorDelivery(ctx, connection.packets.Done(), proof, claim)
 	defer d.close()
+	active := claim.receipt.BindingState == tunnelv1.ConnectorPeerLegBindingActive
+	if a.Observer != nil {
+		a.Observer.AddRelayConnectorSessions(active, 1)
+		defer func() { a.Observer.AddRelayConnectorSessions(active, -1) }()
+	}
 	id, _ := tunnelv1.ParsePeerDeliveryIdentifier(claim.receipt.DeliveryID)
 	carrier, err := packets.Register(peerBinding(claim, id, 1, d.admit), false)
 	if err != nil {
@@ -177,10 +214,25 @@ func (a *ConnectorAcceptor) serve(ctx context.Context, outer muxsession.Session,
 	}
 	defer carrier.Close()
 	d.carrier = newConnectorBindingCarrier(carrier, claim.source, d.admit, d.cancel)
+	d.carrier.observer = a.Observer
 	return session.HandleConnectorLegControl(d.ctx, func(ctx context.Context, selection tunnelv1.ConnectorLegBinding) error {
+		started := time.Now()
 		_, err := connection.packets.selectBridge(ctx, a, d, id, selection)
+		if a.Observer != nil {
+			a.Observer.ObserveRelayConnectorOperation(observability.ConnectorDeliveryActivate, err, time.Since(started))
+		}
 		return err
 	}, func(ctx context.Context, proof tunnelv1.ConnectorPairLegProof) (tunnelv1.ConnectorPairLegAccepted, error) {
-		return d.renew(ctx, a, outer, proof)
+		started := time.Now()
+		next, err := d.renew(ctx, a, outer, proof)
+		if a.Observer != nil {
+			a.Observer.ObserveRelayConnectorOperation(observability.ConnectorDeliveryRenew, err, time.Since(started))
+			if nextActive := next.BindingState == tunnelv1.ConnectorPeerLegBindingActive; err == nil && nextActive != active {
+				a.Observer.AddRelayConnectorSessions(active, -1)
+				active = nextActive
+				a.Observer.AddRelayConnectorSessions(active, 1)
+			}
+		}
+		return next, err
 	})
 }

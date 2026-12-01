@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -171,11 +172,19 @@ func TestMetricsExposeFinalRuntimeVocabulary(t *testing.T) {
 			continue
 		}
 		delete(want, name)
-		if family.GetType().String() != expected.kind || len(family.Metric) != 1 {
-			t.Errorf("%s: type=%v samples=%d", name, family.GetType(), len(family.Metric))
+		points := slices.Clone(family.Metric)
+		if name == "tnl_ingress_visitor_connections_total" {
+			for index := len(points) - 1; index >= 0; index-- {
+				if points[index].GetCounter().GetValue() == 0 {
+					points = append(points[:index], points[index+1:]...)
+				}
+			}
+		}
+		if family.GetType().String() != expected.kind || len(points) != 1 {
+			t.Errorf("%s: type=%v observed samples=%d", name, family.GetType(), len(points))
 			continue
 		}
-		metric := family.Metric[0]
+		metric := points[0]
 		var labels map[string]string
 		if len(metric.Label) != 0 {
 			labels = make(map[string]string)

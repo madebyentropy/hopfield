@@ -16,6 +16,14 @@ type ForwardingObserver interface {
 	ObserveRelayTransfer(int64, int64, error)
 }
 
+type ConnectorDeliveryObserver interface {
+	ObserveRelayConnectorOperation(observability.ConnectorDeliveryOperation, error, time.Duration)
+	AddRelayConnectorSessions(bool, int)
+	AddRelayConnectorReservations(int)
+	ObserveRelayConnectorCapacityRejection(string)
+	ObserveRelayConnectorPacket(bool, int, error)
+}
+
 func startOperation(ctx context.Context, observer OperationObserver, operation observability.ServerOperation) func(error) {
 	if observer == nil {
 		return func(error) {}

@@ -1,0 +1,105 @@
+package observability
+
+import "time"
+
+type ConnectorDeliveryOperation uint8
+
+const (
+	ConnectorDeliveryClaim ConnectorDeliveryOperation = iota + 1
+	ConnectorDeliveryActivate
+	ConnectorDeliveryRenew
+	ConnectorDeliverySession
+)
+
+func (operation ConnectorDeliveryOperation) String() string {
+	switch operation {
+	case ConnectorDeliveryClaim:
+		return "claim"
+	case ConnectorDeliveryActivate:
+		return "activate"
+	case ConnectorDeliveryRenew:
+		return "renew"
+	case ConnectorDeliverySession:
+		return "session"
+	default:
+		return ""
+	}
+}
+
+func (m *Metrics) initRelayConnector() {
+	m.connectorOperations = newHistogram(m.meter, "tnl_relay_connector_operation_duration_seconds", "Relay connector-delivery claim, activation, renewal and control-session lifetime. Counts candidates independently, not application connections or end-to-end success.", append(DurationBucketsSeconds(), 300, 600, 1800, 3600, 21600, 86400), connectorOperation, OutcomeKey)
+	m.connectorOperationCount = newCounter(m.meter, "tnl_relay_connector_operations_total", "Relay connector-delivery operation outcomes, including idle zero counters. Counts candidates and retries separately, not application connections.", connectorOperation, OutcomeKey)
+	for _, operation := range []ConnectorDeliveryOperation{ConnectorDeliveryClaim, ConnectorDeliveryActivate, ConnectorDeliveryRenew, ConnectorDeliverySession} {
+		for _, outcome := range []Outcome{Success, Denied, Rejected, Timeout, Canceled, Error} {
+			m.connectorOperationCount.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(outcome)).Add(0)
+		}
+	}
+	m.connectorSessions = newGauge(m.meter, "tnl_relay_connector_sessions", "Open connector packet/control sessions by prepared or active authorization. Active does not mean selected or carrying traffic; a pair can use multiple relay candidates.", State)
+	m.connectorReservations = newGauge(m.meter, "tnl_relay_connector_session_reservations", "Reserved connector admission slots, including setup and candidate sessions; not visitor connections.")
+	m.connectorPacketIO = newCounter(m.meter, "tnl_relay_connector_packet_io_total", "Admitted packet receives, terminal receive errors and attempted sends at the connector-facing relay carrier, by direction and outcome. Includes protocol packets, not application request results.", Direction, OutcomeKey)
+	m.connectorPacketBytes = newCounter(m.meter, "tnl_relay_connector_packet_bytes_total", "Successfully received or sent encrypted connector packet bytes including packet framing; not customer payload size or bandwidth while using a direct path.", Direction)
+	m.connectorSessions.With(State.Dimension(StatePending)).Set(0)
+	m.connectorSessions.With(State.Dimension(StateActive)).Set(0)
+	m.connectorReservations.Set(0)
+}
+
+func (m *Metrics) ObserveRelayConnectorOperation(operation ConnectorDeliveryOperation, err error, elapsed time.Duration) {
+	if m != nil && operation.String() != "" && elapsed >= 0 {
+		m.connectorOperations.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(ErrorOutcome(err))).Observe(elapsed.Seconds())
+		m.connectorOperationCount.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(ErrorOutcome(err))).Inc()
+	}
+}
+
+func (m *Metrics) AddRelayConnectorSessions(active bool, delta int) {
+	if m == nil {
+		return
+	}
+	state := StatePending
+	if active {
+		state = StateActive
+	}
+	m.connectorSessions.With(State.Dimension(state)).Add(float64(delta))
+}
+
+func (m *Metrics) AddRelayConnectorReservations(delta int) {
+	if m != nil {
+		m.connectorReservations.Add(float64(delta))
+	}
+}
+
+func (m *Metrics) RegisterRelayConnectorCapacity(limit, perRun, perLeg int) {
+	if m != nil && limit > 0 && perRun > 0 && perLeg > 0 {
+		// standalone composes two relay acceptors in one metrics owner.
+		m.capacityLimits.With(CapacityResource.Dimension("connector_sessions")).Add(float64(limit))
+		m.SetCapacityLimit("connector_run_sessions", int64(perRun))
+		m.SetCapacityLimit("connector_leg_sessions", int64(perLeg))
+	}
+}
+
+func (m *Metrics) ObserveRelayConnectorCapacityRejection(scope string) {
+	if m == nil {
+		return
+	}
+	switch scope {
+	case "process":
+		m.IncCapacityRejection("connector_sessions")
+	case "run":
+		m.IncCapacityRejection("connector_run_sessions")
+	case "leg":
+		m.IncCapacityRejection("connector_leg_sessions")
+	}
+}
+
+func (m *Metrics) ObserveRelayConnectorPacket(toConnector bool, size int, err error) {
+	if m == nil || size < 0 {
+		return
+	}
+	direction := "visitor_to_publisher"
+	if toConnector {
+		direction = "publisher_to_visitor"
+	}
+	m.connectorPacketIO.With(Direction.Dimension(direction), OutcomeKey.Dimension(ErrorOutcome(err))).Inc()
+	if err == nil {
+		m.connectorPacketBytes.With(Direction.Dimension(direction)).Add(float64(size))
+	}
+}

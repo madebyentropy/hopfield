@@ -365,6 +365,9 @@
         "control_connections",
         "relay_tcp_connections",
         "publisher_connections",
+        "connector_sessions",
+        "connector_run_sessions",
+        "connector_leg_sessions",
         "relay_streams",
         "process_connection_rate",
         "source_connection_rate",
@@ -439,6 +442,28 @@
         "1"
       ],
       "semantics": "assigned publisher connection slot; omitted when unknown",
+      "dimension_policy": "bounded"
+    },
+    {
+      "key": "tnl.connectivity",
+      "values": [
+        "starting",
+        "redundant",
+        "degraded",
+        "disconnected"
+      ],
+      "semantics": "observed service-run relay connectivity, not application health",
+      "dimension_policy": "bounded"
+    },
+    {
+      "key": "tnl.connector_operation",
+      "values": [
+        "claim",
+        "activate",
+        "renew",
+        "session"
+      ],
+      "semantics": "relay connector-delivery operation, not an application stream",
       "dimension_policy": "bounded"
     },
     {
@@ -652,6 +677,15 @@
         "unexpected_tls_record"
       ],
       "semantics": "closed domain reason from semantic result classification or lifecycle observer; never error text",
+      "dimension_policy": "bounded"
+    },
+    {
+      "key": "tnl.recovery_kind",
+      "values": [
+        "connectivity",
+        "redundancy"
+      ],
+      "semantics": "sampled relay-connectivity recovery boundary",
       "dimension_policy": "bounded"
     },
     {
@@ -1317,6 +1351,64 @@
       ]
     },
     {
+      "name": "tnl_control_service_connectivity_observed_timestamp_seconds",
+      "semantics": "Last complete committed connectivity snapshot; zero before success. Maximum across control replicas.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_service_connectivity_oldest_loss_timestamp_seconds",
+      "semantics": "Oldest unresolved detected loss; zero when none. Detection is sampled, not exact network outage time. Use the newest fresh snapshot.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.recovery_kind"
+      ]
+    },
+    {
+      "name": "tnl_control_service_connectivity_recoveries_ended_total",
+      "semantics": "Unresolved sampled losses retired because their service run ended or expired; not successful recoveries.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.recovery_kind"
+      ]
+    },
+    {
+      "name": "tnl_control_service_connectivity_recoveries_pending",
+      "semantics": "Previously ready service runs still lacking connectivity or redundancy at the last complete snapshot. Use the newest fresh control snapshot, never sum replicas.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.recovery_kind"
+      ]
+    },
+    {
+      "name": "tnl_control_service_connectivity_recovery_duration_seconds",
+      "semantics": "Completed sampled intervals from detected loss to restored relay connectivity or redundancy; no visitor-byte or application success claim. Emitted only by the committing collector.",
+      "kind": "histogram",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.recovery_kind"
+      ],
+      "explicit_bounds": [
+        1,
+        5,
+        10,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        21600,
+        86400
+      ]
+    },
+    {
       "name": "tnl_control_service_recovery_duration_seconds",
       "semantics": "Duration of newly committed service recovery observations on this control process.",
       "kind": "histogram",
@@ -1388,6 +1480,15 @@
         30,
         60,
         120
+      ]
+    },
+    {
+      "name": "tnl_control_service_runs_connectivity",
+      "semantics": "Distinct active service runs by sampled relay connectivity, not application availability. Use the newest fresh control snapshot, never sum replicas; absent after 90 seconds without a complete refresh.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.connectivity"
       ]
     },
     {
@@ -2491,6 +2592,90 @@
         "tnl.service_id",
         "tnl.service_protocol",
         "tnl.team_id"
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_operation_duration_seconds",
+      "semantics": "Relay connector-delivery claim, activation, renewal and control-session lifetime. Counts candidates independently, not application connections or end-to-end success.",
+      "kind": "histogram",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.connector_operation",
+        "tnl.outcome",
+        "tnl.reason"
+      ],
+      "explicit_bounds": [
+        0.001,
+        0.0025,
+        0.005,
+        0.01,
+        0.025,
+        0.05,
+        0.1,
+        0.25,
+        0.5,
+        1,
+        2.5,
+        5,
+        10,
+        20,
+        30,
+        60,
+        120,
+        300,
+        600,
+        1800,
+        3600,
+        21600,
+        86400
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_operations_total",
+      "semantics": "Relay connector-delivery operation outcomes, including idle zero counters. Counts candidates and retries separately, not application connections.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.connector_operation",
+        "tnl.outcome",
+        "tnl.reason"
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_packet_bytes_total",
+      "semantics": "Successfully received or sent encrypted connector packet bytes including packet framing; not customer payload size or bandwidth while using a direct path.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.direction"
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_packet_io_total",
+      "semantics": "Admitted packet receives, terminal receive errors and attempted sends at the connector-facing relay carrier, by direction and outcome. Includes protocol packets, not application request results.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.direction",
+        "tnl.outcome",
+        "tnl.reason"
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_session_reservations",
+      "semantics": "Reserved connector admission slots, including setup and candidate sessions; not visitor connections.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_relay_connector_sessions",
+      "semantics": "Open connector packet/control sessions by prepared or active authorization. Active does not mean selected or carrying traffic; a pair can use multiple relay candidates.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow",
+        "tnl.state"
       ]
     },
     {

@@ -76,6 +76,7 @@ type Querier interface {
 	CompanySessionRefreshValid(ctx context.Context, arg CompanySessionRefreshValidParams) (pgtype.Bool, error)
 	CompanySubjectDeadline(ctx context.Context, arg CompanySubjectDeadlineParams) (pgtype.Timestamptz, error)
 	CompanySubjectSessionAuthorized(ctx context.Context, arg CompanySubjectSessionAuthorizedParams) (bool, error)
+	CompleteServiceConnectivityCollection(ctx context.Context, observedAt pgtype.Timestamptz) error
 	// only a checked publisher report can advance this startup barrier. a retry
 	// retains a newer report, capped by the currently checked delivery authority.
 	ConfirmConnectorPeerPairPrepared(ctx context.Context, arg ConfirmConnectorPeerPairPreparedParams) (int64, error)
@@ -412,6 +413,7 @@ type Querier interface {
 	// run closure holds its parent first. lock shared orders in stable order before
 	// taking a fresh consumer snapshot, so concurrent final closes cannot miss both.
 	LockServiceCertificateOrdersForConsumer(ctx context.Context, serviceRunID string) ([]string, error)
+	LockServiceConnectivityCollection(ctx context.Context) (pgtype.Timestamptz, error)
 	// closing an exact run does not edit the saved service or sibling runs.
 	// retain tombstones so an exact-token retry can confirm terminal state.
 	LockServiceForRunClosure(ctx context.Context, id string) (ControlService, error)
@@ -532,6 +534,7 @@ type Querier interface {
 	// terminal retries compare the stored digest; no upsert or deadline advance exists.
 	RetireConnectorPeerPair(ctx context.Context, arg RetireConnectorPeerPairParams) (ControlConnectorPeerPair, error)
 	RetirePublisherKey(ctx context.Context, arg RetirePublisherKeyParams) (int64, error)
+	RetireServiceConnectivityObservations(ctx context.Context, observedAt pgtype.Timestamptz) ([]RetireServiceConnectivityObservationsRow, error)
 	// a captured, current plan is interest even before its sibling submits a CSR.
 	// publisher_service_permission remains the authority for service/grant/owner
 	// policy. serving_until is authority; shorter publisher liveness is not expiry.
@@ -567,10 +570,12 @@ type Querier interface {
 	SaveDNSAuthorityWork(ctx context.Context, arg SaveDNSAuthorityWorkParams) (ControlDnsAuthority, error)
 	SaveProjectServiceDeclaration(ctx context.Context, arg SaveProjectServiceDeclarationParams) error
 	SaveRelayCertificateOrderWork(ctx context.Context, arg SaveRelayCertificateOrderWorkParams) (ControlRelayCertificateOrder, error)
+	SaveServiceConnectivityObservations(ctx context.Context, arg SaveServiceConnectivityObservationsParams) error
 	SaveServiceEndpointDNSWork(ctx context.Context, arg SaveServiceEndpointDNSWorkParams) (ControlServiceEndpoint, error)
 	SeedAdministrator(ctx context.Context, arg SeedAdministratorParams) error
 	// current permission covers the selected service using the original grant.
 	SelectServiceForPublisher(ctx context.Context, arg SelectServiceForPublisherParams) (ControlService, error)
+	ServiceConnectivitySnapshot(ctx context.Context, arg ServiceConnectivitySnapshotParams) ([]ServiceConnectivitySnapshotRow, error)
 	ServiceHTTPBrowserEndpoint(ctx context.Context, arg ServiceHTTPBrowserEndpointParams) (ServiceHTTPBrowserEndpointRow, error)
 	ServiceHTTPBrowserPermission(ctx context.Context, arg ServiceHTTPBrowserPermissionParams) (ServiceHTTPBrowserPermissionRow, error)
 	ServiceHTTPPreviewTeamPermission(ctx context.Context, arg ServiceHTTPPreviewTeamPermissionParams) (pgtype.Timestamptz, error)

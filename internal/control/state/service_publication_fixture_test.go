@@ -24,6 +24,11 @@ type servicePublicationFixture struct {
 func newServicePublicationFixture(t *testing.T) servicePublicationFixture {
 	t.Helper()
 	d, now := newControlStateIntegrationDatabase(t, "service_publication")
+	return servicePublicationFixtureWithDatabase(t, d, now)
+}
+
+func servicePublicationFixtureWithDatabase(t *testing.T, d *Database, now time.Time) servicePublicationFixture {
+	t.Helper()
 	session := newOIDCSession(t, d, now)
 	member := session.Identity.Memberships[0]
 	actor := session.Identity.Identity.ID
