@@ -37,9 +37,11 @@ export function FeedbackTabs({
           </Tabs.Tab>
         ))}
       </Tabs.List>
-      <Tabs.Panel key={status} className="list-panel" value={status}>
-        {children}
-      </Tabs.Panel>
+      {(["open", "resolved"] as const).map((value) => (
+        <Tabs.Panel key={value} className="list-panel" value={value}>
+          {status === value ? children : null}
+        </Tabs.Panel>
+      ))}
     </Tabs.Root>
   );
 }
@@ -74,7 +76,9 @@ export function FeedbackList({
       aria-label="Feedback list"
       aria-busy={query.isPending}
       onScroll={(event) => {
-        if (position && !query.isPending) position.top = event.currentTarget.scrollTop;
+        const list = event.currentTarget;
+        if (position && !query.isPending && list.isConnected && list.clientHeight > 0)
+          position.top = list.scrollTop;
       }}
     >
       {query.isPending && <p role="status">Loading…</p>}

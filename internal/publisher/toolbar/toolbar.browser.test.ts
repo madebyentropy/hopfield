@@ -146,6 +146,7 @@ test("tabs preserve separate scroll positions and the composer through a slow re
     .scrollIntoViewIfNeeded();
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   const openTop = await list.evaluate((node) => node.scrollTop);
+  const previousList = await list.evaluateHandle((node) => node);
   await page.getByRole("tab", { name: "Resolved" }).click();
   await response.entered;
   await expect(list).toHaveAttribute("aria-busy", "true");
@@ -158,6 +159,11 @@ test("tabs preserve separate scroll positions and the composer through a slow re
     .scrollIntoViewIfNeeded();
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
   const resolvedTop = await list.evaluate((node) => node.scrollTop);
+  expect(await previousList.evaluate((node) => node.isConnected)).toBe(false);
+  await previousList.evaluate((node) => {
+    node.dispatchEvent(new Event("scroll"));
+  });
+  await previousList.dispose();
   const open = page.getByRole("tab", { name: "Open", exact: true });
   const resolved = page.getByRole("tab", { name: "Resolved", exact: true });
   await open.click();
@@ -171,6 +177,14 @@ test("tabs preserve separate scroll positions and the composer through a slow re
   await page.keyboard.press("Home");
   await expect(open).toBeFocused();
   await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(openTop);
+  for (let cycle = 0; cycle < 3; cycle++) {
+    await page.keyboard.press("End");
+    await expect(resolved).toBeFocused();
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(resolvedTop);
+    await page.keyboard.press("Home");
+    await expect(open).toBeFocused();
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(openTop);
+  }
   expect(await dialog.boundingBox()).toEqual(bounds);
   expect(await input.boundingBox()).toEqual(composer);
   await expect(input).toHaveValue("Keep this draft");
