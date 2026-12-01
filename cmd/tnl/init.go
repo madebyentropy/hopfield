@@ -101,23 +101,68 @@ func runInitWithInput(ctx context.Context, flags initCommand, input io.Reader, i
 	if len(result.Actions) != 0 {
 		blocks = append(blocks, clioutput.Section("Finish setup", initManualSteps(result.Actions)...))
 	} else if result.Changed {
-		blocks = append(blocks, clioutput.Text("For an HTTPS preview, sign in before starting your app:"), clioutput.Literal(checkoutCommand(ctx, "auth", "login")))
+		blocks = append(blocks, clioutput.Text("For an HTTPS preview, sign in before starting your app:"), clioutput.Literal(initTnlCommand(ctx, plan, "auth", "login")))
 		if plan.DevelopmentCommand != "" {
 			blocks = append(blocks, clioutput.Text("Start your app:"), clioutput.Literal(initDevelopmentCommand(plan)))
 		}
-		blocks = append(blocks, clioutput.Text("After starting your app, check readiness:"), clioutput.Literal(checkoutCommand(ctx, "wait")))
+		blocks = append(blocks, clioutput.Text("After starting your app, check readiness:"), clioutput.Literal(initTnlCommand(ctx, plan, "wait")))
 	} else {
 		blocks = append(blocks, clioutput.Text("Project is already configured."))
 	}
 	return writeResult(stdout, blocks...)
 }
 
-func initDevelopmentCommand(plan projectinit.Plan) string {
+func initTnlCommand(ctx context.Context, plan projectinit.Plan, args ...string) string {
+	var runner []string
+	directory := initCommandDirectory(plan)
+	switch plan.PackageManager {
+	case "npm":
+		runner = []string{"npx"}
+		if directory != "" {
+			runner = append(runner, "--prefix", directory)
+		}
+	case "pnpm":
+		runner = []string{"pnpm"}
+		if directory != "" {
+			runner = append(runner, "--dir", directory)
+		}
+		runner = append(runner, "exec")
+	case "yarn":
+		runner = []string{"yarn"}
+		if directory != "" {
+			runner = append(runner, "--cwd", directory)
+		}
+		runner = append(runner, "exec", "--")
+	case "bun":
+		runner = []string{"bunx"}
+		if directory != "" {
+			runner = append(runner, "--cwd", directory)
+		}
+	default:
+		return checkoutCommand(ctx, args...)
+	}
+	return guidanceCommand(append(runner, checkoutArgv(ctx, args...)...))
+}
+
+func initCommandDirectory(plan projectinit.Plan) string {
 	root := plan.Root
 	if canonical, err := filepath.EvalSymlinks(root); err == nil {
 		root = canonical
 	}
-	if current, err := os.Getwd(); err == nil && current == root {
+	if current, err := os.Getwd(); err == nil {
+		if canonical, err := filepath.EvalSymlinks(current); err == nil {
+			current = canonical
+		}
+		if current == root {
+			return ""
+		}
+	}
+	return root
+}
+
+func initDevelopmentCommand(plan projectinit.Plan) string {
+	root := initCommandDirectory(plan)
+	if root == "" {
 		return plan.DevelopmentCommand
 	}
 	switch plan.PackageManager {

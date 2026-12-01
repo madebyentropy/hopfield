@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -171,7 +172,76 @@ func TestInitKeepsTheAppDirectoryInItsDevelopmentCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(stdout.String(), guidanceCommand([]string{"npm", "--prefix", canonical, "run", "dev"})) ||
+		!strings.Contains(stdout.String(), guidanceCommand([]string{"npx", "--prefix", canonical, "tnl", "--cwd", canonical, "auth", "login"})) ||
+		!strings.Contains(stdout.String(), guidanceCommand([]string{"npx", "--prefix", canonical, "tnl", "--cwd", canonical, "wait"})) ||
 		strings.Index(stdout.String(), "auth login") > strings.Index(stdout.String(), "Start your app:") {
 		t.Fatalf("scoped startup instructions = %q", stdout.String())
+	}
+}
+
+func TestInitUsesTheProjectRunnerForAuthAndWait(t *testing.T) {
+	for _, test := range []struct {
+		manager string
+		runner  string
+	}{
+		{"npm", "npx"},
+		{"pnpm", "pnpm exec"},
+		{"yarn", "yarn exec --"},
+		{"bun", "bunx"},
+	} {
+		t.Run(test.manager, func(t *testing.T) {
+			root := copyInitFixture(t, "vite")
+			if err := os.Remove(filepath.Join(root, "package-lock.json")); err != nil {
+				t.Fatal(err)
+			}
+			putInitFile(t, root, "package.json", fmt.Sprintf(`{"packageManager":%q,"scripts":{"dev":"vite"},"devDependencies":{"vite":"8","@madebyentropy/tnl":"*"}}`, test.manager+"@1"), 0o600)
+			t.Chdir(root)
+			var stdout, stderr bytes.Buffer
+			if err := runInit(t.Context(), initCommand{NoInstall: true}, &stdout, &stderr); err != nil {
+				t.Fatal(err)
+			}
+			for _, args := range []string{"auth login", "wait"} {
+				command := "\n" + test.runner + " tnl " + args + "\n"
+				if !strings.Contains(stdout.String(), command) || strings.Contains(stdout.String(), "\ntnl "+args+"\n") {
+					t.Fatalf("missing project runner %q: %q", command, stdout.String())
+				}
+			}
+			if stderr.Len() != 0 {
+				t.Fatalf("stderr = %q", stderr.String())
+			}
+		})
+	}
+}
+
+func TestInitScopesTheProjectRunnerToTheApp(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "app's checkout")
+	if err := os.Mkdir(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(t.TempDir())
+	ctx := withCheckout(t.Context(), root)
+	for _, test := range []struct {
+		manager string
+		runner  []string
+	}{
+		{"npm", []string{"npx", "--prefix", root}},
+		{"pnpm", []string{"pnpm", "--dir", root, "exec"}},
+		{"yarn", []string{"yarn", "--cwd", root, "exec", "--"}},
+		{"bun", []string{"bunx", "--cwd", root}},
+		{"", nil},
+	} {
+		t.Run(test.manager, func(t *testing.T) {
+			plan := projectinit.Plan{Root: root, PackageManager: test.manager}
+			for _, args := range [][]string{{"auth", "login"}, {"wait"}} {
+				want := guidanceCommand(append(append(test.runner, "tnl", "--cwd", root), args...))
+				if got := initTnlCommand(ctx, plan, args...); got != want {
+					t.Fatalf("scoped command = %q, want %q", got, want)
+				}
+			}
+		})
 	}
 }
