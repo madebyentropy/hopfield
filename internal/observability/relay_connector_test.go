@@ -2,9 +2,13 @@ package observability
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestRelayConnectorMetricsCountInfrastructureNotApplications(t *testing.T) {
@@ -40,6 +44,31 @@ func TestRelayConnectorMetricsCountInfrastructureNotApplications(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Fatal("connector observation missing or double counted", want)
 		}
+	}
+}
+
+func TestConnectorDeliveryMetricsDoNotHideIndependentFailuresBehindCancellation(t *testing.T) {
+	operation := errors.New("private independent operation failure")
+	denied := failure.Wrap("authorize connector", failure.ServerDenied, errors.New("private denial detail"))
+	for _, test := range []struct {
+		name string
+		err  error
+		want Outcome
+	}{
+		{"success", nil, Success},
+		{"canceled", context.Canceled, Canceled},
+		{"deadline", context.DeadlineExceeded, Timeout},
+		{"independent failure", errors.Join(context.Canceled, operation), Error},
+		{"deadline and independent failure", errors.Join(context.DeadlineExceeded, operation), Error},
+		{"denied and canceled", errors.Join(context.Canceled, denied), Denied},
+		{"denied and independent failure", errors.Join(denied, context.Canceled, operation), Error},
+		{"wrapped joined failure", fmt.Errorf("private wrapper: %w", errors.Join(context.Canceled, operation)), Error},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := connectorDeliveryOutcome(test.err); got != test.want {
+				t.Fatal("independent failure was hidden", got, test.want)
+			}
+		})
 	}
 }
 

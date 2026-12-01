@@ -45,8 +45,9 @@ func (m *Metrics) initRelayConnector() {
 
 func (m *Metrics) ObserveRelayConnectorOperation(operation ConnectorDeliveryOperation, err error, elapsed time.Duration) {
 	if m != nil && operation.String() != "" && elapsed >= 0 {
-		m.connectorOperations.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(ErrorOutcome(err))).Observe(elapsed.Seconds())
-		m.connectorOperationCount.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(ErrorOutcome(err))).Inc()
+		outcome := connectorDeliveryOutcome(err)
+		m.connectorOperations.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(outcome)).Observe(elapsed.Seconds())
+		m.connectorOperationCount.With(connectorOperation.Dimension(operation.String()), OutcomeKey.Dimension(outcome)).Inc()
 	}
 }
 
@@ -98,8 +99,55 @@ func (m *Metrics) ObserveRelayConnectorPacket(toConnector bool, size int, err er
 	if toConnector {
 		direction = "publisher_to_visitor"
 	}
-	m.connectorPacketIO.With(Direction.Dimension(direction), OutcomeKey.Dimension(ErrorOutcome(err))).Inc()
+	m.connectorPacketIO.With(Direction.Dimension(direction), OutcomeKey.Dimension(connectorDeliveryOutcome(err))).Inc()
 	if err == nil {
 		m.connectorPacketBytes.With(Direction.Dimension(direction)).Add(float64(size))
 	}
+}
+
+// a joined cleanup or operation failure is not cancellation-only. keep the
+// original error untouched; rank fixed outcomes without exporting cause text.
+func connectorDeliveryOutcome(err error) Outcome {
+	rank := func(outcome Outcome) int {
+		switch outcome {
+		case Error:
+			return 5
+		case Denied:
+			return 4
+		case Rejected:
+			return 3
+		case Timeout:
+			return 2
+		case Canceled:
+			return 1
+		default:
+			return 0
+		}
+	}
+	var joined func(error) (Outcome, bool)
+	joined = func(cause error) (Outcome, bool) {
+		switch wrapped := cause.(type) {
+		case interface{ Unwrap() []error }:
+			children := wrapped.Unwrap()
+			if len(children) == 0 {
+				return Success, false
+			}
+			result := Success
+			for _, child := range children {
+				outcome := connectorDeliveryOutcome(child)
+				if rank(outcome) > rank(result) {
+					result = outcome
+				}
+			}
+			return result, true
+		case interface{ Unwrap() error }:
+			return joined(wrapped.Unwrap())
+		default:
+			return Success, false
+		}
+	}
+	if result, ok := joined(err); ok {
+		return result
+	}
+	return ErrorOutcome(err)
 }
