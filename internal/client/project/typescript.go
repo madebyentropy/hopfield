@@ -31,6 +31,36 @@ const (
 //go:embed loader.ts
 var loaderSource string
 
+// TypeScriptRuntimeError reports a missing or unsupported configuration runtime
+// without including subprocess output.
+type TypeScriptRuntimeError struct{ Cause error }
+
+func (e *TypeScriptRuntimeError) Error() string { return unsupportedNode }
+func (e *TypeScriptRuntimeError) Unwrap() error { return e.Cause }
+
+// CheckTypeScriptRuntime checks known prerequisites before init installs packages
+// or edits source. it does not load or evaluate project configuration.
+func CheckTypeScriptRuntime(ctx context.Context, directory string) error {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		return &TypeScriptRuntimeError{Cause: err}
+	}
+	check, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	environment, _ := sanitizedEnvironment(os.Environ())
+	unsupported, err := checkNodeVersion(check, node, directory, environment)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err != nil {
+		return &TypeScriptRuntimeError{Cause: err}
+	}
+	if unsupported {
+		return &TypeScriptRuntimeError{Cause: fmt.Errorf("check TypeScript runtime: %s", unsupportedNode)}
+	}
+	return nil
+}
+
 // loadTypeScript evaluates trusted project-local TypeScript configuration. the
 // returned object is implicitly configuration version 1 and contains only tnl
 // fields.
@@ -123,16 +153,27 @@ func loadTypeScript(ctx context.Context, path, cwd string, worktree Worktree) (c
 }
 
 func nodeVersionUnsupported(ctx context.Context, node, directory string, environment []string) bool {
+	unsupported, err := checkNodeVersion(ctx, node, directory, environment)
+	return err == nil && unsupported
+}
+
+func checkNodeVersion(ctx context.Context, node, directory string, environment []string) (bool, error) {
 	command := exec.CommandContext(ctx, node, "--version")
 	command.Dir, command.Env = directory, environment
 	output := &boundedOutput{limit: 128}
 	command.Stdout = output
-	if err := command.Run(); err != nil || output.overflow {
-		return false
+	if err := command.Run(); err != nil {
+		return false, err
+	}
+	if output.overflow {
+		return false, errors.New("node version output exceeds its size bound")
 	}
 	var major, minor int
 	_, err := fmt.Fscanf(bytes.NewReader(output.Bytes()), "v%d.%d.", &major, &minor)
-	return err == nil && (major < 22 || major == 22 && minor < 18)
+	if err != nil {
+		return false, err
+	}
+	return major < 22 || major == 22 && minor < 18, nil
 }
 
 func bundleTypeScript(ctx context.Context, path string) (string, func(), error) {

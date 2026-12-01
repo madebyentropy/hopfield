@@ -15,7 +15,11 @@ func (plan Plan) PythonInstall(noInstall bool) (Install, error) {
 	} else if err != nil {
 		return Install{}, err
 	}
-	args := []string{"uv", "add", "--editable", "./.tnl/generated/python"}
+	relative := RelativePath(plan.Root, filepath.Join(plan.artifactRoot(), ".tnl/generated/python"))
+	if relative == ".tnl/generated/python" {
+		relative = "./" + relative
+	}
+	args := []string{"uv", "add", "--editable", relative}
 	_, err := exec.LookPath(args[0])
 	return Install{Command: shellCommand(args), Manual: noInstall || err != nil, args: args, manualArgs: args}, nil
 }

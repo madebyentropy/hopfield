@@ -52,6 +52,9 @@ and clean up their own services; they need Docker. Some CLI suites require Linux
 `go:test:integration:deployment-database` also needs `psql` 16 or newer on `PATH`.
 Browser tests need Chrome. Hosted Worker tests also need a Wrangler login:
 `mise exec -- wrangler login --device --browser=false`.
+
+Check first-run setup against real Vite and Next.js development servers with
+`mise exec -- task go:test:integration:cli:init`.
 `task js:keepalive:test:browser` checks Keepalive's built page in Chrome with
 protocol fixtures; it does not need a deployed server.
 `task js:keepalive:coordination` runs an opt-in virtual-time gossip simulation;

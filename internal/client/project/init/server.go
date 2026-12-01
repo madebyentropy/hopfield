@@ -32,8 +32,12 @@ func startsAPIServer(script string) bool {
 }
 
 func planAPIServer(plan *Plan, root, kind string, config packageDocument) error {
+	if len(plan.serviceActions) != 0 {
+		plan.Actions = append(plan.Actions, plan.serviceActions...)
+		return nil
+	}
 	if kind == "ambiguous" {
-		plan.Actions = append(plan.Actions, "multiple API servers were detected; prepare the selected service with tnl.prepare and register its bound HTTP listener.")
+		plan.Actions = append(plan.Actions, "Multiple API servers were detected; prepare the selected service with tnl.prepare and register its bound HTTP listener.")
 		return nil
 	}
 	entry, err := apiServerEntry(root, config.Scripts["dev"])
@@ -41,7 +45,7 @@ func planAPIServer(plan *Plan, root, kind string, config packageDocument) error 
 		return err
 	}
 	if entry == "" {
-		plan.Actions = append(plan.Actions, fmt.Sprintf("find your %s server entrypoint: await tnl.prepare({ service: \"app\" }) before startup and register the bound listener with that handle.", kind))
+		plan.Actions = append(plan.Actions, fmt.Sprintf("Find your %s server entrypoint: await tnl.prepare({ service: %q }) before startup and register the bound listener with that handle.", kind, plan.Service))
 		return nil
 	}
 	plan.ServerPath = entry
@@ -53,12 +57,12 @@ func planAPIServer(plan *Plan, root, kind string, config packageDocument) error 
 		return nil
 	}
 	if isModuleEntrypoint(entry, config.Type, config.Scripts["dev"]) {
-		if updated, ok := recognizedAPIServerSource(source, kind, config.Scripts["dev"]); ok {
+		if updated, ok := recognizedAPIServerSource(source, kind, config.Scripts["dev"], plan.Service); ok {
 			plan.ServerSource, plan.ServerReplacement = source, updated
 			return nil
 		}
 	}
-	plan.Actions = append(plan.Actions, fmt.Sprintf("Update %s: await tnl.prepare({ service: \"app\" }) before startup and register the bound listener with that handle.", RelativePath(root, entry)))
+	plan.Actions = append(plan.Actions, fmt.Sprintf("Update %s: await tnl.prepare({ service: %q }) before startup and register the bound listener with that handle.", RelativePath(root, entry), plan.Service))
 	return nil
 }
 
@@ -96,7 +100,10 @@ func isModuleEntrypoint(path, packageType, script string) bool {
 	return filepath.Ext(path) == ".mts" || packageType == "module" || strings.HasPrefix(script, "bun ")
 }
 
-func recognizedAPIServerSource(source []byte, kind, script string) ([]byte, bool) {
+func recognizedAPIServerSource(source []byte, kind, script, service string) ([]byte, bool) {
+	if service == "" {
+		service = "app"
+	}
 	if !bytes.Equal(bytes.ToValidUTF8(source, nil), source) || bytes.Contains(source, []byte("\r")) || bytes.HasPrefix(source, []byte("#!")) || bytes.Contains(source, []byte("@madebyentropy/tnl")) {
 		return nil, false
 	}
@@ -149,7 +156,7 @@ func recognizedAPIServerSource(source []byte, kind, script string) ([]byte, bool
 	if strings.Count(text, before) != 1 || !strings.HasSuffix(trimmed, before) {
 		return nil, false
 	}
-	updated := importLine + semicolon + "\nconst publication = process.env.NODE_ENV === \"production\" ? null : await tnl.prepare({ service: \"app\" })" + semicolon + "\n" + strings.TrimSuffix(trimmed, before) + after
+	updated := importLine + semicolon + fmt.Sprintf("\nconst publication = process.env.NODE_ENV === \"production\" ? null : await tnl.prepare({ service: %q })", service) + semicolon + "\n" + strings.TrimSuffix(trimmed, before) + after
 	if strings.HasSuffix(text, "\n") {
 		updated += "\n"
 	}

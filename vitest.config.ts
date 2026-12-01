@@ -42,6 +42,7 @@ export default defineConfig(({ mode }) => ({
       }
     : {}),
   test: {
+    provide: { integration: mode === "integration" },
     clearMocks: true,
     coverage: {
       include: ["packages/ts/src/**/*.ts"],

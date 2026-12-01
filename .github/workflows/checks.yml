@@ -63,6 +63,9 @@ jobs:
       - name: Check packages
         run: task js:check
 
+      - name: Check first-run framework setup
+        run: task go:test:integration:cli:init:run
+
       - name: Execute Go/WASM bridge tests
         run: task go:test:wasm:optimized PACKAGES='./packages/ts/wasm ./internal/publisher/service/testdata/portable' RUNTIME=node TAGS=tnlsdk
 
@@ -135,7 +138,7 @@ jobs:
       - name: Set up tools
         uses: ./.github/actions/setup # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
         with:
-          tools: go node pnpm aqua:WebAssembly/binaryen
+          tools: go node pnpm task aqua:WebAssembly/binaryen
           pnpm: true
 
       - name: Install test runner version
@@ -156,6 +159,11 @@ jobs:
         env:
           FRAMEWORK: ${{ matrix.framework }}
         run: pnpm exec vitest run "packages/ts/test/frameworks/$FRAMEWORK.test.ts"
+
+      - name: Check first-run setup
+        env:
+          FRAMEWORK: ${{ matrix.framework }}
+        run: task go:test:integration:cli:init:run RUN="$FRAMEWORK:"
 
   go-linux-checks:
     name: Go checks (Linux)

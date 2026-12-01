@@ -19,12 +19,13 @@ func Generate(ctx context.Context, project clientproject.Project, directory stri
 // GenerateWithOutcomes writes portable artifacts and local completion facts.
 // it reports project-relative paths from the writers.
 func GenerateWithOutcomes(ctx context.Context, project clientproject.Project) ([]ArtifactOutcome, error) {
-	var outcomes []ArtifactOutcome
-	if err := generate(ctx, project, GeneratedDirectoryName, false, &outcomes); err != nil {
-		return nil, err
+	if canonical, err := filepath.EvalSymlinks(project.Root); err == nil {
+		project.Root = canonical
 	}
-	if err := writeCompletion(ctx, project, &outcomes); err != nil {
-		return nil, err
+	var outcomes []ArtifactOutcome
+	err := generate(ctx, project, GeneratedDirectoryName, false, &outcomes)
+	if err == nil {
+		err = writeCompletion(ctx, project, &outcomes)
 	}
 	for i := range outcomes {
 		path, err := filepath.Rel(project.Root, outcomes[i].Path)
@@ -33,7 +34,7 @@ func GenerateWithOutcomes(ctx context.Context, project clientproject.Project) ([
 		}
 		outcomes[i].Path = filepath.ToSlash(path)
 	}
-	return outcomes, nil
+	return outcomes, err
 }
 
 func generate(ctx context.Context, project clientproject.Project, directory string, check bool, outcomes *[]ArtifactOutcome) error {

@@ -15,6 +15,7 @@ export async function startFrameworkFixture(
   arguments_: readonly string[] = [],
   environment: Readonly<Record<string, string | undefined>> = {},
   bootstrapOptions: BootstrapOptions = {},
+  initialize?: (directory: string) => Promise<void>,
 ) {
   // stay beneath the package: Node and Turbopack resolve the installed matrix version,
   // React, and tnl's real package exports through the same ancestors as the source fixture.
@@ -38,6 +39,7 @@ export async function startFrameworkFixture(
     });
     const bootstrap = await startTestBootstrap(bootstrapOptions);
     await installRuntimeFixture(directory, bootstrap);
+    await initialize?.(directory);
     const cli = fileURLToPath(
       new URL(
         framework === "next"

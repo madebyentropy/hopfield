@@ -128,6 +128,19 @@ tasks:
         go build -o "$dir/tnl" ./cmd/tnl
         go test ./tests/integration/cli -count=1 -args -tnl-test-tier=integration -tnl-cli-binary="$dir/tnl"
 
+  cli:init:
+    desc: Initialize ordinary Vite and Next.js apps and start their real development servers
+    cmds:
+      - task: :js:build
+      - task: cli:init:run
+
+  cli:init:run:
+    desc: Run first-run framework checks using the existing SDK build (optional RUN filter)
+    vars:
+      RUN: '{{default "." .RUN}}'
+    cmds:
+      - pnpm exec vitest run tests/integration/cli/init.test.ts --mode integration --testNamePattern='{{.RUN}}'
+
   cli:
     desc: Check Linux CLI workflows with disposable PostgreSQL and an existing OpenSSH daemon
     vars:

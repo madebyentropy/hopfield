@@ -78,7 +78,7 @@ func TestInitJSONDryRunDoesNotEvaluateOrWrite(t *testing.T) {
 	putInitFile(t, root, "tsconfig.json", `{"include":["src"]}`, 0o600)
 	putInitFile(t, root, "pyproject.toml", "[project]\nname = 'example'\n", 0o600)
 
-	plan := runInitJSON(t, "--dry-run")
+	plan := runInitJSON(t, "--dry-run", "--service", "app")
 	if !plan.DryRun || plan.NoInstall || plan.file("tnl.config.ts") != "unchanged" || plan.file("vite.config.ts") != "create" ||
 		plan.file(".gitignore") != "create" || plan.file("tsconfig.json") != "update" || plan.file(".tnl/generated/project.d.ts") != "" {
 		t.Fatalf("preview files = %+v", plan)
@@ -89,7 +89,7 @@ func TestInitJSONDryRunDoesNotEvaluateOrWrite(t *testing.T) {
 	if status, _ := plan.step("generate"); status != "conditional" {
 		t.Fatalf("planned generation = %q", status)
 	}
-	manual := runInitJSON(t, "--dry-run", "--no-install")
+	manual := runInitJSON(t, "--dry-run", "--no-install", "--service", "app")
 	if status, argv := manual.step("install_node"); !manual.NoInstall || status != "outstanding" || !slices.Equal(argv, []string{"pnpm", "add", "--save-dev", "@madebyentropy/tnl"}) {
 		t.Fatalf("manual install = %s %v", status, argv)
 	}
@@ -113,7 +113,7 @@ func TestInitJSONNoInstallReportsActualChangesAndPreservesEdits(t *testing.T) {
 	}
 	putInitFile(t, root, "package.json", `{"packageManager":"pnpm@11","devDependencies":{"vite":"6"}}`, 0o600)
 	putInitFile(t, root, "pyproject.toml", "[project]\nname = 'example'\n", 0o600)
-	putInitFile(t, root, "tnl.yml", "version: 1\ntnl:\n  services: {}\n", 0o600)
+	putInitFile(t, root, "tnl.yml", "version: 1\ntnl:\n  services: {app: {}}\n  deployments:\n    local:\n      targets: {app: {}}\n", 0o600)
 	putInitFile(t, root, "tsconfig.json", `{"include":["src"]}`, 0o600)
 
 	first := runInitJSON(t, "--no-install")
@@ -135,12 +135,12 @@ func TestInitJSONNoInstallReportsActualChangesAndPreservesEdits(t *testing.T) {
 	putInitFile(t, root, "vite.config.ts", customized, 0o600)
 	putInitFile(t, root, ".tnl/generated/services.ts", "// stale artifact\n", 0o600)
 	repeat := runInitJSON(t, "--no-install")
-	if repeat.file("vite.config.ts") != "unchanged" || repeat.file("tsconfig.json") != "unchanged" ||
+	if repeat.file("vite.config.ts") != "updated" || repeat.file("tsconfig.json") != "unchanged" ||
 		repeat.file(".tnl/generated/project.d.ts") != "unchanged" || repeat.file(".tnl/generated/services.ts") != "updated" ||
 		repeat.file(".tnl/local/completion.json") != "unchanged" {
 		t.Fatalf("repeat receipt = %+v", repeat)
 	}
-	if data, err := os.ReadFile(filepath.Join(root, "vite.config.ts")); err != nil || string(data) != customized {
+	if data, err := os.ReadFile(filepath.Join(root, "vite.config.ts")); err != nil || !bytes.Contains(data, []byte("// Keep my custom Vite plugin.")) || !bytes.Contains(data, []byte("tnl(")) {
 		t.Fatalf("custom Vite config overwritten: %q; %v", data, err)
 	}
 }

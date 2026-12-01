@@ -10,13 +10,13 @@ import (
 	"testing"
 )
 
-func TestInitPlansNextProjectWithoutRewritingExistingFrameworkConfig(t *testing.T) {
+func TestInitPlansNextIntegrationWithoutWriting(t *testing.T) {
 	root := copyInitFixture(t, "next")
 	plan, err := planInit(t.Context(), root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.PackageManager != "pnpm" || plan.Framework != "next" || !slices.Equal(plan.MissingPackages, []string{"@madebyentropy/tnl"}) || len(plan.NewFrameworkConfig) != 0 || !slices.Equal(plan.Actions, []string{frameworkConfigAction("next", "next.config.ts")}) {
+	if plan.PackageManager != "pnpm" || plan.Framework != "next" || !slices.Equal(plan.MissingPackages, []string{"@madebyentropy/tnl"}) || len(plan.FrameworkSource) == 0 || !bytes.Contains(plan.NewFrameworkConfig, []byte("withTnl(config")) || len(plan.Actions) != 0 {
 		t.Fatalf("plan = %#v", plan)
 	}
 	for _, fragment := range []string{"app:", `type: "app"`, "deployments:", "targets:", "defineConfig"} {
@@ -32,7 +32,7 @@ func TestInitPlansNextProjectWithoutRewritingExistingFrameworkConfig(t *testing.
 	}
 }
 
-func TestPlanFrameworkConfigPreservesExistingConfig(t *testing.T) {
+func TestPlanFrameworkConfigPlansEditsButPreservesSource(t *testing.T) {
 	root := t.TempDir()
 	path := filepath.Join(root, "next.config.ts")
 	source := []byte("const config = {};\nexport default config;\n")
@@ -47,7 +47,7 @@ func TestPlanFrameworkConfigPreservesExistingConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(after, source) || len(plan.NewFrameworkConfig) != 0 || !slices.Equal(plan.Actions, []string{frameworkConfigAction("next", "next.config.ts")}) {
+	if !bytes.Equal(after, source) || !bytes.Equal(plan.FrameworkSource, source) || !bytes.Contains(plan.NewFrameworkConfig, []byte("withTnl(config)")) || len(plan.Actions) != 0 {
 		t.Fatalf("config = %q, plan = %#v", after, plan)
 	}
 }

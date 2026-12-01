@@ -27,17 +27,17 @@ type projectTSConfig struct {
 }
 
 func visitProjectTypeIncludes(root string, visit func(fileEdit) error) (projectTypeIncludeResult, error) {
-	return projectTypeIncludesAt(root, filepath.Join(root, "tsconfig.json"), map[string]bool{}, visit)
+	return projectTypeIncludesAt(root, filepath.Join(root, "tsconfig.json"), root, map[string]bool{}, visit)
 }
 
 // use the jsonc syntax tree for edits; preserve every existing comment and byte.
 // solution-only roots keep their references and defer includes to their leaves.
-func projectTypeIncludesAt(root, path string, visited map[string]bool, visit func(fileEdit) error) (projectTypeIncludeResult, error) {
+func projectTypeIncludesAt(root, path, generatedRoot string, visited map[string]bool, visit func(fileEdit) error) (projectTypeIncludeResult, error) {
 	var result projectTypeIncludeResult
 	if visited[path] {
 		return result, nil
 	}
-	relative, err := filepath.Rel(filepath.Dir(path), filepath.Join(root, meta.GeneratedDirectoryName, meta.DeclarationsName))
+	relative, err := filepath.Rel(filepath.Dir(path), filepath.Join(generatedRoot, meta.GeneratedDirectoryName, meta.DeclarationsName))
 	if err != nil {
 		return result, err
 	}
@@ -97,7 +97,7 @@ func projectTypeIncludesAt(root, path string, visited map[string]bool, visit fun
 		if !strings.HasSuffix(selected, ".json") {
 			selected = filepath.Join(selected, "tsconfig.json")
 		}
-		additional, err := projectTypeIncludesAt(root, selected, visited, visit)
+		additional, err := projectTypeIncludesAt(root, selected, generatedRoot, visited, visit)
 		if err != nil {
 			return result, err
 		}

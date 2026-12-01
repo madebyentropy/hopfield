@@ -19,6 +19,7 @@
     "packages/ts/test/fixtures/**/*.ts",
     "packages/ts/test/fixtures/**/*.tsx",
     "scripts/**/*.ts",
+    "tests/integration/**/*.test.ts",
     "vitest*.ts"
   ],
   "exclude": ["**/.next/**", "**/dist/**", "**/node_modules/**"]

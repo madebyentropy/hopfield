@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -57,5 +58,67 @@ func TestInitDetectsPackageManagerFromWorkspaceAncestor(t *testing.T) {
 	}
 	if plan.PackageManager != "pnpm" || plan.Root != root {
 		t.Fatalf("plan = %#v", plan)
+	}
+}
+
+func TestInitExplicitPackageManagerDoesNotInheritUnrelatedParentLocks(t *testing.T) {
+	workspace := t.TempDir()
+	root := filepath.Join(workspace, "apps", "web")
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for path, source := range map[string]string{
+		filepath.Join(workspace, "package.json"):   `{"packageManager":"pnpm@12","workspaces":["apps/*"]}`,
+		filepath.Join(workspace, "pnpm-lock.yaml"): "lockfileVersion: '9.0'\n",
+		filepath.Join(root, "package.json"):        `{"packageManager":"npm@11","scripts":{"dev":"vite"},"devDependencies":{"vite":"8"}}`,
+	} {
+		if err := os.WriteFile(path, []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, err := planInit(t.Context(), root)
+	if err != nil || plan.InstallBlocked || plan.PackageManager != "npm" {
+		t.Fatalf("explicit package manager = %+v, %v", plan, err)
+	}
+}
+
+func TestInitRestoresDeclaredDependenciesWithoutReplacingTheirRanges(t *testing.T) {
+	root := t.TempDir()
+	const source = `{"packageManager":"pnpm@12","scripts":{"dev":"vite"},"devDependencies":{"vite":"^8.0.0","@madebyentropy/tnl":"~1.0.0"}}`
+	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(source), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := planInit(t.Context(), root)
+	if err != nil || !plan.RestoreDependencies || len(plan.MissingPackages) != 0 {
+		t.Fatalf("restore plan = %+v, %v", plan, err)
+	}
+	install := plan.PackageInstall(false)
+	if install.Manual || !slices.Equal(install.args, []string{"pnpm", "install"}) {
+		t.Fatalf("restore command = %+v", install)
+	}
+	if manual := plan.PackageInstall(true); !manual.Manual || manual.Command != "pnpm install" {
+		t.Fatalf("no-install recovery = %+v", manual)
+	}
+	if data, err := os.ReadFile(filepath.Join(root, "package.json")); err != nil || string(data) != source {
+		t.Fatalf("declared ranges changed: %s, %v", data, err)
+	}
+}
+
+func TestInitDoesNotRequireNodeModulesForYarnPnP(t *testing.T) {
+	root := t.TempDir()
+	for name, source := range map[string]string{
+		"package.json": `{"packageManager":"yarn@4","devDependencies":{"@madebyentropy/tnl":"~1.0.0"}}`,
+		".pnp.cjs":     "// Yarn owns package resolution\n",
+	} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(source), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plan, err := planInit(t.Context(), root)
+	if err != nil || plan.RestoreDependencies || plan.PackageInstall(false).Command != "" {
+		t.Fatalf("PnP plan = %+v, %v", plan, err)
+	}
+	if command := packageInstallCommand("yarn", []string{"@madebyentropy/tnl"}); !slices.Equal(command, []string{"yarn", "add", "--dev", "@madebyentropy/tnl"}) {
+		t.Fatalf("Yarn command = %v", command)
 	}
 }

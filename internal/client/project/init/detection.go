@@ -3,8 +3,6 @@ package init
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,6 +78,7 @@ func detectPackageManager(ctx context.Context, root, declared string) (string, e
 		boundary = packageWorkspaceBoundary(root)
 	}
 	var managers []string
+	var sources []string
 	for directory := root; ; directory = filepath.Dir(directory) {
 		packageManager := ""
 		if directory == root {
@@ -93,18 +92,24 @@ func detectPackageManager(ctx context.Context, root, declared string) (string, e
 		if packageManager != "" {
 			name, _, _ := strings.Cut(packageManager, "@")
 			if !slices.Contains([]string{"pnpm", "npm", "yarn", "bun"}, name) {
-				return "", fmt.Errorf("set packageManager to pnpm, npm, yarn, or bun instead of %q, then run tnl init again", packageManager)
+				return "", &DetectionError{Message: "Set packageManager in " + RelativePath(root, filepath.Join(directory, "package.json")) + " to pnpm, npm, yarn, or bun, then run tnl init again."}
 			}
+			sources = append(sources, RelativePath(root, filepath.Join(directory, "package.json"))+" ("+name+")")
 			if !slices.Contains(managers, name) {
 				managers = append(managers, name)
 			}
 		}
 		for _, lock := range locks {
-			if info, statErr := os.Stat(filepath.Join(directory, lock.file)); statErr == nil && !info.IsDir() && !slices.Contains(managers, lock.manager) {
-				managers = append(managers, lock.manager)
+			if info, statErr := os.Stat(filepath.Join(directory, lock.file)); statErr == nil && !info.IsDir() {
+				sources = append(sources, RelativePath(root, filepath.Join(directory, lock.file))+" ("+lock.manager+")")
+				if !slices.Contains(managers, lock.manager) {
+					managers = append(managers, lock.manager)
+				}
 			}
 		}
-		if directory == boundary {
+		// an explicit declaration owns this package's installer selection.
+		// parent lockfiles may belong to unrelated tooling in the same repo.
+		if directory == boundary || packageManager != "" {
 			break
 		}
 		parent := filepath.Dir(directory)
@@ -116,7 +121,7 @@ func detectPackageManager(ctx context.Context, root, declared string) (string, e
 		return managers[0], nil
 	}
 	if len(managers) > 1 {
-		return "", errors.New("remove ambiguous package-manager lockfiles, then run tnl init again")
+		return "", &DetectionError{Message: "Conflicting package-manager settings: " + strings.Join(sources, ", ") + ". Keep the intended packageManager and matching lockfile, then run tnl init again."}
 	}
 	return "", nil
 }
@@ -146,6 +151,19 @@ func packageWorkspaceBoundary(root string) string {
 }
 
 func detectFramework(root string, config packageDocument) (string, error) {
+	// the development command identifies the serving framework even when a
+	// different framework is installed for tests or another workspace tool.
+	command := strings.Fields(config.Scripts["dev"])
+	if len(command) != 0 {
+		switch command[0] {
+		case "next":
+			return "next", nil
+		case "vite":
+			return "vite", nil
+		case "nuxt", "nuxi", "astro":
+			return "", &DetectionError{Message: "Automatic setup for " + command[0] + " is not supported yet. Keep its normal development command and publish its listening port with tnl publish PORT."}
+		}
+	}
 	next := hasPackageDependency(config, "next")
 	vite := hasPackageDependency(config, "vite")
 	if next && vite {
@@ -157,7 +175,7 @@ func detectFramework(root string, config packageDocument) (string, error) {
 		if len(viteConfigs) != 0 && len(nextConfigs) == 0 {
 			return "vite", nil
 		}
-		return "", errors.New("both Next.js and Vite were detected; configure the intended framework integration manually")
+		return "", &DetectionError{Message: "Both Next.js and Vite were detected. Set the dev script to the framework that serves this app, or add the intended integration manually."}
 	}
 	if next {
 		return "next", nil

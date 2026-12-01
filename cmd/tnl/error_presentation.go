@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
+	clientproject "github.com/madebyentropy/tnl/internal/client/project"
+	projectinit "github.com/madebyentropy/tnl/internal/client/project/init"
 	"github.com/madebyentropy/tnl/internal/cliflags"
 	"github.com/madebyentropy/tnl/internal/clioutput"
 	"github.com/madebyentropy/tnl/internal/failure"
@@ -177,6 +179,25 @@ func presentHumanFailure(err error) presentedFailure {
 
 // presentFailure uses authored messages and explicitly approved fields.
 func presentFailure(err error) presentedFailure {
+	if runtime, ok := errors.AsType[*clientproject.TypeScriptRuntimeError](err); ok && failure.Only(err, runtime) {
+		return presentedFailure{reason: failure.InitFailed, message: runtime.Error(), action: "Install a supported Node.js version, then run tnl init again."}
+	}
+	if install, ok := errors.AsType[*projectinit.InstallError](err); ok && failure.Only(err, install) {
+		message := "Could not install project dependencies in " + install.Root + "."
+		if install.ExecutableUnavailable() {
+			message = "The package manager is not available on PATH."
+		} else if code := install.ExitCode(); code >= 0 {
+			message = fmt.Sprintf("The package manager exited with status %d while installing dependencies in %s.", code, install.Root)
+		}
+		return presentedFailure{
+			reason:  failure.InitFailed,
+			message: message,
+			action:  "Run " + guidanceCommand(install.Arguments) + " from that directory to see the package manager's diagnostic, then run tnl init again.",
+		}
+	}
+	if selection, ok := errors.AsType[*projectinit.DetectionError](err); ok && failure.Only(err, selection) {
+		return presentedFailure{reason: failure.InitFailed, message: selection.Message}
+	}
 	if probe, ok := errors.AsType[*pingFailure](err); ok && probe != nil && failure.Only(err, probe) {
 		reason, _ := failure.ReasonOf(err)
 		return presentedFailure{reason: reason, message: probe.message()}
