@@ -79,8 +79,8 @@ func TestNativePublisherRelayChild(t *testing.T) {
 	for i := 2; i+1 < len(args); i += 2 {
 		values[args[i]] = args[i+1]
 	}
-	// a malformed fixture invocation must never fall back to a public server.
-	if values["--control-url"] != topology.ControlURL || values["--instance"] == "" {
+	// an explicit URL must select this fixture; reopening may use saved state.
+	if selected := values["--control-url"]; selected != "" && selected != topology.ControlURL || values["--instance"] == "" {
 		os.Exit(1)
 	}
 	err = publisherlocal.ServeSDKPublisher(t.Context(), publisherlocal.Options{
