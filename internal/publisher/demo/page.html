@@ -32,8 +32,7 @@
       a {
         color: var(--primary);
       }
-      a:hover,
-      button:hover {
+      a:hover {
         background: var(--subtle);
       }
       a:focus-visible,
@@ -66,6 +65,7 @@
       }
       header a svg {
         flex: none;
+        color: var(--muted);
       }
       header a:hover {
         text-decoration: underline;
@@ -146,17 +146,36 @@
         margin: 0;
       }
       button {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
         min-height: 44px;
-        padding: 8px 18px;
-        border: 1px solid var(--ink);
-        background: var(--paper);
+        padding: 8px 12px;
+        border: 1px solid #525252;
+        border-radius: 0;
+        background: #242424;
         color: var(--ink);
         font: inherit;
+        font-weight: 500;
         cursor: pointer;
+        transition:
+          color 150ms,
+          background-color 150ms,
+          border-color 150ms;
+      }
+      button:enabled:hover {
+        border-color: var(--primary);
+        color: #f5f5f5;
+      }
+      button:focus-visible {
+        border-color: var(--primary);
+        outline: 2px solid var(--primary);
+        outline-offset: 4px;
       }
       button:disabled {
-        color: var(--muted);
-        cursor: wait;
+        border-color: #303030;
+        color: #a3a3a3;
+        cursor: not-allowed;
       }
       footer {
         margin-top: auto;
@@ -190,10 +209,10 @@
       <header>
         <h1>tnl demo</h1>
         <a href="https://tnl.dev/docs">
-          <span>[ docs ]</span>
+          <span>docs</span>
           <svg
-            width="24"
-            height="24"
+            width="12"
+            height="12"
             viewBox="0 0 24 24"
             fill="currentColor"
             aria-hidden="true"
@@ -207,7 +226,10 @@
         </a>
       </header>
       <main>
-        <p class="intro muted">a small local app started by <code>tnl publish --demo</code>.</p>
+        <p class="intro muted">
+          this app runs on your computer, published with <code>tnl publish --demo</code>. click ping
+          to send a request through its public URL and see the response.
+        </p>
         <figure
           class="diagram"
           aria-label="a browser reaches this local demo through a public URL and the tnl server"
@@ -216,21 +238,21 @@
           <pre>
  browser
   | ping over HTTPS
-  ↓</pre>
+  v</pre>
           <a id="public-url" class="url" href="#">tnl.dev</a>
           <pre>
   |
-  ↓
+  v
  tnl server
   | encrypted traffic
-  ↓</pre>
+  v</pre>
           <div class="computer">
             <div class="computer-label">[ your computer ]</div>
             <pre>tnl -> local demo</pre>
             <dl class="values">
               <dt>count</dt>
               <dd id="request-count">0</dd>
-              <dt>browser pong</dt>
+              <dt>response</dt>
               <dd id="pong" role="status" aria-live="polite">waiting for ping</dd>
               <dt>round trip</dt>
               <dd id="round-trip">-- ms</dd>
