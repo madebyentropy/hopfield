@@ -83,6 +83,15 @@ type Metrics struct {
 	cleanupItems                *counter
 	cleanupLastSuccess          *gauge
 	portInventory               atomic.Pointer[portInventory]
+	serviceConnectivity         atomic.Pointer[ServiceConnectivitySnapshot]
+	connectivityRecovery        *histogram
+	connectivityEnded           *counter
+	connectorOperations         *histogram
+	connectorOperationCount     *counter
+	connectorSessions           *gauge
+	connectorReservations       *gauge
+	connectorPacketIO           *counter
+	connectorPacketBytes        *counter
 	guestTrialStats             *gauge
 	placementDecisions          *counter
 	assignmentReplacements      *counter
@@ -127,6 +136,7 @@ func (metrics *Metrics) initInstruments(role Role) {
 	metrics.capacityRejections = newCounter(m, "tnl_admission_rejections_total", "Admission rejected because a bounded resource was full.", CapacityResource)
 	metrics.drainingRejections = newCounter(m, "tnl_ingress_draining_rejections_total", "Connections rejected because ingress was draining.")
 	metrics.capacityLimits = newGauge(m, "tnl_admission_limit", "Resolved admission limit by fixed resource; keyed source and hostname limits report their configured per-key value.", CapacityResource)
+	metrics.initRelayConnector()
 	metrics.inspectionFailures = newCounter(m, "tnl_ingress_inspection_failures_total", "Ingress connections rejected before classification by fixed failure stage.", Operation)
 	metrics.diagnostics = newCounter(m, "tnl_diagnostic_samples_total", "Diagnostic samples delivered to logs or dropped by the sampling budget, by fixed kind.", Operation, Event)
 	metrics.ingressEarlyCloses = newCounter(m, "tnl_ingress_early_closes_total", "Connections closed before service selection, by fixed reason.", Reason)
@@ -165,6 +175,7 @@ func (metrics *Metrics) initInstruments(role Role) {
 	metrics.cleanupItems = newCounter(m, "tnl_control_cleanup_items_total", "Committed items removed by cleanup kind.", CleanupKind)
 	metrics.cleanupLastSuccess = newGauge(m, "tnl_control_cleanup_last_success_timestamp_seconds", "Unix time of last successful cleanup by kind; zero before success.", CleanupKind)
 	metrics.registerPortInventory()
+	metrics.registerServiceConnectivity()
 	metrics.guestTrialStats = newGauge(m, "tnl_control_guest_trials_last_24h", "Service-wide trial counts from committed state over the last 24 hours; use max rather than sum across control replicas.", Event)
 	metrics.placementDecisions = newCounter(m, "tnl_control_placement_decisions_total", "Service run placement decisions by action and bounded result.", Operation, OutcomeKey)
 	metrics.assignmentReplacements = newCounter(m, "tnl_control_connection_assignments_replaced_total", "Committed replacement of connection assignments by fixed reason.", Reason)
@@ -185,6 +196,9 @@ func (metrics *Metrics) initInstruments(role Role) {
 		metrics.ingressStreams.Set(0)
 		metrics.drainingRejections.Add(0)
 		metrics.recoveryPending.Set(0)
+		for _, outcome := range []Outcome{Success, Error, Denied, Rejected} {
+			metrics.visitorConnections.With(OutcomeKey.Dimension(outcome)).Add(0)
+		}
 		for _, class := range []string{"client_hello", "public", "denied", "control", "relay_tcp"} {
 			metrics.ingressConnections.With(connectionClass.Dimension(class)).Set(0)
 		}

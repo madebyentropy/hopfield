@@ -1072,6 +1072,18 @@ type ControlServiceConnectionSlot struct {
 	SessionOpen                  bool
 }
 
+type ControlServiceConnectivityCollection struct {
+	Singleton  bool
+	ObservedAt pgtype.Timestamptz
+}
+
+type ControlServiceConnectivityObservation struct {
+	ServiceRunID       string
+	ReadyConnections   int16
+	ConnectivityLostAt pgtype.Timestamptz
+	RedundancyLostAt   pgtype.Timestamptz
+}
+
 type ControlServiceCreationRequest struct {
 	CreatedByIdentityID string
 	IdempotencyKey      string

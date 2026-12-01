@@ -103,6 +103,9 @@ var (
 	TLSKeyExchange         = metricStringKey{keyName{"tls.key_exchange"}}
 	TLSResumed             = metricBoolKey{keyName{"tls.resumed"}}
 	ResponseOrigin         = metricStringKey{keyName{"tnl.response_origin"}}
+	connectivityState      = metricStringKey{keyName{"tnl.connectivity"}}
+	recoveryKind           = metricStringKey{keyName{"tnl.recovery_kind"}}
+	connectorOperation     = metricStringKey{keyName{"tnl.connector_operation"}}
 	VisitorConnectionID    = stringKey{keyName{"tnl.visitor_connection_id"}}
 	RequestID              = stringKey{keyName{"tnl.request_id"}}
 	ServiceRunID           = stringKey{keyName{"tnl.service_run_id"}}

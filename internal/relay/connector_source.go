@@ -116,6 +116,7 @@ type connectorBindingCarrier struct {
 	admitPacket func(tunnelv1.PeerPacket) bool
 	ready       atomic.Bool
 	cancel      context.CancelFunc
+	observer    ConnectorDeliveryObserver
 }
 
 func newConnectorBindingCarrier(carrier peer.Carrier, source *connectorSocketSource, admit func(tunnelv1.PeerPacket) bool, cancel context.CancelFunc) *connectorBindingCarrier {
@@ -137,6 +138,9 @@ func (c *connectorBindingCarrier) Send(ctx context.Context, frame []byte) error 
 		return context.Cause(ctx)
 	}
 	err := c.Carrier.Send(ctx, frame)
+	if c.observer != nil {
+		c.observer.ObserveRelayConnectorPacket(true, len(frame), err)
+	}
 	if err != nil && !errors.Is(err, errConnectorSocketSourceChanged) {
 		c.cancel()
 	}
@@ -147,6 +151,9 @@ func (c *connectorBindingCarrier) Receive(ctx context.Context) ([]byte, error) {
 	for {
 		frame, err := c.Carrier.Receive(ctx)
 		if err != nil {
+			if c.observer != nil {
+				c.observer.ObserveRelayConnectorPacket(false, 0, err)
+			}
 			if !errors.Is(err, errConnectorSocketSourceChanged) {
 				c.cancel()
 			}
@@ -154,6 +161,9 @@ func (c *connectorBindingCarrier) Receive(ctx context.Context) ([]byte, error) {
 		}
 		if c.permits(frame) {
 			c.ready.Store(true)
+			if c.observer != nil {
+				c.observer.ObserveRelayConnectorPacket(false, len(frame), nil)
+			}
 			return frame, nil
 		}
 	}

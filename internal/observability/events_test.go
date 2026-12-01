@@ -71,7 +71,11 @@ func TestBackgroundLabelsAreClosed(t *testing.T) {
 			}
 		}
 	}
-	if got := metricFamily(t, metrics, "tnl_ingress_visitor_connections_total").Metric[0].GetCounter().GetValue(); got != 1 {
+	var got float64
+	for _, point := range metricFamily(t, metrics, "tnl_ingress_visitor_connections_total").Metric {
+		got += point.GetCounter().GetValue()
+	}
+	if got != 1 {
 		t.Fatalf("unexpected visitor fallback count=%g", got)
 	}
 }

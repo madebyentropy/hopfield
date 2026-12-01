@@ -87,6 +87,7 @@ func (d *daemon) startControlWorkers(
 	database.Instrument(metrics)
 	metrics.RegisterDatabase(database.PrometheusMetrics)
 	d.start("observe service port capacity", func() error { return maintenance.RunPortPoolMetrics(lifetime, database, metrics) })
+	d.start("observe service connectivity", func() error { return maintenance.RunServiceConnectivityMetrics(lifetime, database, metrics) })
 	d.start("expire service runs", func() error {
 		return maintenance.RunServiceRunCleanup(lifetime, database, metrics)
 	})
