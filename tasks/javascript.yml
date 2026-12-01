@@ -40,6 +40,14 @@ tasks:
     desc: Test the feedback toolbar, Vite playground, and Keepalive page in installed Google Chrome
     cmds:
       - pnpm exec vitest run --config vitest.browser.config.ts
+      - task: toolbar:test
+
+  toolbar:test:
+    desc: Test the embedded feedback toolbar on desktop and touch viewports with Playwright
+    vars:
+      FLAGS: '{{default "" .FLAGS}}'
+    cmds:
+      - pnpm exec playwright test {{.FLAGS}}
 
   toolbar:dev:
     desc: Play with the feedback toolbar using Vite hot reload and local mock feedback

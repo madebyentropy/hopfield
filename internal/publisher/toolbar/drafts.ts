@@ -14,7 +14,6 @@ const reportDraftSchema = z.object({
   text: z.string().check(z.maxLength(4000)),
   target: z.optional(z.object({ anchor: anchorSchema, element: elementSchema })),
   actions: z.array(actionSchema).check(z.maxLength(20)),
-  includeActivity: z.boolean(),
   failures: z.optional(z.array(failureSchema).check(z.maxLength(20))),
   submission: z.optional(z.object({ key: z.string(), input: reportInputSchema })),
 });

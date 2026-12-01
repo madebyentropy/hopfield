@@ -1,4 +1,4 @@
-const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto" });
+const relative = new Intl.RelativeTimeFormat(undefined, { numeric: "auto", style: "narrow" });
 export function relativeTime(at: string): string {
   const seconds = Math.round((Date.parse(at) - Date.now()) / 1000);
   if (Math.abs(seconds) < 60) return "just now";

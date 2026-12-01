@@ -31,8 +31,31 @@ test("transparent roots use the main surface before the device", () => {
   expect(pageAppearance(document)).toBe("dark");
 });
 
-test("a light dark declaration is ambiguous and falls back to the device", () => {
+test("color-scheme takes precedence over theme hints and background guesses", () => {
+  device(true);
+  document.documentElement.dataset.theme = "dark";
+  document.body.style.backgroundColor = "rgb(20,20,20)";
+  document.documentElement.style.colorScheme = "only light";
+  expect(pageAppearance(document)).toBe("light");
+  document.documentElement.style.colorScheme = "dark";
+  document.documentElement.dataset.theme = "light";
+  document.body.style.backgroundColor = "rgb(250,250,250)";
+  device(false);
+  expect(pageAppearance(document)).toBe("dark");
+});
+
+test("a page surface can override the document color-scheme", () => {
+  document.documentElement.style.colorScheme = "light";
+  document.body.style.colorScheme = "dark";
+  expect(pageAppearance(document)).toBe("dark");
+  document.body.innerHTML = '<main style="color-scheme: only light">page</main>';
+  expect(pageAppearance(document)).toBe("light");
+});
+
+test("a light dark declaration uses the device preference before theme guesses", () => {
   document.documentElement.style.colorScheme = "light dark";
+  document.documentElement.dataset.theme = "light";
+  document.body.style.backgroundColor = "rgb(250,250,250)";
   device(true);
   expect(pageAppearance(document)).toBe("dark");
   device(false);

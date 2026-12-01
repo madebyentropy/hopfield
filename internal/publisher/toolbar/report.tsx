@@ -1,157 +1,110 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
-import { Send, Trash2 } from "lucide-preact";
+import { useMutation } from "@tanstack/react-query";
+import { PixelIcon } from "./icon.tsx";
 import { useViewSignal } from "./queries.ts";
 import type { FeedbackAPI } from "./api.ts";
 import type { ReportDraft } from "./drafts.ts";
-import type { Evidence, ReportInput, Thread } from "./model.ts";
-import { EvidenceView } from "./evidence-view.tsx";
+import type { Thread } from "./model.ts";
 import { FeedbackError, safeFeedbackMessage } from "./errors.ts";
+import { Composer } from "./composer.tsx";
 
 export function ReportForm({
   api,
   draft,
   changed,
   saved,
-  discard,
-  browserName,
+  pick,
+  focusRequest,
 }: {
   api: FeedbackAPI;
   draft: ReportDraft;
   changed: (draft: ReportDraft) => void;
   saved: (thread: Thread) => void;
-  discard: () => void;
-  browserName: string;
+  pick: (() => void) | undefined;
+  focusRequest: number;
 }) {
   const signal = useViewSignal();
-  const failures = useQuery({
-    queryKey: ["draft-context", draft.id],
-    queryFn: async ({ signal }) => {
-      const result = await api.evidence(signal);
-      return result;
-    },
-    initialData: draft.failures,
-    enabled: draft.includeActivity && !draft.submission,
-    staleTime: Infinity,
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
-  });
-  const evidence: Evidence = {
-    schema_version: 1,
-    ...(draft.target?.element ? { element: draft.target.element } : {}),
-    actions: draft.includeActivity ? draft.actions : [],
-    failed_requests: draft.includeActivity ? (draft.failures ?? failures.data ?? []) : [],
-  };
   const send = useMutation({
-    mutationFn: ({ input, key }: { input: ReportInput; key: string }) => {
-      if (new TextEncoder().encode(input.text).length > 4000)
+    mutationFn: async () => {
+      if (new TextEncoder().encode(draft.text.trim()).length > 4000)
         throw new FeedbackError("text_too_long");
-      return api.report(input, key, signal);
+      let submission = draft.submission;
+      if (!submission) {
+        // context is best effort; a slow trail must not prevent a comment.
+        const failures =
+          draft.failures ??
+          (await api
+            .evidence(AbortSignal.any([signal, AbortSignal.timeout(1500)]))
+            .catch(() => []));
+        signal.throwIfAborted();
+        submission = {
+          key: crypto.randomUUID(),
+          input: {
+            schema_version: 1,
+            text: draft.text.trim(),
+            page_path: draft.path,
+            page_title: draft.title,
+            ...(draft.target ? { anchor: draft.target.anchor } : {}),
+            evidence: {
+              schema_version: 1,
+              ...(draft.target ? { element: draft.target.element } : {}),
+              actions: draft.actions,
+              failed_requests: failures,
+            },
+          },
+        };
+        changed({ ...draft, failures, submission });
+      }
+      return api.report(submission.input, submission.key, signal);
     },
     onSuccess: (thread) => {
       if (!signal.aborted) saved(thread);
     },
   });
-  const ready =
-    !!draft.text.trim() &&
-    !send.isPending &&
-    (!draft.includeActivity || !!draft.submission || !!draft.failures || failures.isSuccess);
-  function submit(): void {
-    if (!ready) return;
-    const submission = draft.submission ?? {
-      key: crypto.randomUUID(),
-      input: {
-        schema_version: 1 as const,
-        text: draft.text.trim(),
-        page_path: draft.path,
-        page_title: draft.title,
-        ...(draft.target ? { anchor: draft.target.anchor } : {}),
-        evidence,
-      },
-    };
-    changed({ ...draft, failures: failures.data, submission });
-    send.mutate(submission);
-  }
   return (
-    <section aria-label="New feedback">
-      <div class="comment-meta">
-        <strong>{browserName}</strong>
-        <span>{draft.target ? "Pinned comment" : "On this page"}</span>
-      </div>
+    <>
       {draft.target?.anchor.selection && (
-        <blockquote>{draft.target.anchor.selection.text}</blockquote>
+        <blockquote class="draft-quote">{draft.target.anchor.selection.text}</blockquote>
       )}
-      {send.error && <p role="alert">{safeFeedbackMessage(send.error)}</p>}
-      <form
-        onSubmit={(event) => {
-          event.preventDefault();
-          submit();
+      <Composer
+        label="Feedback"
+        placeholder="Leave feedback…"
+        text={draft.text}
+        pending={send.isPending}
+        error={send.error ? safeFeedbackMessage(send.error) : undefined}
+        focusRequest={focusRequest}
+        changed={(text) => {
+          send.reset();
+          changed({ ...draft, text, submission: undefined });
         }}
+        send={() => send.mutate()}
       >
-        <fieldset disabled={send.isPending}>
-          <label>
-            <span class="sr-only">Feedback</span>
-            <textarea
-              autoFocus
-              required
-              maxLength={4000}
-              placeholder="Leave feedback…"
-              value={draft.text}
-              onInput={(event) =>
-                changed({ ...draft, text: event.currentTarget.value, submission: undefined })
-              }
-              onKeyDown={(event) => {
-                if (
-                  event.key === "Enter" &&
-                  (event.metaKey || event.ctrlKey) &&
-                  !event.isComposing
-                ) {
-                  event.preventDefault();
-                  submit();
-                }
-              }}
-            />
-          </label>
-          <EvidenceView evidence={draft.submission?.input.evidence ?? evidence} />
-          <label class="activity-choice">
-            <input
-              type="checkbox"
-              checked={draft.includeActivity}
-              onChange={(event) =>
-                changed({
-                  ...draft,
-                  includeActivity: event.currentTarget.checked,
-                  submission: undefined,
-                })
-              }
-            />
-            Include activity
-          </label>
-          {draft.includeActivity && (
-            <small>
-              Review context before sharing. Labels and paths may contain sensitive text.
-            </small>
-          )}
-          {draft.includeActivity && failures.isPending && <small>Loading request context…</small>}
-          {draft.includeActivity && failures.error && (
-            <p role="status">
-              Request context unavailable.
-              <button type="button" onClick={() => void failures.refetch()}>
-                Retry
-              </button>
-            </p>
-          )}
-          <div class="composer-actions">
-            <button type="button" class="text-button" onClick={discard}>
-              <Trash2 size={14} />
-              Discard
-            </button>
-            <button type="submit" class="primary" disabled={!ready}>
-              <Send size={14} />
-              {send.isPending ? "Sending…" : "Send feedback"}
-            </button>
-          </div>
-        </fieldset>
-      </form>
-    </section>
+        {draft.target ? (
+          <button
+            type="button"
+            class="text-button target-chip"
+            aria-label="Remove selected element"
+            title={draft.target.element.label || "Selected element"}
+            disabled={send.isPending}
+            onClick={() => {
+              send.reset();
+              changed({ ...draft, target: undefined, submission: undefined });
+            }}
+          >
+            <span>{draft.target.element.label || "Selected element"}</span>
+            <PixelIcon name="close" />
+          </button>
+        ) : pick ? (
+          <button
+            type="button"
+            class="text-button pick-element"
+            disabled={send.isPending}
+            onClick={pick}
+          >
+            <PixelIcon name="pick" />
+            Pick element
+          </button>
+        ) : null}
+      </Composer>
+    </>
   );
 }

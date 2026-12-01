@@ -14,9 +14,11 @@ export function usePageFeedback(
   api: FeedbackAPI,
   path: string | undefined,
   state?: "open" | "resolved",
+  enabled = true,
 ) {
   return useInfiniteQuery({
     queryKey: ["feedback-page", path ?? "all-pages", state ?? "all-states"],
+    enabled,
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam, signal }) => {
       const page = state
@@ -28,7 +30,9 @@ export function usePageFeedback(
     getNextPageParam: (page) => page.next_cursor,
     retry: retryFeedback,
     refetchInterval: (query) =>
-      query.state.error instanceof FeedbackError && !query.state.error.retryable ? false : 2000,
+      !enabled || (query.state.error instanceof FeedbackError && !query.state.error.retryable)
+        ? false
+        : 2000,
   });
 }
 

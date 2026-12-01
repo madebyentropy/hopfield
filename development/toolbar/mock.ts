@@ -177,14 +177,27 @@ export function createMockFeedback() {
         });
       }
       if (thread) return json(thread);
+      const order = url.searchParams.get("order") ?? "id";
+      if (order !== "id" && order !== "newest") return json({ error: "invalid order" }, 400);
+      const creation = (id: string) => BigInt(events.get(id)?.[0]?.cursor ?? "0");
+      const before = url.searchParams.get("cursor");
+      if (order === "newest" && before && !threads.has(before))
+        return json({ error: "not found" }, 404);
       const selected = [...threads.values()]
-        .sort((a, b) => a.id.localeCompare(b.id))
+        .sort((a, b) =>
+          order === "newest"
+            ? creation(a.id) > creation(b.id)
+              ? -1
+              : 1
+            : a.id.localeCompare(b.id),
+        )
         .filter(
           (value) =>
             (!url.searchParams.has("path") ||
               value.scope.page_path === url.searchParams.get("path")) &&
             (!url.searchParams.has("state") || value.state === url.searchParams.get("state")) &&
-            (!url.searchParams.has("cursor") || value.id > (url.searchParams.get("cursor") ?? "")),
+            (!before ||
+              (order === "newest" ? creation(value.id) < creation(before) : value.id > before)),
         );
       return json({
         schema_version: 1,

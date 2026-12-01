@@ -6,27 +6,17 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import * as Menu from "@radix-ui/react-dropdown-menu";
-import {
-  Check,
-  EyeOff,
-  LogOut,
-  MessageCircle,
-  MessagesSquare,
-  Monitor,
-  Moon,
-  Sun,
-  UserRound,
-  ArrowLeft,
-} from "lucide-preact";
-import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import logo from "../../browserpage/favicon.svg?raw";
+import { Menu } from "@base-ui/react/menu";
+import { CSPProvider } from "@base-ui/react/csp-provider";
+import { PixelIcon, Wordmark } from "./icon.tsx";
+import { useEffect, useRef, useState } from "preact/hooks";
+import type { ComponentChildren } from "preact";
 import { restoreAnchor, supportedAnchor, type AnchorTarget } from "./anchors.ts";
 import type { FeedbackAPI } from "./api.ts";
 import { FeedbackError } from "./errors.ts";
 import { boundedText, observeActions } from "./evidence.ts";
-import { clearDrafts, loadDrafts, saveDrafts, type Drafts } from "./drafts.ts";
-import { FeedbackList, type ListFilters } from "./list.tsx";
+import { clearDrafts, loadDrafts, saveDrafts, type Drafts, type ReportDraft } from "./drafts.ts";
+import { FeedbackList, FeedbackTabs, type FeedbackStatus } from "./list.tsx";
 import type { Action, Summary } from "./model.ts";
 import { Pins } from "./pins.tsx";
 import { Placement, SelectionHint } from "./placement.tsx";
@@ -35,65 +25,71 @@ import { usePageFeedback } from "./queries.ts";
 import { ReportForm } from "./report.tsx";
 import { ThreadView } from "./thread.tsx";
 import { feedbackSession } from "./session.ts";
-import { useAppearance, type Appearance } from "./theme.ts";
+import { useAppearance } from "./theme.ts";
 
 type Props = { api: FeedbackAPI; document: Document; host: Element };
-type Command = { kind: "placing" | "list" | "report"; id: number };
 type View =
-  | { kind: "closed" | "placing" | "list" | "report" }
-  | { kind: "thread"; thread: Summary };
-const activationKey = "tnl-feedback-active";
-function remembered(document: Document): boolean {
-  try {
-    return document.defaultView?.sessionStorage.getItem(activationKey) === "true";
-  } catch {
-    return false;
-  }
-}
+  | { kind: "placing" | "list" | "compose" }
+  | { kind: "thread"; thread: Summary }
+  | { kind: "group"; ids: string[] };
 
 function FeedbackLayer({ api, document, host }: Props) {
   const client = useQueryClient();
-  const [active, setActive] = useState(() => remembered(document));
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [active, setActive] = useState(false);
   const [blocked, setBlocked] = useState(false);
-  const [command, setCommand] = useState<Command>();
+  const [switching, setSwitching] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
   const launcher = useRef<HTMLButtonElement>(null);
-  const handingOffFocus = useRef(false);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
+  const switchForm = useRef<HTMLFormElement>(null);
   const drafts = useRef(new Map<string, Drafts>());
+  const actions = useRef<Action[]>([{ type: "navigation", path: document.location.pathname }]);
   const previousAccount = useRef<string | undefined>(undefined);
   const logoutGate = useRef(false);
-  const [appearance, changeAppearance] = useAppearance(document, host);
+  useAppearance(document, host);
+  useEffect(
+    () =>
+      observeActions(document, host, (action) => {
+        actions.current = [...actions.current.slice(-19), action];
+      }),
+    [document, host],
+  );
   const session = useQuery({
     queryKey: ["feedback-session"],
     queryFn: async ({ signal }) => {
       const result = await feedbackSession(document, signal);
       signal.throwIfAborted();
-      if (!logoutGate.current) setBlocked(false);
+      if (!logoutGate.current) {
+        setBlocked(false);
+        setSwitching(false);
+      }
       return result;
     },
-    enabled: active && !logoutGate.current,
+    enabled: !logoutGate.current,
     retry: false,
-    refetchInterval: active ? 30_000 : false,
+    refetchInterval: switching ? false : 30_000,
   });
   const account =
     session.data?.signed_in && session.data.identity_id
       ? session.data.service_id + ":" + session.data.identity_id
       : undefined;
   useEffect(() => {
+    const window = document.defaultView;
+    if (!switching || !window) return;
+    const resume = () => {
+      if (!logoutGate.current) void session.refetch();
+    };
+    window.addEventListener("focus", resume);
+    return () => window.removeEventListener("focus", resume);
+  }, [document, switching, session.refetch]);
+  useEffect(() => {
     if (account && previousAccount.current && account !== previousAccount.current) {
       drafts.current.clear();
+      actions.current = [];
       clearDrafts(document);
-      setCommand(undefined);
     }
     if (account) previousAccount.current = account;
   }, [account, document]);
-  useEffect(() => {
-    try {
-      document.defaultView?.sessionStorage.setItem(activationKey, String(active));
-    } catch {
-      /* activation still works without storage */
-    }
-  }, [document, active]);
   useEffect(() => {
     const channel =
       typeof BroadcastChannel === "undefined"
@@ -104,15 +100,16 @@ function FeedbackLayer({ api, document, host }: Props) {
         setBlocked(true);
         drafts.current.clear();
         clearDrafts(document);
-        if (active) void session.refetch();
+        if (!logoutGate.current) void session.refetch();
       };
     return () => channel?.close();
-  }, [document, active]);
-  function forget(): void {
+  }, [document]);
+  function forget() {
+    setAccountOpen(false);
     setBlocked(true);
     drafts.current.clear();
+    actions.current = [];
     clearDrafts(document);
-    setCommand(undefined);
   }
   const logout = useMutation({
     onMutate: () => {
@@ -144,193 +141,160 @@ function FeedbackLayer({ api, document, host }: Props) {
       setBlocked(false);
     },
   });
-  const allowed = active && !blocked && !session.isError && session.data?.read_allowed && account;
-  function choose(kind: Command["kind"]): void {
-    handingOffFocus.current = true;
-    setCommand({ kind, id: Date.now() });
-    setMenuOpen(false);
-  }
+  const allowed = !blocked && !session.isError && session.data?.read_allowed && account;
   const path = document.location.pathname + document.location.search;
   const expired = session.error instanceof FeedbackError && session.error.code === "access_expired";
+  const close = () => setActive(false);
+  const accountName = session.data?.display_name || "Account";
+  const accountMenu = (session.data?.signed_in || expired) && (
+    <Menu.Root modal={false} open={accountOpen} onOpenChange={setAccountOpen}>
+      <Menu.Trigger
+        ref={accountTrigger}
+        type="button"
+        class="text-button account-button"
+        aria-label={`Account: ${accountName}`}
+        title={accountName}
+        disabled={logoutGate.current || switching}
+      >
+        <span class="account-name">{accountName}</span>
+        <PixelIcon name="down" />
+      </Menu.Trigger>
+      <Menu.Portal container={host.shadowRoot ?? (host instanceof HTMLElement ? host : null)}>
+        <Menu.Positioner side="bottom" align="end" sideOffset={4} collisionPadding={12}>
+          <Menu.Popup className="menu surface" finalFocus={accountTrigger}>
+            <Menu.List>
+              <div class="menu-label">
+                Signed in as <strong>{accountName}</strong>
+              </div>
+              <Menu.Separator className="menu-rule" />
+              <Menu.Item
+                onClick={() => {
+                  switchForm.current?.requestSubmit();
+                }}
+              >
+                Switch account
+              </Menu.Item>
+              <Menu.Item onClick={() => logout.mutate()}>Sign out</Menu.Item>
+            </Menu.List>
+          </Menu.Popup>
+        </Menu.Positioner>
+      </Menu.Portal>
+    </Menu.Root>
+  );
   return (
     <>
+      <form
+        ref={switchForm}
+        hidden
+        method="POST"
+        target="_blank"
+        action={"/__tnl/team/switch?return=" + encodeURIComponent(path)}
+        onSubmit={() => {
+          // keep the native form connected while the account menu and its panel are replaced.
+          forget();
+          setSwitching(true);
+          void client.cancelQueries({ queryKey: ["feedback-session"] });
+        }}
+      />
       <div class="toolbar">
-        <Menu.Root
-          open={menuOpen}
-          modal={false}
-          onOpenChange={(open) => {
-            setMenuOpen(open);
-            if (open) setActive(true);
-          }}
+        <button
+          ref={launcher}
+          type="button"
+          class="launcher"
+          aria-label="Open tnl feedback"
+          title="tnl feedback"
+          aria-expanded={active}
+          onClick={() => setActive(!active)}
         >
-          <Menu.Trigger asChild>
-            <button ref={launcher} type="button" class="launcher" aria-label="Open tnl feedback">
-              <span aria-hidden="true" dangerouslySetInnerHTML={{ __html: logo }} />
-            </button>
-          </Menu.Trigger>
-          <Menu.Content
-            className="menu surface"
-            side="top"
-            align="end"
-            sideOffset={12}
-            collisionPadding={12}
-            onCloseAutoFocus={(event) => {
-              if (handingOffFocus.current) {
-                event.preventDefault();
-                handingOffFocus.current = false;
-              }
-            }}
-          >
-            <Menu.Label className="menu-label">tnl feedback</Menu.Label>
-            {session.isPending && (
-              <p role="status" class="menu-message">
-                Checking access…
-              </p>
-            )}
-            {session.error && (
-              <div class="menu-message">
-                <p role="status">
-                  {expired ? "This account cannot access feedback." : "Could not check access."}
-                </p>
-                <button type="button" onClick={() => void session.refetch()}>
-                  Retry
-                </button>
-              </div>
-            )}
-            {!session.isPending && !allowed && !logout.isPending && !logout.error && (
-              <Menu.Item asChild>
-                <a
-                  href={"/__tnl/team/login?return=" + encodeURIComponent(path)}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  <UserRound size={16} />
-                  Sign in to view feedback
-                </a>
-              </Menu.Item>
-            )}
-            {allowed && (
-              <>
-                <Menu.Item
-                  disabled={!session.data?.write_allowed}
-                  onSelect={() => choose("placing")}
-                >
-                  <MessageCircle size={16} />
-                  Comment<kbd>C</kbd>
-                </Menu.Item>
-                <Menu.Item onSelect={() => choose("list")}>
-                  <MessagesSquare size={16} />
-                  Feedback list
-                </Menu.Item>
-                {(drafts.current.get(account)?.report ?? loadDrafts(document, account).report) && (
-                  <Menu.Item onSelect={() => choose("report")}>Resume draft</Menu.Item>
-                )}
-                {!session.data?.write_allowed && (
-                  <p class="menu-message muted">You have read-only feedback access.</p>
-                )}
-              </>
-            )}
-            <Menu.Separator className="menu-separator" />
-            <Menu.Label className="menu-label">Appearance</Menu.Label>
-            <Menu.RadioGroup
-              value={appearance}
-              onValueChange={(value) => {
-                if (value === "system" || value === "light" || value === "dark")
-                  changeAppearance(value);
-              }}
-            >
-              {(
-                [
-                  ["system", Monitor, "System"],
-                  ["light", Sun, "Light"],
-                  ["dark", Moon, "Dark"],
-                ] as const
-              ).map(([value, Icon, label]: readonly [Appearance, typeof Sun, string]) => (
-                <Menu.RadioItem value={value} key={value}>
-                  <Icon size={16} />
-                  {label}
-                  <Menu.ItemIndicator className="menu-check">
-                    <Check size={14} />
-                  </Menu.ItemIndicator>
-                </Menu.RadioItem>
-              ))}
-            </Menu.RadioGroup>
-            <Menu.Separator className="menu-separator" />
-            {(session.data?.signed_in || expired) && (
-              <>
-                <Menu.Label className="menu-label">
-                  {session.data?.display_name ?? "Account"}
-                </Menu.Label>
-                <form
-                  method="POST"
-                  target="_blank"
-                  action={"/__tnl/team/switch?return=" + encodeURIComponent(path)}
-                  onSubmit={forget}
-                >
-                  <Menu.Item asChild>
-                    <button type="submit">
-                      <UserRound size={16} />
-                      Switch account
-                    </button>
-                  </Menu.Item>
-                </form>
-                <Menu.Item
-                  disabled={logout.isPending}
-                  onSelect={(event) => {
-                    event.preventDefault();
-                    logout.mutate();
-                  }}
-                >
-                  <LogOut size={16} />
-                  {logout.isPending ? "Signing out…" : "Sign out"}
-                </Menu.Item>
-              </>
-            )}
-            {logout.error && (
-              <div class="menu-message" role="alert">
-                Could not sign out.
-                <button type="button" onClick={() => logout.mutate()}>
-                  Retry sign out
-                </button>
-              </div>
-            )}
-            <Menu.Item
-              onSelect={() => {
-                setActive(false);
-                setCommand(undefined);
-              }}
-            >
-              <EyeOff size={16} />
-              Hide feedback
-            </Menu.Item>
-          </Menu.Content>
-        </Menu.Root>
+          <Wordmark />
+        </button>
       </div>
-      {allowed && (
+      {allowed ? (
         <AccountFeedback
           key={account}
           api={api}
           document={document}
           host={host}
-          account={account}
-          name={session.data?.display_name ?? ""}
+          open={active}
+          show={() => setActive(true)}
           writable={session.data?.write_allowed === true}
-          command={command}
           fallback={launcher.current ?? host}
           initial={drafts.current.get(account) ?? loadDrafts(document, account)}
+          recentActions={() => actions.current.slice(-20)}
           remember={(value) => {
-            drafts.current.set(account, value);
-            saveDrafts(document, account, value);
+            const kept = {
+              ...value,
+              report: value.report?.text.trim() || value.report?.target ? value.report : undefined,
+            };
+            drafts.current.set(account, kept);
+            saveDrafts(document, account, kept);
           }}
-          accessLost={(hide) => {
-            if (hide) {
-              setBlocked(true);
-              setCommand(undefined);
-              setMenuOpen(true);
-            }
+          close={close}
+          accountMenu={accountMenu}
+          accessLost={() => {
+            setBlocked(true);
             void session.refetch();
           }}
         />
+      ) : (
+        active && (
+          <Popover
+            document={document}
+            fallback={launcher.current ?? host}
+            title="tnl feedback"
+            close={close}
+            layout="list"
+            actions={accountMenu}
+          >
+            <div class="recovery">
+              {logout.isPending ? (
+                <p role="status">Signing out…</p>
+              ) : logout.error ? (
+                <>
+                  <p role="alert">Could not sign out.</p>
+                  <button type="button" onClick={() => logout.mutate()}>
+                    Retry sign out
+                  </button>
+                </>
+              ) : session.isError && !expired ? (
+                <>
+                  <p role="status">Could not check access.</p>
+                  <button type="button" onClick={() => void session.refetch()}>
+                    Retry
+                  </button>
+                </>
+              ) : switching ? (
+                <>
+                  <p role="status">Switching account…</p>
+                  <p class="muted">Finish signing in in the new tab.</p>
+                  <button
+                    type="button"
+                    disabled={session.isFetching}
+                    onClick={() => void session.refetch()}
+                  >
+                    {session.isFetching ? "Checking…" : "Check sign-in"}
+                  </button>
+                </>
+              ) : session.isPending ? (
+                <p role="status">Checking access…</p>
+              ) : (
+                <>
+                  <p>
+                    {expired ? "This account cannot access feedback." : "Sign in to view feedback."}
+                  </p>
+                  <a
+                    class="account-link"
+                    href={"/__tnl/team/login?return=" + encodeURIComponent(path)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Sign in
+                  </a>
+                </>
+              )}
+            </div>
+          </Popover>
+        )
       )}
     </>
   );
@@ -338,45 +302,36 @@ function FeedbackLayer({ api, document, host }: Props) {
 
 function AccountFeedback(
   props: Props & {
-    account: string;
-    name: string;
     writable: boolean;
-    command: Command | undefined;
+    open: boolean;
+    show: () => void;
     fallback: Element;
     initial: Drafts;
     remember: (drafts: Drafts) => void;
-    accessLost: (hide: boolean) => void;
+    accessLost: () => void;
+    close: () => void;
+    accountMenu: ComponentChildren;
+    recentActions: () => Action[];
   },
 ) {
   const notify = useRef(props.accessLost);
   notify.current = props.accessLost;
-  const [client] = useState(
-    () =>
-      new QueryClient({
-        queryCache: new QueryCache({
-          onError: (error) => {
-            if (
-              error instanceof FeedbackError &&
-              (error.code === "sign_in_required" || error.code === "access_expired")
-            )
-              notify.current(true);
-          },
-        }),
-        defaultOptions: {
-          queries: { retry: false, gcTime: 60_000 },
-          mutations: {
-            retry: false,
-            onError: (error) => {
-              if (
-                error instanceof FeedbackError &&
-                (error.code === "sign_in_required" || error.code === "access_expired")
-              )
-                notify.current(error.code === "sign_in_required");
-            },
-          },
-        },
-      }),
-  );
+  const [client] = useState(() => {
+    const onError = (error: Error) => {
+      if (
+        error instanceof FeedbackError &&
+        (error.code === "sign_in_required" || error.code === "access_expired")
+      )
+        notify.current();
+    };
+    return new QueryClient({
+      queryCache: new QueryCache({ onError }),
+      defaultOptions: {
+        queries: { retry: false, gcTime: 60_000 },
+        mutations: { retry: false, onError },
+      },
+    });
+  });
   useEffect(
     () => () => {
       void client.cancelQueries();
@@ -395,79 +350,91 @@ function AuthorizedFeedback({
   api,
   document,
   host,
-  name,
   writable,
-  command,
+  open,
+  show,
   fallback,
   initial,
   remember,
+  close,
+  accountMenu,
+  recentActions,
 }: Parameters<typeof AccountFeedback>[0]) {
   const [path, setPath] = useState(document.location.pathname + document.location.search);
-  const [view, setView] = useState<View>({ kind: "closed" });
+  const [view, setView] = useState<View>({ kind: "list" });
+  const [focusComposer, setFocusComposer] = useState(0);
   const [drafts, setDrafts] = useState(initial);
-  const [filters, setFilters] = useState<ListFilters>({ pages: "current", state: "open" });
-  const actions = useRef<Action[]>([{ type: "navigation", path: document.location.pathname }]);
+  const [status, setStatus] = useState<FeedbackStatus>("open");
+  const positions = useRef({ open: { top: 0 }, resolved: { top: 0 }, group: { top: 0 } });
+  const [restored, setRestored] = useState<string>();
   const client = useQueryClient();
-  const query = usePageFeedback(api, path);
-  const threads = useMemo(
-    () => [
-      ...new Map(
-        (query.data?.pages.flatMap((page) => page.threads) ?? []).map((thread) => [
-          thread.id,
-          thread,
-        ]),
-      ).values(),
-    ],
-    [query.data],
-  );
+  const query = usePageFeedback(api, undefined, status, open);
+  const pageQuery = usePageFeedback(api, path, "open");
+  useEffect(() => {
+    if (pageQuery.hasNextPage && !pageQuery.isFetching && !pageQuery.isError)
+      void pageQuery.fetchNextPage();
+  }, [pageQuery.hasNextPage, pageQuery.isFetching, pageQuery.isError, pageQuery.fetchNextPage]);
+  const pageThreads = [
+    ...new Map(
+      (pageQuery.data?.pages.flatMap((page) => page.threads) ?? []).map((thread) => [
+        thread.id,
+        thread,
+      ]),
+    ).values(),
+  ];
+  const threads = [
+    ...new Map(
+      (query.data?.pages.flatMap((page) => page.threads) ?? []).map((thread) => [
+        thread.id,
+        thread,
+      ]),
+    ).values(),
+  ];
   const current =
     view.kind === "thread"
       ? (threads.find((thread) => thread.id === view.thread.id) ?? view.thread)
       : undefined;
-  const update = (value: Drafts) => {
+  function update(value: Drafts) {
     remember(value);
     setDrafts(value);
+  }
+  const park = () => {
+    close();
   };
   useEffect(() => {
-    if (command)
-      setView({ kind: command.kind === "placing" && drafts.report ? "report" : command.kind });
-  }, [command]);
-  useEffect(
-    () =>
-      observeActions(document, host, (action) => {
-        actions.current = [...actions.current.slice(-19), action];
-      }),
-    [document, host],
-  );
+    if (!open) {
+      setView({ kind: "list" });
+      setFocusComposer(0);
+    }
+  }, [open]);
   useEffect(() => {
     const window = document.defaultView;
     if (!window) return;
-    const check = () => {
-      const next = document.location.pathname + document.location.search;
-      if (next !== path) {
-        setPath(next);
-        setView({ kind: "closed" });
-      }
-    };
-    // history methods do not emit popstate; this small check runs only while active.
+    const check = () => setPath(document.location.pathname + document.location.search);
     const timer = window.setInterval(check, 500);
     window.addEventListener("popstate", check);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener("popstate", check);
     };
-  }, [document, path]);
+  }, [document]);
+  function startComment() {
+    show();
+    setView({ kind: "compose" });
+    setFocusComposer((value) => value + 1);
+  }
   useEffect(() => {
     const key = (event: KeyboardEvent) => {
+      if (!open) return;
       if (event.defaultPrevented || event.isComposing) return;
       if (event.key === "Escape" && view.kind === "placing") {
         event.preventDefault();
-        setView({ kind: "closed" });
+        startComment();
       }
       const target = event.composedPath()[0];
       if (
         target instanceof Element &&
-        target.closest("input,textarea,select,[contenteditable], [role=menu]")
+        target.closest("input,textarea,select,[contenteditable],[role=menu]")
       )
         return;
       if (
@@ -478,152 +445,188 @@ function AuthorizedFeedback({
         writable
       ) {
         event.preventDefault();
-        setView({ kind: drafts.report ? "report" : "placing" });
+        startComment();
       }
     };
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [document, writable, view.kind, drafts.report]);
-  function newDraft(target?: AnchorTarget): void {
+  }, [document, open, writable, view.kind, drafts.report]);
+  function emptyDraft(): ReportDraft {
+    return {
+      id: crypto.randomUUID(),
+      path,
+      title: boundedText(document.title, 256),
+      text: "",
+      actions: recentActions(),
+    };
+  }
+  function picked(target: AnchorTarget) {
+    if (drafts.report && drafts.report.path !== path) return;
     update({
       ...drafts,
       report: {
-        id: crypto.randomUUID(),
-        path,
-        title: boundedText(document.title, 256),
-        text: "",
+        ...(drafts.report ?? emptyDraft()),
         target,
-        actions: actions.current.slice(-20),
-        includeActivity: false,
+        submission: undefined,
       },
     });
-    setView({ kind: "report" });
+    document.getSelection()?.removeAllRanges();
+    startComment();
   }
-  function select(thread: Summary): void {
+  function select(thread: Summary) {
+    show();
+    setFocusComposer(0);
+    setRestored(thread.id);
     setView({ kind: "thread", thread });
     if (thread.scope.page_path === path) {
       const anchor = supportedAnchor(thread.anchor);
-      const element = anchor ? restoreAnchor(document, anchor)?.element : undefined;
-      if (element instanceof HTMLElement) element.scrollIntoView?.({ block: "nearest" });
+      const restored = anchor ? restoreAnchor(document, anchor) : undefined;
+      // native scrolling reveals the target through every nested scroll container.
+      restored?.element.scrollIntoView({
+        block: document.defaultView?.matchMedia("(max-width: 600px)").matches ? "start" : "center",
+        inline: "nearest",
+        behavior: "instant",
+      });
     }
   }
-  const anchor = current?.scope.page_path === path ? supportedAnchor(current.anchor) : undefined;
+  const pinned = [...pageThreads];
+  if (current?.scope.page_path === path && !pinned.some((thread) => thread.id === current.id))
+    pinned.push(current);
   return (
     <>
-      <Pins
-        document={document}
-        threads={
-          current?.scope.page_path === path && !threads.some((thread) => thread.id === current.id)
-            ? [...threads, current]
-            : threads
-        }
-        selectedId={current?.id}
-        select={(id) => {
-          const thread = threads.find((thread) => thread.id === id) ?? current;
-          if (thread) select(thread);
-        }}
-      />
-      {view.kind === "placing" && writable && (
-        <>
-          <div class="placement-instruction surface" role="status">
-            <span>Click anywhere to comment · Esc to cancel</span>
-            <button type="button" onClick={() => newDraft()}>
-              Comment on this page
-            </button>
-          </div>
-          <Placement document={document} host={host} picked={newDraft} />
-          <SelectionHint document={document} picked={newDraft} />
-        </>
-      )}
-      {(view.kind === "list" ||
-        current ||
-        (view.kind === "report" && drafts.report && writable)) && (
-        <Popover
+      {(!open || view.kind !== "placing") && (
+        <Pins
           document={document}
-          anchor={
-            view.kind === "report" && drafts.report?.path === path
+          threads={pinned}
+          selectedId={open ? current?.id : undefined}
+          draft={
+            open && view.kind === "compose" && drafts.report?.path === path
               ? drafts.report.target?.anchor
-              : anchor
+              : undefined
           }
-          fallback={fallback}
-          title={view.kind === "report" ? "New feedback" : current ? "Feedback" : "Feedback list"}
-          close={() => setView({ kind: "closed" })}
-        >
-          {view.kind === "report" && drafts.report && writable && (
-            <>
-              {drafts.report.path !== path && (
-                <p class="muted">
-                  Draft on{" "}
-                  <a href={document.location.origin + drafts.report.path}>{drafts.report.path}</a>
-                </p>
-              )}
-              <ReportForm
-                api={api}
-                draft={drafts.report}
-                changed={(report) => update({ ...drafts, report })}
-                browserName={name}
-                discard={() => {
-                  update({ ...drafts, report: undefined });
-                  setView({ kind: "closed" });
-                }}
-                saved={(thread) => {
-                  update({ ...drafts, report: undefined });
-                  void client.invalidateQueries({ queryKey: ["feedback-page"] });
-                  select(thread);
-                }}
-              />
-            </>
-          )}
-          {current && (
-            <>
-              <button type="button" class="text-button" onClick={() => setView({ kind: "list" })}>
-                <ArrowLeft size={14} />
-                Back to list
-              </button>
-              {current.scope.page_path !== path && (
-                <p class="muted">
-                  On{" "}
-                  <a href={document.location.origin + current.scope.page_path}>
-                    {current.scope.page_title || current.scope.page_path}
-                  </a>
-                </p>
-              )}
-              {anchor && !restoreAnchor(document, anchor) && (
-                <p class="muted">
-                  The element is no longer on this page; the conversation is still here.
-                </p>
-              )}
-              <ThreadView
-                key={current.id}
-                api={api}
-                id={current.id}
-                signedIn={writable}
-                draft={drafts.replies[current.id] ?? { text: "", key: crypto.randomUUID() }}
-                changed={(draft) =>
-                  update({
-                    ...drafts,
-                    replies: {
-                      ...Object.fromEntries(Object.entries(drafts.replies).slice(-9)),
-                      [current.id]: draft,
-                    },
-                  })
-                }
-              />
-            </>
-          )}
-          {view.kind === "list" && (
-            <>
-              <FeedbackList
-                api={api}
-                path={path}
-                filters={filters}
-                changed={setFilters}
-                select={select}
-              />
-            </>
-          )}
-        </Popover>
+          select={(ids) => {
+            const thread = pinned.find((thread) => thread.id === ids[0]);
+            if (ids.length === 1 && thread) select(thread);
+            else {
+              show();
+              setView({ kind: "group", ids });
+            }
+          }}
+        />
       )}
+      {writable && (!drafts.report || drafts.report.path === path) && (
+        <SelectionHint document={document} host={host} picked={picked} selecting={close} />
+      )}
+      {open &&
+        (view.kind === "placing" ? (
+          <>
+            <div class="placement-instruction surface">
+              <span role="status">Pick an element or select text</span>
+              <div class="placement-actions">
+                <button type="button" class="text-button" autoFocus onClick={startComment}>
+                  Cancel
+                </button>
+              </div>
+            </div>
+            <Placement document={document} host={host} picked={picked} />
+          </>
+        ) : current ? (
+          <ThreadView
+            key={current.id}
+            api={api}
+            summary={current}
+            writable={writable}
+            path={path}
+            document={document}
+            fallback={fallback}
+            close={park}
+            back={() => setView({ kind: "list" })}
+            draft={drafts.replies[current.id] ?? { text: "", key: crypto.randomUUID() }}
+            changed={(draft) =>
+              update({
+                ...drafts,
+                replies: {
+                  ...Object.fromEntries(Object.entries(drafts.replies).slice(-9)),
+                  [current.id]: draft,
+                },
+              })
+            }
+          />
+        ) : (
+          <Popover
+            document={document}
+            fallback={fallback}
+            title="tnl feedback"
+            close={park}
+            actions={view.kind !== "compose" ? accountMenu : undefined}
+            layout={view.kind === "compose" ? "compact" : "list"}
+            anchor={
+              view.kind === "compose" && drafts.report?.path === path
+                ? drafts.report.target?.anchor
+                : undefined
+            }
+            pinId={view.kind === "group" ? view.ids[0] : undefined}
+            back={
+              view.kind === "compose" || view.kind === "group"
+                ? () => setView({ kind: "list" })
+                : undefined
+            }
+          >
+            {view.kind === "group" && <p class="group-heading">{view.ids.length} comments here</p>}
+            {view.kind !== "compose" && (
+              <FeedbackTabs
+                grouped={view.kind === "group"}
+                status={status}
+                change={(next) => {
+                  setRestored(undefined);
+                  setStatus(next);
+                }}
+              >
+                <FeedbackList
+                  key={view.kind === "group" ? "group" : status}
+                  query={view.kind === "group" ? pageQuery : query}
+                  threads={
+                    view.kind === "group"
+                      ? pageThreads.filter((thread) => view.ids.includes(thread.id))
+                      : threads
+                  }
+                  resolved={view.kind === "list" && status === "resolved"}
+                  select={select}
+                  restored={restored}
+                  position={positions.current[view.kind === "group" ? "group" : status]}
+                />
+              </FeedbackTabs>
+            )}
+            {writable && (
+              <>
+                {drafts.report && drafts.report.path !== path && (
+                  <a class="page-link draft-page" href={drafts.report.path}>
+                    {drafts.report.title || drafts.report.path}
+                  </a>
+                )}
+                <ReportForm
+                  api={api}
+                  draft={drafts.report ?? emptyDraft()}
+                  focusRequest={focusComposer}
+                  pick={
+                    !drafts.report || drafts.report.path === path
+                      ? () => {
+                          if (!drafts.report) update({ ...drafts, report: emptyDraft() });
+                          setView({ kind: "placing" });
+                        }
+                      : undefined
+                  }
+                  changed={(report) => update({ ...drafts, report })}
+                  saved={(thread) => {
+                    update({ ...drafts, report: undefined });
+                    void client.invalidateQueries({ queryKey: ["feedback-page"] });
+                    select(thread);
+                  }}
+                />
+              </>
+            )}
+          </Popover>
+        ))}
     </>
   );
 }
@@ -643,8 +646,10 @@ export function Toolbar(props: Props) {
     [client],
   );
   return (
-    <QueryClientProvider client={client}>
-      <FeedbackLayer {...props} />
-    </QueryClientProvider>
+    <CSPProvider nonce={props.host.shadowRoot?.querySelector("style")?.nonce}>
+      <QueryClientProvider client={client}>
+        <FeedbackLayer {...props} />
+      </QueryClientProvider>
+    </CSPProvider>
   );
 }

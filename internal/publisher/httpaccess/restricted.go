@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
 const LoginAttemptCookieName = "__Host-tnl-browser-attempt"

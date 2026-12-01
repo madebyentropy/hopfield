@@ -13,7 +13,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/tnldotdev/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/browserpage"
 )
 
 type diagnosticAs struct{ value *Error }

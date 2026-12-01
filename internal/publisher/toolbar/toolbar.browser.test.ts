@@ -1,430 +1,343 @@
-import { writeSync } from "node:fs";
-import { readFile } from "node:fs/promises";
-import { createServer } from "node:http";
-import { chromium, type Browser, type BrowserContext } from "playwright";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import {
+  test,
+  expect,
+  comment,
+  targetAnchor,
+  withinViewport,
+  focusWithin,
+} from "./browser.fixture.ts";
 
-const started = performance.now();
-const counts = {
-  session_responses: 0,
-  page_errors: 0,
-  request_failures: 0,
-  reports: 0,
-  cleanup_errors: 0,
-};
-// write before awaits: a test timeout must not depend on finally or console replay.
-function phase(name: string): void {
-  try {
-    writeSync(
-      2,
-      "toolbar browser fixture " +
-        JSON.stringify({
-          phase: name,
-          elapsed_ms: Math.round(performance.now() - started),
-          ...counts,
-        }) +
-        "\n",
-    );
-  } catch {
-    // a closed diagnostic stream must not replace the test or cleanup failure.
-  }
-}
-
-let browser: Browser | undefined;
-// browser startup gets the existing hook budget, not the behavior test's budget.
-beforeAll(async () => {
-  phase("launch chrome");
-  browser = await chromium.launch({ channel: "chrome", timeout: 30_000 });
-});
-afterAll(async () => {
-  phase("close chrome");
-  try {
-    await browser?.close();
-  } catch (cause) {
-    counts.cleanup_errors++;
-    throw cause;
-  }
-});
-
-test("the committed bundle runs in Shadow DOM under CSP and tracks changing pins", async () => {
-  phase("read committed bundle");
-  const script = await readFile(new URL("./toolbar.js", import.meta.url));
-  let id = "fb_0123456789abcdefghijkl";
-  let messageCount = 12;
-  let cursor = 1;
-  let signedIn = true;
-  const reports: unknown[] = [];
-  // clicking submit must not imply that the asynchronous report was saved.
-  const acceptReport = Promise.withResolvers<void>();
-  const report = {
-    schema_version: 1,
-    id,
-    report: { text: "Use a clearer label", created_at: "2026-10-05T00:00:00Z" },
-    anchor: { schema_version: 1, selectors: ['[data-testid="save"]'], x: 0, y: 0 },
-    scope: { page_path: "/" },
-    evidence: { schema_version: 1, actions: [], failed_requests: [] },
-  };
-  let currentText = report.report.text;
-  let currentAnchor: unknown = report.anchor;
-  let currentEvidence: unknown = report.evidence;
-  const snapshot = () => ({
-    ...report,
-    id,
-    state: "open",
-    message_count: String(messageCount),
-    latest_event_cursor: String(cursor),
-    anchor: currentAnchor,
-    evidence: currentEvidence,
-    report: { ...report.report, text: currentText },
+test("an element comment can be posted, dismissed, reopened, replied to, and resolved", async ({
+  page,
+  feedback,
+}) => {
+  await feedback.open();
+  await feedback.openList();
+  const input = page.getByRole("textbox", { name: "Feedback", exact: true });
+  const text = "Keep the preview open after publishing.";
+  await test.step("pick an element without activating the app", async () => {
+    await input.fill(text);
+    await page.getByRole("button", { name: "Pick element" }).click();
+    await page.getByRole("button", { name: "Publish preview", exact: true }).click();
+    await expect(page.locator("#target")).not.toHaveAttribute("data-clicks");
+    await expect(page.locator(".draft-pin")).toBeVisible();
+    await expect(input).toHaveValue(text);
+    await withinViewport(page.getByRole("dialog"), page);
   });
-  const server = createServer((request, response) => {
-    const url = new URL(request.url ?? "/", "http://localhost");
-    // matches the browser status responses in ../httpaccess/browser.go.
-    if (url.pathname === "/__tnl/feedback/session" && request.method === "GET") {
-      response.setHeader("Content-Type", "application/json");
-      response.end(
-        JSON.stringify({
-          signed_in: signedIn,
-          service_id: "svc_0123456789abcdefghijkl",
-          read_allowed: signedIn,
-          write_allowed: signedIn,
-          ...(signedIn ? { display_name: "Sam", identity_id: "sam" } : {}),
-        }) + "\n",
-      );
-      return;
-    }
-    if (url.pathname === "/__tnl/feedback/toolbar.fixture.js") {
-      response.setHeader("Content-Type", "text/javascript");
-      response.end(script);
-      return;
-    }
-    if (url.pathname.startsWith("/__tnl/feedback")) {
-      response.setHeader("Content-Type", "application/json");
-      if (request.method === "POST") {
-        const chunks: Buffer[] = [];
-        request.on("data", (chunk: Buffer) => chunks.push(chunk));
-        request.on("end", async () => {
-          phase("report handler awaits acceptance");
-          await acceptReport.promise;
-          const input: unknown = JSON.parse(Buffer.concat(chunks).toString());
-          if (
-            url.pathname === "/__tnl/feedback" &&
-            typeof input === "object" &&
-            input !== null &&
-            "text" in input &&
-            typeof input.text === "string"
-          ) {
-            reports.push(input);
-            counts.reports = Math.min(1000, counts.reports + 1);
-            id = "fb_1123456789abcdefghijkl";
-            messageCount = 1;
-            cursor++;
-            currentText = input.text;
-            currentAnchor = "anchor" in input ? input.anchor : undefined;
-            currentEvidence = "evidence" in input ? input.evidence : report.evidence;
-            response.end(JSON.stringify(snapshot()));
-            return;
-          }
-          response.writeHead(400).end();
-        });
-      } else if (url.pathname.endsWith("/events"))
-        response.end(
-          JSON.stringify({ schema_version: 1, events: [], event_cursor: String(cursor) }),
-        );
-      else if (url.pathname.endsWith(id)) response.end(JSON.stringify(snapshot()));
-      else if (url.pathname.endsWith("/evidence"))
-        response.end(JSON.stringify({ schema_version: 1, failed_requests: [] }));
-      else
-        response.end(
-          JSON.stringify({
-            schema_version: 1,
-            threads: [snapshot()],
-            event_cursor: String(cursor),
-          }),
-        );
-      return;
-    }
-    response.setHeader("Content-Type", "text/html; charset=utf-8");
-    response.setHeader(
-      "Content-Security-Policy",
-      "default-src 'none'; script-src 'nonce-toolbar-test'; style-src 'nonce-toolbar-test'; font-src 'self'; connect-src 'self'",
-    );
-    response.end(
-      `<!doctype html><html><head><style nonce="toolbar-test">body{height:3000px}#app{margin-top:250px}</style><script type="module" nonce="toolbar-test" src="/__tnl/feedback/toolbar.fixture.js"></script></head><body><div id="app"><button data-testid="save">Save</button><p id="intro">A🙂 <strong>world</strong> end</p></div></body></html>`,
-    );
+  const saved = feedback.hold(
+    (request) =>
+      request.method() === "POST" && new URL(request.url()).pathname === "/__tnl/feedback",
+  );
+  await test.step("wait for server acceptance before showing the thread", async () => {
+    await page.getByRole("button", { name: "Send feedback" }).click();
+    await saved.entered;
+    await expect(input).toHaveValue(text);
+    await expect(page.getByRole("heading", { name: text })).toHaveCount(0);
+    saved.release();
+    await expect(page.getByRole("heading", { name: text })).toBeVisible();
+    const posts = feedback.requests.filter((request) => request.method === "POST");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body).toMatchObject({
+      text,
+      anchor: { selectors: expect.arrayContaining(["#target"]) },
+    });
   });
-  phase("listen on loopback");
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  let context: BrowserContext | undefined;
-  const failures: unknown[] = [];
-  try {
-    if (!browser) throw new Error("missing browser fixture process");
-    const address = server.address();
-    if (!address || typeof address === "string")
-      throw new Error("missing browser fixture listener");
-    phase("create page");
-    context = await browser.newContext();
-    const page = await context.newPage();
-    page.setDefaultTimeout(5000);
-    const errors: string[] = [];
-    let sessionResponseIsJSON = false;
-    page.on("response", (response) => {
-      if (
-        response.request().method() === "GET" &&
-        new URL(response.url()).pathname === "/__tnl/feedback/session"
-      ) {
-        counts.session_responses = Math.min(1000, counts.session_responses + 1);
-        sessionResponseIsJSON =
-          response.status() === 200 && response.headers()["content-type"] === "application/json";
-      }
-    });
-    page.on("pageerror", () => {
-      counts.page_errors = Math.min(1000, counts.page_errors + 1);
-      if (errors.length < 1000) errors.push("page error");
-    });
-    page.on("requestfailed", () => {
-      counts.request_failures = Math.min(1000, counts.request_failures + 1);
-    });
-    phase("navigate to fixture");
-    await page.goto("http://127.0.0.1:" + address.port);
-    const launcher = page.getByRole("button", { name: "Open tnl feedback" });
-    await launcher.click();
-    const pin = page.getByRole("button", { name: /^Show pinned feedback/ });
-    phase("wait for initial pin");
-    await expect.poll(() => pin.count()).toBe(1);
-    phase("read initial pin badge");
-    expect(await pin.textContent()).toBe("9+");
-    phase("hover pin");
-    await pin.hover();
-    expect(await page.getByRole("dialog").count()).toBe(0);
-    await expect.poll(() => page.locator(".highlight").count()).toBeGreaterThan(0);
-    phase("open feedback list");
-    await page.getByRole("menuitem", { name: "Feedback list", exact: true }).click();
-    phase("wait for feedback list");
-    await page.getByRole("dialog", { name: "Feedback list", exact: true }).waitFor();
-    phase("read list position");
-    expect(
-      await page
-        .getByRole("dialog", { name: "Feedback list", exact: true })
-        .evaluate((node) =>
-          node.parentElement ? getComputedStyle(node.parentElement).position : undefined,
-        ),
-    ).toBe("fixed");
-    phase("read list border radius");
-    expect(
-      await page
-        .getByRole("dialog", { name: "Feedback list", exact: true })
-        .evaluate((node) => getComputedStyle(node).borderRadius),
-    ).toBe("12px");
-    phase("read list shadow");
-    expect(
-      await page
-        .getByRole("dialog", { name: "Feedback list", exact: true })
-        .evaluate((node) => getComputedStyle(node).boxShadow),
-    ).not.toBe("none");
-    expect(
-      await page.evaluate(() =>
-        performance.getEntriesByType("resource").some((entry) => entry.name.endsWith(".woff2")),
-      ),
-    ).toBe(false);
-    phase("read pin bounds");
-    const before = await pin.boundingBox();
-    phase("scroll page");
-    await page.evaluate(() => window.scrollBy(0, 20));
-    phase("wait for scrolled pin");
-    await expect
-      .poll(async () => (await pin.boundingBox())?.y)
-      .toBe(Math.max(0, (before?.y ?? 0) - 20));
-    phase("rename app button");
-    await page.getByRole("button", { name: "Save", exact: true }).evaluate((node) => {
-      node.textContent = "Changed";
-    });
-    phase("wait for pin after rename");
-    await expect.poll(() => pin.count()).toBe(1);
-    phase("close feedback list");
+  const pin = page.getByRole("button", { name: "Show pinned feedback: " + text });
+  await test.step("dismiss and reopen from the persistent pin", async () => {
     await page.getByRole("button", { name: "Close feedback" }).click();
-    const app = page.getByRole("button", { name: "Changed", exact: true });
-    phase("observe app activation");
-    await app.evaluate((node) =>
-      node.addEventListener("click", () => node.setAttribute("data-activated", "true")),
-    );
-    phase("enter placement mode");
-    await launcher.click();
-    await page.getByRole("menuitem", { name: /Comment/ }).click();
-    phase("click app button");
-    await app.click();
-    phase("wait for placement composer");
-    await page.getByRole("textbox", { name: /^feedback$/i }).waitFor();
-    phase("check app click interception");
-    expect(await app.getAttribute("data-activated")).toBeNull();
-    phase("cancel placement composer");
-    await page.getByRole("button", { name: "Discard" }).click();
-    await launcher.click();
-    await page.getByRole("menuitem", { name: /Comment/ }).click();
-    phase("select fixture text");
-    await page.evaluate(() => {
-      const start = document.querySelector("#intro")?.firstChild;
-      const end = document.querySelector("#intro strong")?.firstChild;
-      if (!start || !end) throw new Error("selection fixture missing");
-      const range = document.createRange();
-      range.setStart(start, 1);
-      range.setEnd(end, 5);
-      document.getSelection()?.removeAllRanges();
-      document.getSelection()?.addRange(range);
-    });
-    phase("wait for selection hint");
-    await page.locator(".selection-hint").waitFor();
-    phase("read selected text");
-    expect(await page.evaluate(() => document.getSelection()?.toString())).toBe("🙂 world");
-    phase("open selection composer");
-    await page.locator(".selection-hint").click();
-    phase("fill selection report");
-    await page.getByRole("textbox", { name: /^feedback$/i }).fill("A text selection suggestion");
-    phase("send selection report");
-    await page.getByRole("button", { name: /^send feedback$/i }).click();
-    phase("release report acceptance");
-    acceptReport.resolve();
-    phase("wait for saved report");
-    await page.getByRole("heading", { name: "A text selection suggestion" }).waitFor();
-    expect(reports).toHaveLength(1);
-    phase("wait for initial highlights");
-    await expect.poll(() => page.locator(".highlight").count()).toBeGreaterThan(0);
-    phase("count initial highlights");
-    const rectangles = await page.locator(".highlight").count();
-    phase("wrap selected text");
-    await page.locator("#intro").evaluate((node) => {
-      if (node instanceof HTMLElement) {
-        node.style.width = "20px";
-        node.style.overflowWrap = "anywhere";
-      }
-    });
-    phase("wait for wrapped highlights");
-    await expect.poll(() => page.locator(".highlight").count()).toBeGreaterThan(rectangles);
-    phase("change selected text");
-    await page.locator("#intro strong").evaluate((node) => {
-      if (node.firstChild) node.firstChild.textContent = "Xworld";
-    });
-    phase("wait for changed highlight");
-    await expect.poll(() => page.locator(".highlight.changed").count()).toBeGreaterThan(0);
-    phase("read original quote");
-    expect(await page.locator("blockquote").textContent()).toContain("🙂 world");
-    phase("remove selection endpoint");
-    await page.locator("#intro strong").evaluate((node) => node.remove());
-    phase("wait for highlights to disappear");
-    await expect.poll(() => page.locator(".highlight").count()).toBe(0);
-    phase("wait for final pin");
-    await expect.poll(() => pin.count()).toBe(1);
-    phase("check mobile dialog focus under CSP");
-    await page.getByRole("button", { name: "Close feedback" }).click();
-    await page.setViewportSize({ width: 390, height: 844 });
-    await launcher.focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("menuitem", { name: "Feedback list" }).click();
-    const dialog = page.getByRole("dialog", { name: "Feedback list" });
-    await dialog.waitFor();
-    await expect
-      .poll(() => dialog.evaluate((node) => node.getRootNode() instanceof ShadowRoot))
-      .toBe(true);
-    for (let index = 0; index < 8; index++) {
-      await page.keyboard.press("Tab");
-      expect(
-        await dialog.evaluate((node) => {
-          const root = node.getRootNode();
-          return (
-            root instanceof ShadowRoot && !!root.activeElement && node.contains(root.activeElement)
-          );
-        }),
-      ).toBe(true);
-    }
-    await page.keyboard.press("Escape");
-    await dialog.waitFor({ state: "detached" });
-    await expect
-      .poll(() =>
-        launcher.evaluate((node) => {
-          const root = node.getRootNode();
-          return root instanceof ShadowRoot && root.activeElement === node;
-        }),
-      )
-      .toBe(true);
-    expect(errors).toEqual([]);
-    expect(counts.session_responses).toBeGreaterThan(0);
-    // the real consumer renders sign-in only after parsing a valid signed-out response.
-    signedIn = false;
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(pin).toBeVisible();
+    await expect(pin).toBeFocused();
     await page.reload();
-    await launcher.click();
-    phase("wait for parsed signed-out session");
-    await expect
-      .poll(() =>
-        page.getByRole("menuitem", { name: "Sign in to view feedback", exact: true }).count(),
-      )
-      .toBe(1);
-    expect(sessionResponseIsJSON).toBe(true);
-    expect(await pin.count()).toBe(0);
-    phase("check menu keyboard order and appearance overrides");
-    await expect
-      .poll(() =>
-        page.getByRole("menu").evaluate((node) => {
-          const root = node.getRootNode();
-          return root instanceof ShadowRoot && root.activeElement === node;
-        }),
-      )
-      .toBe(true);
-    await page.keyboard.press("Escape");
-    const focusedLabel = () =>
-      page.evaluate(() =>
-        document
-          .querySelector("[data-tnl-feedback]")
-          ?.shadowRoot?.activeElement?.textContent?.trim(),
-      );
-    await page.getByRole("menu").waitFor({ state: "detached" });
-    await expect.poll(focusedLabel).toBe("tnl");
-    await page.keyboard.press("Enter");
-    await expect.poll(focusedLabel).toBe("Sign in to view feedback");
-    await page.keyboard.press("ArrowDown");
-    await expect.poll(focusedLabel).toBe("System");
-    await page.keyboard.press("d");
-    await expect.poll(focusedLabel).toBe("Dark");
-    await page.keyboard.press("Enter");
-    const appearance = () => page.locator("[data-tnl-feedback]").getAttribute("data-appearance");
-    await expect.poll(appearance).toBe("dark");
-    await page.evaluate(() => {
-      document.documentElement.dataset.theme = "light";
-    });
-    await expect.poll(appearance).toBe("dark");
-    await launcher.click();
-    await page.getByRole("menuitemradio", { name: "System" }).click();
-    await expect.poll(appearance).toBe("light");
-    await page.evaluate(() => {
-      document.documentElement.dataset.theme = "dark";
-    });
-    await expect.poll(appearance).toBe("dark");
-    expect(errors).toEqual([]);
-  } catch (cause) {
-    failures.push(cause);
-  } finally {
-    phase("release report for cleanup");
-    acceptReport.resolve();
-    phase("close browser context");
-    try {
-      await context?.close();
-    } catch (cause) {
-      counts.cleanup_errors++;
-      failures.push(cause);
-    }
-    phase("close fixture server");
-    try {
-      await new Promise<void>((resolve, reject) =>
-        server.close((error) => (error ? reject(error) : resolve())),
-      );
-    } catch (cause) {
-      counts.cleanup_errors++;
-      failures.push(cause);
-    }
-    phase("cleanup complete");
+    await pin.click();
+    await expect(page.getByRole("heading", { name: text })).toBeVisible();
+    await withinViewport(page.getByRole("dialog"), page);
+  });
+  await test.step("reply and preserve the conversation through resolution", async () => {
+    await page.getByRole("textbox", { name: "Reply", exact: true }).fill("Agreed. Keep it open.");
+    await page.getByRole("button", { name: "Send reply" }).click();
+    await expect(page.getByRole("list", { name: "History" })).toContainText(
+      "Agreed. Keep it open.",
+    );
+    await expect(page.getByRole("textbox", { name: "Reply", exact: true })).toHaveValue("");
+    await page.getByRole("button", { name: "Resolve", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Reopen", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Back to list" }).click();
+    await expect(page.getByRole("button", { name: "View " + text })).toHaveCount(0);
+    await page.getByRole("tab", { name: "Resolved", exact: true }).click();
+    await page.getByRole("button", { name: "View " + text }).click();
+    await expect(page.getByRole("list", { name: "History" })).toContainText(
+      "Agreed. Keep it open.",
+    );
+    await page.getByRole("button", { name: "Reopen", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Resolve", exact: true })).toBeEnabled();
+    await page.getByRole("button", { name: "Back to list" }).click();
+    await page.getByRole("tab", { name: "Open", exact: true }).click();
+    await expect(page.getByRole("button", { name: "View " + text })).toBeVisible();
+  });
+});
+
+test("a failed response retries the frozen report once without duplicating the comment", async ({
+  page,
+  feedback,
+}) => {
+  feedback.loseNextReportResponse = true;
+  await feedback.open();
+  await feedback.openList();
+  const input = page.getByRole("textbox", { name: "Feedback", exact: true });
+  await input.fill("A durable comment");
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await expect(input).toHaveValue("A durable comment");
+  await page.getByRole("button", { name: "Send feedback" }).click();
+  await expect(page.getByRole("heading", { name: "A durable comment" })).toBeVisible();
+  const posts = feedback.requests.filter((request) => request.method === "POST");
+  expect(posts).toHaveLength(2);
+  expect(posts[0]?.key).toBeTruthy();
+  expect(posts[1]).toEqual(posts[0]);
+  expect(feedback.threads.size).toBe(1);
+});
+
+test("drafts survive dismissal and reload without submitting", async ({ page, feedback }) => {
+  await feedback.open();
+  await feedback.openList();
+  const input = page.getByRole("textbox", { name: "Feedback", exact: true });
+  await input.fill("Still thinking");
+  await page.getByRole("button", { name: "Pick element" }).click();
+  await page.getByRole("button", { name: "Publish preview", exact: true }).click();
+  await page.getByRole("button", { name: "Remove selected element" }).click();
+  await expect(page.locator(".draft-pin")).toHaveCount(0);
+  await expect(input).toHaveValue("Still thinking");
+  await page.getByRole("button", { name: "Close feedback" }).click();
+  await feedback.openList();
+  await expect(input).toHaveValue("Still thinking");
+  await page.reload();
+  await feedback.openList();
+  await expect(input).toHaveValue("Still thinking");
+  expect(feedback.requests.filter((request) => request.method === "POST")).toEqual([]);
+});
+
+test("tabs preserve separate scroll positions and the composer through a slow response", async ({
+  page,
+  feedback,
+}) => {
+  feedback.seed(
+    ...Array.from({ length: 20 }, (_, index) => comment(index, `Open comment ${index}`)),
+  );
+  feedback.seed(
+    ...Array.from({ length: 20 }, (_, index) => ({
+      ...comment(100 + index, `Resolved comment ${index}`),
+      state: "resolved" as const,
+    })),
+  );
+  const response = feedback.hold(
+    (request) => new URL(request.url()).searchParams.get("state") === "resolved",
+  );
+  await feedback.open();
+  await feedback.openList();
+  const input = page.getByRole("textbox", { name: "Feedback", exact: true });
+  await input.fill("Keep this draft");
+  const dialog = page.getByRole("dialog");
+  const bounds = await dialog.boundingBox();
+  const composer = await input.boundingBox();
+  const list = page.getByRole("region", { name: "Feedback list" });
+  await page
+    .getByRole("button", { name: "View Open comment 0", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  const openTop = await list.evaluate((node) => node.scrollTop);
+  await page.getByRole("tab", { name: "Resolved" }).click();
+  await response.entered;
+  await expect(list).toHaveAttribute("aria-busy", "true");
+  await expect(page.locator(".feedback-row")).toHaveCount(0);
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  expect(await input.boundingBox()).toEqual(composer);
+  response.release();
+  await page
+    .getByRole("button", { name: "View Resolved comment 5", exact: true })
+    .scrollIntoViewIfNeeded();
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+  const resolvedTop = await list.evaluate((node) => node.scrollTop);
+  const open = page.getByRole("tab", { name: "Open", exact: true });
+  const resolved = page.getByRole("tab", { name: "Resolved", exact: true });
+  await open.click();
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(openTop);
+  await open.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(resolved).toBeFocused();
+  await expect(resolved).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tabpanel", { name: "Resolved" })).toBeVisible();
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(resolvedTop);
+  await page.keyboard.press("Home");
+  await expect(open).toBeFocused();
+  await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBe(openTop);
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  expect(await input.boundingBox()).toEqual(composer);
+  await expect(input).toHaveValue("Keep this draft");
+});
+
+test("the account menu dismisses with Escape and keeps the list and draft in place", async ({
+  page,
+  feedback,
+}) => {
+  await feedback.open();
+  await feedback.openList();
+  const dialog = page.getByRole("dialog");
+  const input = page.getByRole("textbox", { name: "Feedback", exact: true });
+  await input.fill("Keep this draft");
+  const bounds = await dialog.boundingBox();
+  const account = page.getByRole("button", { name: "Account: Sam" });
+  await account.click();
+  await withinViewport(page.getByRole("menu"), page);
+  // exercise immediate dismissal too, before the menu's focus scope may settle.
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(account).toBeFocused();
+  await expect(input).toHaveValue("Keep this draft");
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Switch account" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("menuitem", { name: "Sign out", exact: true })).toBeFocused();
+  await page.keyboard.press("s");
+  await expect(page.getByRole("menuitem", { name: "Switch account" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(account).toBeFocused();
+  await expect(dialog).toBeVisible();
+});
+
+test("sign-out hides private feedback immediately without resizing the panel", async ({
+  page,
+  feedback,
+}) => {
+  feedback.seed(comment(1, "Private feedback", targetAnchor));
+  const logout = feedback.hold(
+    (request) => new URL(request.url()).pathname === "/__tnl/team/logout",
+  );
+  await feedback.open();
+  await feedback.openList();
+  await page.getByRole("textbox", { name: "Feedback", exact: true }).fill("Private draft");
+  const bounds = await page.getByRole("dialog").boundingBox();
+  await page.getByRole("button", { name: "Account: Sam" }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await logout.entered;
+  await expect(page.getByText("Signing out…", { exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Feedback list" })).toHaveCount(0);
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await expect.poll(() => page.getByRole("dialog").boundingBox()).toEqual(bounds);
+  logout.release();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect.poll(() => page.getByRole("dialog").boundingBox()).toEqual(bounds);
+  await page.reload();
+  await page.getByRole("button", { name: "Open tnl feedback" }).click();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+  await expect(page.locator(".pin")).toHaveCount(0);
+});
+
+test("switching accounts opens sign-in and clears the old account's draft", async ({
+  page,
+  feedback,
+}) => {
+  await feedback.open();
+  await feedback.openList();
+  await page.getByRole("textbox", { name: "Feedback", exact: true }).fill("Sam's draft");
+  await page.getByRole("button", { name: "Account: Sam" }).click();
+  const popupReady = page.waitForEvent("popup");
+  await page.getByRole("menuitem", { name: "Switch account" }).click();
+  const popup = await popupReady;
+  await expect(popup.getByRole("button", { name: "Open tnl feedback" })).toBeVisible();
+  await expect(page.getByText("Switching account…", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Check sign-in" }).click();
+  await expect(page.getByRole("button", { name: "Account: Alex" })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Feedback", exact: true })).toHaveValue("");
+  await popup.close();
+});
+
+test("failed sign-out keeps recovery visible and private feedback hidden", async ({
+  page,
+  feedback,
+}) => {
+  feedback.seed(comment(1, "Private feedback", targetAnchor));
+  await page.route("**/__tnl/team/logout", (route) => route.fulfill({ status: 503 }));
+  await feedback.open();
+  await feedback.openList();
+  await page.getByRole("button", { name: "Account: Sam" }).click();
+  await page.getByRole("menuitem", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Retry sign out" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Feedback list" })).toHaveCount(0);
+  await expect(page.locator(".pin")).toHaveCount(0);
+  await page.unroute("**/__tnl/team/logout");
+  await page.getByRole("button", { name: "Retry sign out" }).click();
+  await expect(page.getByRole("link", { name: "Sign in", exact: true })).toBeVisible();
+});
+
+test("Shadow DOM keyboard focus and the mobile composer stay usable under CSP", async ({
+  page,
+  feedback,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await feedback.open();
+  const launcher = page.getByRole("button", { name: "Open tnl feedback" });
+  await launcher.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeFocused();
+  for (let index = 0; index < 3; index++) {
+    await page.keyboard.press("Tab");
+    await focusWithin(dialog);
   }
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1)
-    throw new AggregateError(failures, "browser fixture and cleanup failed", {
-      cause: failures[0],
-    });
+  await page.getByRole("textbox", { name: "Feedback", exact: true }).fill("Mobile draft");
+  // headless Chrome has no OS keyboard; deliver the visual viewport event it produces.
+  await page.evaluate(() => {
+    if (!visualViewport) throw new Error("missing visual viewport");
+    Object.defineProperty(visualViewport, "height", { configurable: true, value: 480 });
+    visualViewport.dispatchEvent(new Event("resize"));
+  });
+  const send = page.getByRole("button", { name: "Send feedback" });
+  await expect
+    .poll(async () => {
+      const box = await send.boundingBox();
+      return !!box && box.y + box.height <= 480;
+    })
+    .toBe(true);
+  const box = await send.boundingBox();
+  expect(box && box.y + box.height).toBeLessThanOrEqual(480);
+  expect(box?.height).toBeGreaterThanOrEqual(44);
+  await page.evaluate(() => {
+    if (visualViewport) {
+      Reflect.deleteProperty(visualViewport, "height");
+      visualViewport.dispatchEvent(new Event("resize"));
+    }
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(launcher).toBeFocused();
+  expect(
+    await page.evaluate(() =>
+      performance.getEntriesByType("resource").some((entry) => entry.name.endsWith(".woff2")),
+    ),
+  ).toBe(false);
+});
+
+test("page appearance and reduced motion apply to the toolbar", async ({ page, feedback }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await feedback.open();
+  await feedback.openList();
+  const host = page.locator("[data-tnl-feedback]");
+  for (const theme of ["dark", "light"]) {
+    await page.evaluate((theme) => {
+      document.documentElement.dataset.theme = theme;
+    }, theme);
+    await expect(host).toHaveAttribute("data-appearance", theme);
+    await withinViewport(page.getByRole("dialog"), page);
+  }
+  await page.evaluate(() => {
+    document.documentElement.dataset.theme = "dark";
+    document.documentElement.style.colorScheme = "only light";
+  });
+  await expect(host).toHaveAttribute("data-appearance", "light");
+  await expect(page.locator(".feedback-list")).toHaveCSS("animation-name", "none");
+  await expect(page.getByRole("dialog")).toHaveCSS("border-top-left-radius", "4px");
+  await expect(page.getByRole("dialog")).not.toHaveCSS("box-shadow", "none");
 });

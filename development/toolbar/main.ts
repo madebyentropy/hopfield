@@ -2,7 +2,11 @@ import { h, render } from "preact";
 import { createFeedbackAPI } from "../../internal/publisher/toolbar/api.ts";
 import { Toolbar } from "../../internal/publisher/toolbar/toolbar.tsx";
 import styles from "../../internal/publisher/toolbar/toolbar.css?raw";
-import "./page.css";
+import { App } from "./app.tsx";
+
+const app = document.getElementById("app");
+if (!app) throw new Error("missing demo app root");
+render(h(App, {}), app);
 
 const host = document.createElement("div");
 host.setAttribute("data-tnl-feedback", "");
@@ -20,30 +24,6 @@ function mount(component: typeof Toolbar): void {
 }
 mount(Toolbar);
 
-const controller = new AbortController();
-function click(id: string, action: () => void): void {
-  document.getElementById(id)?.addEventListener("click", action, { signal: controller.signal });
-}
-click("reset", () => {
-  void fetch("/__playground/reset", { method: "POST" }).then(() => location.reload());
-});
-click("publish-preview", () => {
-  const status = document.getElementById("preview-status");
-  if (status) status.textContent = "Preview published. Try leaving feedback on this button.";
-});
-click("move-card", () => {
-  const card = document.getElementById("preview-card");
-  if (card) card.style.order = card.style.order === "1" ? "0" : "1";
-});
-click("hide-card", () => {
-  const card = document.getElementById("preview-card");
-  const button = document.getElementById("hide-card");
-  if (card && button) {
-    card.hidden = !card.hidden;
-    button.textContent = card.hidden ? "Show card" : "Hide card";
-  }
-});
-
 if (import.meta.hot) {
   import.meta.hot.on("toolbar:styles", (css: unknown) => {
     if (typeof css === "string") style.textContent = css;
@@ -52,7 +32,7 @@ if (import.meta.hot) {
     if (module) mount(module.Toolbar);
   });
   import.meta.hot.dispose(() => {
-    controller.abort();
+    render(null, app);
     render(null, content);
     host.remove();
   });

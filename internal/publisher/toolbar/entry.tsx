@@ -1,5 +1,4 @@
 import { render } from "preact";
-import { setNonce } from "get-nonce";
 import { createFeedbackAPI } from "./api.ts";
 import { Toolbar } from "./toolbar.tsx";
 import styles from "./toolbar.css";
@@ -13,8 +12,6 @@ if (!document.querySelector("[data-tnl-feedback]")) {
   style.nonce =
     document.querySelector<HTMLScriptElement>('script[src^="/__tnl/feedback/toolbar."]')?.nonce ??
     "";
-  // radix's modal scroll lock emits a style tag in the document head.
-  setNonce(style.nonce);
   style.textContent = styles;
   const content = document.createElement("div");
   root.append(style, content);

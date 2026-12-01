@@ -77,20 +77,26 @@ function appButton(): HTMLButtonElement {
   document.body.append(button);
   return button;
 }
+async function settledPanel(): Promise<void> {
+  // the session check replaces the recovery panel; wait for the new focus scope.
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
+}
 async function openDraft(
   user: ReturnType<typeof userEvent.setup>,
   element: Element,
 ): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await user.click(await screen.findByRole("menuitem", { name: /Comment/ }));
+  const input = await screen.findByRole("textbox", { name: "Feedback" });
+  await settledPanel();
+  await user.click(input);
+  await user.click(screen.getByRole("button", { name: "Pick element" }));
   await user.click(element);
   await screen.findByRole("textbox", { name: "Feedback" });
 }
 async function openThread(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Feedback list" }));
   await user.click(await screen.findByRole("button", { name: `View ${report.report.text}` }));
-  await screen.findByRole("button", { name: "Resolve" });
+  await screen.findByRole("heading", { name: report.report.text });
 }
 beforeEach(() => {
   sessionStorage.clear();
@@ -119,7 +125,7 @@ afterEach(() => {
   focusManager.setFocused(undefined);
 });
 
-test("inactive feedback makes no session or feedback requests", async () => {
+test("closed feedback loads page annotations and fences them when access changes", async () => {
   sessionStorage.clear();
   const channels: { onmessage: (() => void) | null }[] = [];
   vi.stubGlobal(
@@ -140,18 +146,58 @@ test("inactive feedback makes no session or feedback requests", async () => {
       }),
   );
   const { user } = mount(api);
-  act(() => channels.at(-1)?.onmessage?.());
-  expect(fetch).not.toHaveBeenCalled();
-  expect(api.list).not.toHaveBeenCalled();
+  await waitFor(() =>
+    expect(api.list).toHaveBeenCalledWith("/", undefined, expect.any(AbortSignal), "open"),
+  );
+  expect(screen.queryByRole("dialog")).toBeNull();
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await screen.findByRole("menuitem", { name: "Feedback list" });
+  await screen.findByRole("region", { name: "Feedback list" });
   await waitFor(() => expect(api.list).toHaveBeenCalled());
   const signal = vi.mocked(api.list).mock.calls[0]?.[2];
-  await user.click(screen.getByRole("menuitem", { name: "Hide feedback" }));
-  expect(signal?.aborted).toBe(true);
+  await user.click(screen.getByRole("button", { name: "Close feedback" }));
+  expect(signal?.aborted).toBe(false);
   const requests = vi.mocked(fetch).mock.calls.length;
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({
+      ...signedInSession,
+      signed_in: false,
+      read_allowed: false,
+      write_allowed: false,
+    }),
+  );
   act(() => channels.at(-1)?.onmessage?.());
-  expect(fetch).toHaveBeenCalledTimes(requests);
+  await waitFor(() => expect(fetch).toHaveBeenCalledTimes(requests + 1));
+  await waitFor(() => expect(signal?.aborted).toBe(true));
+});
+
+test("the list composer sends page feedback directly and preserves text while picking or cancelling", async () => {
+  const { api, user } = mount(fixture([report]));
+  const app = appButton();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  const text = await screen.findByRole("textbox", { name: "Feedback" });
+  await settledPanel();
+  expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Pick element" })).toBeNull();
+  expect(document.activeElement).not.toBe(text);
+  await user.type(text, "Keep writing");
+  expect(screen.getByRole("button", { name: `View ${report.report.text}` })).toBeTruthy();
+  await user.click(screen.getByRole("button", { name: "Pick element" }));
+  await user.click(screen.getByRole("button", { name: "Cancel" }));
+  expect((screen.getByRole("textbox", { name: "Feedback" }) as HTMLTextAreaElement).value).toBe(
+    "Keep writing",
+  );
+  await user.click(screen.getByRole("button", { name: "Pick element" }));
+  await user.click(app);
+  expect((screen.getByRole("textbox", { name: "Feedback" }) as HTMLTextAreaElement).value).toBe(
+    "Keep writing",
+  );
+  await user.click(screen.getByRole("button", { name: "Remove selected element" }));
+  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
+  const input = vi.mocked(api.report).mock.calls[0]?.[0];
+  expect(input).toMatchObject({ text: "Keep writing", page_path: "/" });
+  expect(input).not.toHaveProperty("anchor");
+  expect(input?.evidence).not.toHaveProperty("element");
 });
 
 test("read-only visitors can read threads but cannot place, reply, or resolve", async () => {
@@ -160,12 +206,12 @@ test("read-only visitors can read threads but cannot place, reply, or resolve", 
   );
   const { api, user } = mount(fixture([report]));
   await openThread(user);
-  expect((screen.getByRole("button", { name: "Resolve" }) as HTMLButtonElement).disabled).toBe(
-    true,
-  );
-  expect((screen.getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement).disabled).toBe(
-    true,
-  );
+  expect(screen.queryByRole("button", { name: "Resolve" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Back to list" }));
+  expect(screen.queryByRole("textbox", { name: "Feedback" })).toBeNull();
+  await user.keyboard("c");
+  expect(screen.queryByRole("button", { name: "Pick element" })).toBeNull();
   await user.click(screen.getByRole("button", { name: "Close feedback" }));
   await user.keyboard("c");
   expect(screen.queryByRole("button", { name: "Comment on this page" })).toBeNull();
@@ -190,11 +236,10 @@ test("sign-in recovery restores the same account's draft and retries only on req
   await openDraft(user, appButton());
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "recover this draft");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
-  await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
+  await screen.findByRole("link", { name: "Sign in" });
   expect(screen.queryByRole("textbox")).toBeNull();
   vi.mocked(fetch).mockImplementation(async () => Response.json(signedInSession));
   refocus();
-  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
   expect(
     ((await screen.findByRole("textbox", { name: "Feedback" })) as HTMLTextAreaElement).value,
   ).toBe("recover this draft");
@@ -212,7 +257,11 @@ test("logout fences a late feedback response and keeps content hidden after revo
   vi.mocked(api.list).mockReturnValue(late.promise);
   const { user } = mount(api);
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  const account = await screen.findByRole("button", { name: "Account: Sam" });
+  await settledPanel();
+  await user.click(account);
   await screen.findByRole("menuitem", { name: "Sign out" });
+  await waitFor(() => expect(screen.getByRole("menu").contains(document.activeElement)).toBe(true));
   await waitFor(() => expect(api.list).toHaveBeenCalled());
   vi.mocked(fetch).mockImplementation(async (input) =>
     String(input).endsWith("/logout")
@@ -225,12 +274,21 @@ test("logout fences a late feedback response and keeps content hidden after revo
     late.resolve({ schema_version: 1, threads: [report], event_cursor: "1" });
   });
   refocus();
-  expect(screen.queryByRole("menuitem", { name: "Feedback list" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Feedback list" })).toBeNull();
   expect(screen.queryByText(report.report.text)).toBeNull();
   expect(vi.mocked(api.list).mock.calls[0]?.[2]?.aborted).toBe(true);
-  vi.mocked(fetch).mockImplementation(async () => new Response(null, { status: 204 }));
+  vi.mocked(fetch).mockImplementation(async (input) =>
+    String(input).endsWith("/logout")
+      ? new Response(null, { status: 204 })
+      : Response.json({
+          signed_in: false,
+          service_id: signedInSession.service_id,
+          read_allowed: false,
+          write_allowed: false,
+        }),
+  );
   await user.click(screen.getByRole("button", { name: "Retry sign out" }));
-  await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
+  await screen.findByRole("link", { name: "Sign in" });
 });
 
 test("switching identities clears drafts, including when the toolbar remounts", async () => {
@@ -243,12 +301,16 @@ test("switching identities clears drafts, including when the toolbar remounts", 
   );
   const next = mount();
   await next.user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await screen.findByRole("menuitem", { name: "Feedback list" });
-  expect(screen.queryByRole("menuitem", { name: "Resume draft" })).toBeNull();
+  await screen.findByRole("region", { name: "Feedback list" });
+  expect((screen.getByRole("textbox", { name: "Feedback" }) as HTMLTextAreaElement).value).toBe("");
+  const previous = screen.getByRole("textbox", { name: "Feedback" });
   vi.mocked(fetch).mockImplementation(async () => Response.json(signedInSession));
   refocus();
-  await screen.findByText("Sam");
-  expect(screen.queryByRole("menuitem", { name: "Resume draft" })).toBeNull();
+  await waitFor(() => expect(previous.isConnected).toBe(false));
+  await settledPanel();
+  await next.user.click(screen.getByRole("button", { name: "Account: Sam" }));
+  expect(within(await screen.findByRole("menu")).getByText("Sam")).toBeTruthy();
+  expect((screen.getByRole("textbox", { name: "Feedback" }) as HTMLTextAreaElement).value).toBe("");
 });
 
 test("network failures preserve the report and evidence until a manual retry with the same key", async () => {
@@ -304,7 +366,6 @@ test("a signed-in visitor sends feedback under the account name instead of an un
   );
   const { api, user } = mount();
   await openDraft(user, appButton());
-  expect(screen.getByText("Sam")).toBeTruthy();
   expect(screen.queryByRole("textbox", { name: /name \(optional/i })).toBeNull();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Suggestion from Sam");
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
@@ -327,16 +388,16 @@ test("signed-out visitors cannot fetch or see feedback, pins, or a composer", as
   const api = fixture([{ ...report }]);
   const { user } = mount(api);
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  const signIn = await screen.findByRole("menuitem", { name: "Sign in to view feedback" });
+  const signIn = await screen.findByRole("link", { name: "Sign in" });
   expect(signIn.getAttribute("target")).toBe("_blank");
   expect(screen.queryByRole("textbox")).toBeNull();
-  expect(screen.queryByRole("menuitem", { name: "Comment" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "Pick element" })).toBeNull();
   expect(api.list).not.toHaveBeenCalled();
   expect(api.report).not.toHaveBeenCalled();
   expect(api.append).not.toHaveBeenCalled();
 });
 
-test("placement creates only a local draft, prevents app activation, and sends subtle context", async () => {
+test("picking an element prevents app activation and attaches context automatically", async () => {
   const { api, user } = mount();
   const app = appButton();
   const clicked = vi.fn();
@@ -345,29 +406,26 @@ test("placement creates only a local draft, prevents app activation, and sends s
   expect(clicked).not.toHaveBeenCalled();
   expect(api.report).not.toHaveBeenCalled();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Improve this label");
-  await user.click(screen.getByRole("checkbox", { name: "Include activity" }));
-  await user.click(screen.getByText(/^context/));
-  await screen.findByText(/POST \/api/);
+  expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.queryByText(/"selectors"/)).toBeNull();
-  await user.click(screen.getByRole("checkbox", { name: "Include activity" }));
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.report).mock.calls[0]?.[0]).toMatchObject({
     schema_version: 1,
     text: "Improve this label",
     anchor: { schema_version: 1, selectors: expect.arrayContaining(["#save"]) },
-    evidence: { actions: [], failed_requests: [] },
+    evidence: {
+      failed_requests: [{ method: "POST", path: "/api", status: 500, duration_ms: 25 }],
+    },
   });
 });
 
-test("activity is omitted by default and draft creation does not fetch request context", async () => {
+test("context is fetched only on send and a failed context request does not block feedback", async () => {
   const { api, user } = mount();
   const app = appButton();
   await user.click(app);
   await openDraft(user, app);
-  expect(
-    (screen.getByRole("checkbox", { name: "Include activity" }) as HTMLInputElement).checked,
-  ).toBe(false);
+  vi.mocked(api.evidence).mockRejectedValueOnce(new FeedbackError("unavailable"));
   expect(api.evidence).not.toHaveBeenCalled();
   expect(api.report).not.toHaveBeenCalled();
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Only this report");
@@ -375,36 +433,27 @@ test("activity is omitted by default and draft creation does not fetch request c
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(1));
   expect(vi.mocked(api.report).mock.calls[0]?.[0].evidence).toMatchObject({
     element: { label: "Save" },
-    actions: [],
+    actions: expect.arrayContaining([{ type: "click", label: "Save" }]),
     failed_requests: [],
   });
-  expect(api.evidence).not.toHaveBeenCalled();
+  expect(api.evidence).toHaveBeenCalledTimes(1);
 });
 
-test("activity is explicitly selected, reviewable, bounded, and frozen across a manual retry", async () => {
+test("automatic context is bounded and frozen across closing and manual retry", async () => {
   const { api, user } = mount();
   const app = appButton();
-  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await screen.findByRole("menuitem", { name: /Comment/ });
-  await user.keyboard("{Escape}");
-  await waitFor(() => expect(api.list).toHaveBeenCalled());
   for (let index = 0; index < 25; index++) await user.click(app);
   await openDraft(user, app);
   expect(api.evidence).not.toHaveBeenCalled();
-  await user.click(screen.getByRole("checkbox", { name: "Include activity" }));
-  await user.click(screen.getByText(/^context/));
-  await screen.findByText(/POST \/api/);
-  expect(screen.getByText("recent activity")).toBeTruthy();
-  expect(screen.getByText(/labels and paths may contain sensitive text/i)).toBeTruthy();
   expect(api.report).not.toHaveBeenCalled();
-  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Reviewed context");
+  await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Automatic context");
   vi.mocked(api.report).mockRejectedValueOnce(new Error("lost reply"));
   await user.click(screen.getByRole("button", { name: "Send feedback" }));
   await screen.findByRole("alert");
+  await user.click(screen.getByRole("button", { name: "Close feedback" }));
   await user.click(app);
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
-  await user.click(screen.getByRole("button", { name: "Send feedback" }));
+  await user.click(await screen.findByRole("button", { name: "Send feedback" }));
   await waitFor(() => expect(api.report).toHaveBeenCalledTimes(2));
   const [first, second] = vi.mocked(api.report).mock.calls;
   expect(first?.[0].evidence.actions).toHaveLength(20);
@@ -415,13 +464,19 @@ test("activity is explicitly selected, reviewable, bounded, and frozen across a 
   expect(api.evidence).toHaveBeenCalledTimes(1);
 });
 
-test("explicit discard removes an unsent draft without creating a server thread", async () => {
+test("clearing and closing removes an unsent draft without creating a server thread", async () => {
   const { api, user } = mount();
   await openDraft(user, appButton());
   await user.type(screen.getByRole("textbox", { name: "Feedback" }), "Unsent");
-  await user.click(screen.getByRole("button", { name: "Discard" }));
+  await user.clear(screen.getByRole("textbox", { name: "Feedback" }));
+  await user.click(screen.getByRole("button", { name: "Close feedback" }));
   expect(api.report).not.toHaveBeenCalled();
   expect(screen.queryByRole("textbox", { name: "Feedback" })).toBeNull();
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  expect(
+    ((await screen.findByRole("textbox", { name: "Feedback" })) as HTMLTextAreaElement).value,
+  ).toBe("");
+  expect(screen.queryByRole("button", { name: "Send feedback" })).toBeNull();
 });
 
 test("a lost response retries the frozen report with its original idempotency key", async () => {
@@ -477,21 +532,19 @@ test("reply, resolve, and reopen share the same conversation and preserve histor
     return { ...created, cursor: "5", type: "thread.reopened" };
   });
   await user.click(screen.getByRole("button", { name: "Reopen" }));
-  await screen.findByRole("button", { name: "Send reply" });
+  await screen.findByRole("button", { name: "Resolve" });
   expect(
     within(screen.getByRole("list", { name: "History" })).getAllByRole("listitem"),
   ).toHaveLength(4);
 });
 
-test("page and status filters are sent to the hostname-scoped API", async () => {
+test("the list spans pages and its tabs select the matching status", async () => {
   const { api, user } = mount(fixture([report]));
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Feedback list" }));
-  await user.selectOptions(screen.getByRole("combobox", { name: "Pages" }), "all");
   await waitFor(() =>
     expect(api.list).toHaveBeenCalledWith(undefined, undefined, expect.any(AbortSignal), "open"),
   );
-  await user.selectOptions(screen.getByRole("combobox", { name: "Status" }), "resolved");
+  await user.click(await screen.findByRole("tab", { name: "Resolved" }));
   await waitFor(() =>
     expect(api.list).toHaveBeenCalledWith(
       undefined,
@@ -500,6 +553,33 @@ test("page and status filters are sent to the hostname-scoped API", async () => 
       "resolved",
     ),
   );
+  expect(screen.getByRole("tab", { name: "Resolved" }).getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tabpanel", { name: "Resolved" })).toBeTruthy();
+});
+
+test("switching accounts clears old content and resumes when the original window receives focus", async () => {
+  const { api, user } = mount(fixture([report]));
+  await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
+  const input = await screen.findByRole("textbox", { name: "Feedback" });
+  await settledPanel();
+  await user.type(input, "Sam's private draft");
+  expect(JSON.stringify(sessionStorage)).toContain("Sam's private draft");
+  await user.click(screen.getByRole("button", { name: "Account: Sam" }));
+  await screen.findByRole("menu");
+  const form = document.querySelector('form[action^="/__tnl/team/switch"]');
+  if (!form) throw new Error("missing switch-account form");
+  fireEvent.submit(form);
+  await screen.findByText("Switching account…");
+  expect(screen.queryByRole("region", { name: "Feedback list" })).toBeNull();
+  expect(JSON.stringify(sessionStorage)).not.toContain("Sam's private draft");
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ ...signedInSession, identity_id: "alex", display_name: "Alex" }),
+  );
+  vi.mocked(api.list).mockResolvedValue({ schema_version: 1, threads: [], event_cursor: "1" });
+  fireEvent.focus(window);
+  await screen.findByRole("button", { name: "Account: Alex" });
+  expect((screen.getByRole("textbox", { name: "Feedback" }) as HTMLTextAreaElement).value).toBe("");
+  expect(screen.queryByText(report.report.text)).toBeNull();
 });
 
 test("a resolved pin stays marked while selected and disappears when deselected", async () => {
@@ -522,14 +602,13 @@ test("a resolved pin stays marked while selected and disappears when deselected"
   await waitFor(() => expect(screen.queryByRole("button", { name })).toBeNull());
 });
 
-test("a missing anchor keeps its conversation readable without a reattachment action", async () => {
+test("a missing anchor keeps its conversation readable", async () => {
   const missing = {
     ...report,
     anchor: { schema_version: 1 as const, selectors: ["#removed"], x: 0.5, y: 0.5 },
   };
   const { user } = mount(fixture([missing]));
   await openThread(user);
-  expect(screen.getByText(/element is no longer/)).toBeTruthy();
   expect(screen.getByRole("heading", { name: report.report.text })).toBeTruthy();
   expect(screen.queryByRole("button", { name: /place|reattach/i })).toBeNull();
 });
@@ -556,15 +635,16 @@ test("polling updates replies and status without a refresh control or lost draft
   expect(vi.mocked(api.events).mock.calls).toHaveLength(calls);
 });
 
-test("the dormant launcher does not fetch feedback or activate placement shortcuts", async () => {
+test("the closed sheet loads annotations without activating placement shortcuts", async () => {
   sessionStorage.clear();
   const { api } = mount();
   fireEvent.keyDown(document, { key: "c" });
   fireEvent.keyDown(document, { key: ".", metaKey: true });
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("button", { name: "Open tnl feedback" })).toBeTruthy();
-  expect(api.list).not.toHaveBeenCalled();
-  expect(fetch).not.toHaveBeenCalled();
+  await waitFor(() => expect(api.list).toHaveBeenCalled());
+  expect(fetch).toHaveBeenCalled();
+  expect(screen.queryByRole("dialog")).toBeNull();
 });
 
 test("Escape parks a draft and navigation cannot change its page or text", async () => {
@@ -578,7 +658,6 @@ test("Escape parks a draft and navigation cannot change its page or text", async
     window.dispatchEvent(new PopStateEvent("popstate"));
   });
   await user.click(screen.getByRole("button", { name: "Open tnl feedback" }));
-  await user.click(await screen.findByRole("menuitem", { name: "Resume draft" }));
   expect(
     ((await screen.findByRole("textbox", { name: "Feedback" })) as HTMLTextAreaElement).value,
   ).toBe("Keep me");

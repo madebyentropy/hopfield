@@ -78,6 +78,7 @@ export default defineConfig(({ mode }) => ({
             { find: /^react-dom$/, replacement: "preact/compat" },
             { find: /^react-dom\/client$/, replacement: "preact/compat/client" },
             { find: /^react\/jsx-runtime$/, replacement: "preact/jsx-runtime" },
+            { find: /^use-sync-external-store\/shim$/, replacement: "preact/compat" },
           ],
         },
         test: {
@@ -88,12 +89,10 @@ export default defineConfig(({ mode }) => ({
             deps: {
               inline: [
                 /@tanstack/,
-                /@radix-ui/,
+                /@base-ui/,
                 /@floating-ui/,
-                /react-remove-scroll/,
-                /react-style-singleton/,
-                /use-callback-ref/,
-                /use-sidecar/,
+                /pixelarticons/,
+                /use-sync-external-store/,
               ],
             },
           },

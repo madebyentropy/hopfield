@@ -137,19 +137,40 @@ To work on the feedback toolbar without a server or sign-in:
 mise exec -- task js:toolbar:dev
 ```
 
-Open the local URL Vite prints. Edit `internal/publisher/toolbar/*.tsx` or
+Open the local URL Vite prints. The sample chat app uses local canned replies;
+**Settings** contains the theme toggle and **Reset feedback**.
+Edit `internal/publisher/toolbar/*.tsx` or
 `toolbar.css`; changes appear automatically. CSS updates keep the current draft;
-component updates remount the toolbar; **Resume draft** restores tab-local edits.
+component updates remount the toolbar; reopening feedback restores tab-local edits.
 Saved mock feedback survives both updates
 and page reloads. **Reset feedback** or restarting Vite restores the sample threads.
 The playground uses mock accounts and feedback, not real authorization or storage.
 Mock sign-in belongs to each browser session. Feedback is shared between sessions.
-The Preact aliases in Vite, Vitest, and the production build must agree: Radix and
-TanStack use `preact/compat`. Browser validators are generated as Zod Mini.
-The pinned Radix focus-scope, menu, and roving-focus patches in `patches/` make
-active-element reads and focus events Shadow DOM aware. Retain the menu and
-mobile keyboard browser assertions when updating Radix; remove the patches once
-upstream covers those behaviors.
+The Preact aliases in Vite, Vitest, and the production build must agree: Base UI
+and TanStack use `preact/compat`. Vitest also aliases the external-store shim,
+whose CommonJS imports otherwise bypass its React alias. Floating UI
+positions text selections and annotation pins. Browser validators are generated
+as Zod Mini. The Base UI patch in `patches/` adds missing type imports only;
+`react-compat.d.ts` maps React type names to Preact without skipping strict checks.
+Retain the Shadow DOM, menu, selection, and mobile keyboard browser assertions
+when updating these dependencies.
+
+Run the feedback journeys in installed Chrome:
+
+```sh
+mise exec -- task js:toolbar:test
+mise exec -- task js:toolbar:test FLAGS='--project=desktop --grep "element comment"'
+mise exec -- task js:toolbar:test FLAGS='--ui'
+```
+
+These Playwright tests use the committed `toolbar.js`, so run `task generate`
+after changing toolbar source. Each test gets a fresh browser context and mock API;
+desktop and touch viewports cover posting, drafts, account actions, and moving
+annotations. The playground tests cover its chat/composer flows, Settings integration,
+and scrolling layout, not router or theme-library internals.
+Use request gates and web-first assertions instead of sleeps. CI runs the same
+suite through `task js:test:browser` and uploads traces, screenshots, and the HTML
+report on failure. Open a local report with `mise exec -- pnpm exec playwright show-report`.
 
 To visit it from another machine, run this in a second terminal:
 

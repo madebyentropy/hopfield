@@ -2,7 +2,7 @@ tnl third-party software licenses
 
 This file contains license terms and notices for third-party code and assets
 distributed in the tnl and tnld release binaries and the TypeScript and Python
-SDKs, as well as the Keepalive demo. Native binaries target macOS and Linux,
+SDKs, as well as the development demos. Native binaries target macOS and Linux,
 on amd64 and arm64. Dependencies
 are listed by module or package, with their versions and upstream sources.
 Platform-specific dependencies may appear in only some
@@ -2849,93 +2849,27 @@ Copyright (c) 2021-present Floating UI contributors
 License text: [MIT-1]
 
 --------------------------------------------------------------------------------
-Package: Radix UI primitives
-Versions:
-  @radix-ui/primitive 1.2.0
-  @radix-ui/react-arrow 1.1.17
-  @radix-ui/react-collection 1.2.0
-  @radix-ui/react-compose-refs 1.1.5
-  @radix-ui/react-context 1.3.0
-  @radix-ui/react-dialog 1.3.1
-  @radix-ui/react-direction 1.2.0
-  @radix-ui/react-dismissable-layer 1.2.1
-  @radix-ui/react-dropdown-menu 2.2.1
-  @radix-ui/react-focus-guards 1.2.0
-  @radix-ui/react-focus-scope 1.3.1 (patched for Shadow DOM focus)
-  @radix-ui/react-id 1.1.4
-  @radix-ui/react-menu 2.2.1 (patched for Shadow DOM focus)
-  @radix-ui/react-popover 1.3.1
-  @radix-ui/react-popper 1.4.0
-  @radix-ui/react-portal 1.2.0
-  @radix-ui/react-presence 1.1.11
-  @radix-ui/react-primitive 2.2.0
-  @radix-ui/react-roving-focus 1.2.1 (patched for Shadow DOM focus)
-  @radix-ui/react-slot 1.5.0
-  @radix-ui/react-use-callback-ref 1.1.5
-  @radix-ui/react-use-controllable-state 1.3.0
-  @radix-ui/react-use-effect-event 0.0.5
-  @radix-ui/react-use-is-hydrated 0.1.3
-  @radix-ui/react-use-layout-effect 1.1.4
-  @radix-ui/react-use-size 1.1.5
+Package: @base-ui/react, @base-ui/utils
+Versions: 1.9.0, 0.5.0 (respectively)
 License: MIT
-Source: https://github.com/radix-ui/primitives
+Source: https://www.npmjs.com/package/@base-ui/react/v/1.9.0
+Source: https://www.npmjs.com/package/@base-ui/utils/v/0.5.0
 
 LICENSE
 
-Copyright (c) 2022 WorkOS
+Copyright (c) 2019 Material-UI SAS
 
 License text: [MIT-1]
 
 --------------------------------------------------------------------------------
-Package: aria-hidden, react-remove-scroll, react-style-singleton, use-callback-ref, use-sidecar
-Versions: 1.2.6, 2.7.2, 2.2.3, 1.3.3, 1.1.3 (respectively)
+Package: @babel/runtime
+Version: 7.29.7
 License: MIT
-Source: https://www.npmjs.com/package/aria-hidden/v/1.2.6
-Source: https://www.npmjs.com/package/react-remove-scroll/v/2.7.2
-Source: https://www.npmjs.com/package/react-style-singleton/v/2.2.3
-Source: https://www.npmjs.com/package/use-callback-ref/v/1.3.3
-Source: https://www.npmjs.com/package/use-sidecar/v/1.1.3
+Source: https://www.npmjs.com/package/@babel/runtime/v/7.29.7
 
 LICENSE
 
-Copyright (c) 2017 Anton Korzunov
-
-License text: [MIT-1]
-
---------------------------------------------------------------------------------
-Package: react-remove-scroll-bar
-Version: 2.3.8
-License: MIT
-Source: https://www.npmjs.com/package/react-remove-scroll-bar/v/2.3.8
-Source (license): https://github.com/theKashey/react-remove-scroll-bar/blob/master/LICENSE
-
-LICENSE
-
-Copyright (c) 2025 Anton Korzunov <thekashey@gmail.com>
-
-License text: [MIT-1]
-
---------------------------------------------------------------------------------
-Package: get-nonce
-Version: 1.0.1
-License: MIT
-Source: https://www.npmjs.com/package/get-nonce/v/1.0.1
-
-LICENSE
-
-Copyright (c) 2020 Anton Korzunov
-
-License text: [MIT-1]
-
---------------------------------------------------------------------------------
-Package: detect-node-es
-Version: 1.1.0
-License: MIT
-Source: https://www.npmjs.com/package/detect-node-es/v/1.1.0
-
-LICENSE
-
-Copyright (c) 2017 Ilya Kantor
+Copyright (c) 2014-present Sebastian McKenzie and other contributors
 
 License text: [MIT-1]
 
@@ -2995,6 +2929,140 @@ The MIT License (MIT) (for the icons listed above)
 Copyright (c) 2013-present Cole Bemis
 
 License text: [MIT-1]
+
+--------------------------------------------------------------------------------
+Package: pixelarticons
+Version: 2.4.2
+License: MIT
+Source: https://www.npmjs.com/package/pixelarticons/v/2.4.2
+
+LICENSE
+
+MIT License
+
+Copyright (c) 2019 Gerrit Halfmann
+
+License text: [MIT-1]
+
+development demo dependencies
+
+--------------------------------------------------------------------------------
+Package: ssr-themes
+Version: 0.3.5
+License: Apache-2.0
+Source: https://www.npmjs.com/package/ssr-themes/v/0.3.5
+
+LICENSE.md
+
+License text: [Apache-2.0]
+
+--------------------------------------------------------------------------------
+Package: @tanstack/react-router, @tanstack/router-core, @tanstack/history
+Versions: 1.170.46, 1.171.39, 1.162.5 (respectively)
+License: MIT
+Source: https://www.npmjs.com/package/@tanstack/react-router/v/1.170.46
+Source: https://www.npmjs.com/package/@tanstack/router-core/v/1.171.39
+Source: https://www.npmjs.com/package/@tanstack/history/v/1.162.5
+
+LICENSE
+
+Copyright (c) 2021-present Tanner Linsley
+
+License text: [MIT-1]
+
+--------------------------------------------------------------------------------
+Package: @tanstack/react-store, @tanstack/store
+Versions: 0.11.4, 0.11.3 (respectively)
+License: MIT
+Source: https://www.npmjs.com/package/@tanstack/react-store/v/0.11.4
+Source: https://www.npmjs.com/package/@tanstack/store/v/0.11.3
+
+LICENSE
+
+Copyright (c) 2021 Tanner Linsley
+
+License text: [MIT-1]
+
+--------------------------------------------------------------------------------
+Package: use-sync-external-store
+Version: 1.7.0
+License: MIT
+Source: https://www.npmjs.com/package/use-sync-external-store/v/1.7.0
+
+LICENSE
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+License text: [MIT-1]
+
+--------------------------------------------------------------------------------
+Package: cookie-es
+Version: 3.1.1
+License: MIT
+Source: https://www.npmjs.com/package/cookie-es/v/3.1.1
+
+LICENSE
+
+Cookie-es copyright (c) Pooya Parsa <pooya@pi0.io>
+
+Cookie parsing based on https://github.com/jshttp/cookie
+Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com>
+Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+
+Set-Cookie parsing based on https://github.com/nfriedly/set-cookie-parser
+Copyright (c) 2015 Nathan Friedly <nathan@nfriedly.com> (http://nfriedly.com/)
+
+License text: [MIT-1]
+
+--------------------------------------------------------------------------------
+Package: seroval, seroval-plugins
+Versions: 1.8.2, 1.8.0 (respectively)
+License: MIT
+Source: https://www.npmjs.com/package/seroval/v/1.8.2
+Source: https://www.npmjs.com/package/seroval-plugins/v/1.8.0
+
+LICENSE
+
+MIT License Copyright (c) 2025 Alexis Munsayac <alexis.munsayac@gmail.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice (including the next paragraph) shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+--------------------------------------------------------------------------------
+Package: isbot
+Version: 5.2.4
+License: Unlicense
+Source: https://www.npmjs.com/package/isbot/v/5.2.4
+
+LICENSE
+
+This is free and unencumbered software released into the public domain.
+
+Anyone is free to copy, modify, publish, use, compile, sell, or
+distribute this software, either in source code form or as a compiled
+binary, for any purpose, commercial or non-commercial, and by any
+means.
+
+In jurisdictions that recognize copyright laws, the author or authors
+of this software dedicate any and all copyright interest in the
+software to the public domain. We make this dedication for the benefit
+of the public at large and to the detriment of our heirs and
+successors. We intend this dedication to be an overt act of
+relinquishment in perpetuity of all present and future rights to this
+software under copyright law.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS BE LIABLE FOR ANY CLAIM, DAMAGES OR
+OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE,
+ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
+OTHER DEALINGS IN THE SOFTWARE.
+
+For more information, please refer to <http://unlicense.org/>
 
 bundled assets
 

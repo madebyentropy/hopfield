@@ -22,7 +22,7 @@ import {
 
 /** same-origin publisher API; wire contract: contracts/publisher/browser/v1/openapi.yaml. */
 export interface FeedbackAPI {
-  /** hostname-scoped summaries; path omission selects all pages, cursor is a feedback ID. */
+  /** newest-first summaries; path omission selects all pages, cursor is a feedback ID. */
   list(
     path: string | undefined,
     cursor: string | undefined,
@@ -96,6 +96,7 @@ export function createFeedbackAPI(fetcher: typeof fetch = fetch): FeedbackAPI {
       request(
         "?" +
           new URLSearchParams({
+            order: "newest",
             ...(path ? { path } : {}),
             ...(cursor ? { cursor } : {}),
             ...(state ? { state } : {}),
