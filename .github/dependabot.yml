@@ -71,3 +71,7 @@ updates:
       - dependency-name: undici
         update-types:
           - version-update:semver-major
+      # newer WebSocket buffering APIs need transport conformance qualification.
+      - dependency-name: workerd
+        versions:
+          - ">=1.20261117.1"
