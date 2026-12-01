@@ -149,7 +149,18 @@ func (f *feedbackRuntime) list(response http.ResponseWriter, request *http.Reque
 		f.writeResult(response, nil, err)
 		return
 	}
-	result, err := local.List(request.Context(), f.serviceID, path, feedbackValue(input.State), feedbackValue(input.Cursor))
+	list := local.List
+	if params.Order != nil {
+		switch string(*params.Order) {
+		case "newest":
+			list = local.ListNewest
+		case "id":
+		default:
+			http.Error(response, "invalid feedback order", http.StatusBadRequest)
+			return
+		}
+	}
+	result, err := list(request.Context(), f.serviceID, path, feedbackValue(input.State), feedbackValue(input.Cursor))
 	f.writeResult(response, result, err)
 }
 

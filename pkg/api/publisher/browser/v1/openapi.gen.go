@@ -81,6 +81,24 @@ func (e BrowserFeedbackEventRequestType) Valid() bool {
 	}
 }
 
+// Defines values for ListBrowserFeedbackParamsOrder.
+const (
+	Id     ListBrowserFeedbackParamsOrder = "id"
+	Newest ListBrowserFeedbackParamsOrder = "newest"
+)
+
+// Valid indicates whether the value is a known member of the ListBrowserFeedbackParamsOrder enum.
+func (e ListBrowserFeedbackParamsOrder) Valid() bool {
+	switch e {
+	case Id:
+		return true
+	case Newest:
+		return true
+	default:
+		return false
+	}
+}
+
 // BrowserAccessStatus defines model for BrowserAccessStatus.
 type BrowserAccessStatus struct {
 	AccessMethod *BrowserAccessStatusAccessMethod `json:"access_method,omitempty"`
@@ -161,10 +179,14 @@ type IdempotencyKey = string
 
 // ListBrowserFeedbackParams defines parameters for ListBrowserFeedback.
 type ListBrowserFeedbackParams struct {
+	Order  *ListBrowserFeedbackParamsOrder   `form:"order,omitempty" json:"order,omitempty"`
 	Path   *string                           `form:"path,omitempty" json:"path,omitempty"`
 	State  *externalRef0.FeedbackThreadState `form:"state,omitempty" json:"state,omitempty"`
 	Cursor *externalRef0.FeedbackID          `form:"cursor,omitempty" json:"cursor,omitempty"`
 }
+
+// ListBrowserFeedbackParamsOrder defines parameters for ListBrowserFeedback.
+type ListBrowserFeedbackParamsOrder string
 
 // CreateBrowserFeedbackReportParams defines parameters for CreateBrowserFeedbackReport.
 type CreateBrowserFeedbackReportParams struct {
@@ -272,14 +294,14 @@ type ClientInterface interface {
 
 	// ListBrowserFeedback List feedback on the current hostname
 	//
-	// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results are ordered by feedback ID, with up to 100 threads per page. next_cursor is a feedback ID for the next list page; event_cursor is a separate numeric activity watermark.
+	// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results default to feedback ID order. order=newest uses immutable creation order, newest first; replies do not move threads between pages. Each page has up to 100 threads. next_cursor is a feedback ID to use with the same order and filters; event_cursor is a separate numeric activity watermark.
 	//
 	// Corresponds with GET /__tnl/feedback (the `ListBrowserFeedback` operationId).
 	ListBrowserFeedback(ctx context.Context, params *ListBrowserFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateBrowserFeedbackReportWithBody Create a report and its first history event
 	//
-	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -288,7 +310,7 @@ type ClientInterface interface {
 
 	// CreateBrowserFeedbackReport Create a report and its first history event
 	//
-	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -361,7 +383,7 @@ func (c *Client) GetBrowserAccessStatus(ctx context.Context, reqEditors ...Reque
 
 // ListBrowserFeedback List feedback on the current hostname
 //
-// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results are ordered by feedback ID, with up to 100 threads per page. next_cursor is a feedback ID for the next list page; event_cursor is a separate numeric activity watermark.
+// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results default to feedback ID order. order=newest uses immutable creation order, newest first; replies do not move threads between pages. Each page has up to 100 threads. next_cursor is a feedback ID to use with the same order and filters; event_cursor is a separate numeric activity watermark.
 //
 // Corresponds with GET /__tnl/feedback (the `ListBrowserFeedback` operationId).
 func (c *Client) ListBrowserFeedback(ctx context.Context, params *ListBrowserFeedbackParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -378,7 +400,7 @@ func (c *Client) ListBrowserFeedback(ctx context.Context, params *ListBrowserFee
 
 // CreateBrowserFeedbackReportWithBody Create a report and its first history event
 //
-// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 //
 // Takes any type of body and a specified content type.
 //
@@ -397,7 +419,7 @@ func (c *Client) CreateBrowserFeedbackReportWithBody(ctx context.Context, params
 
 // CreateBrowserFeedbackReport Create a report and its first history event
 //
-// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -574,6 +596,18 @@ func NewListBrowserFeedbackRequest(server string, params *ListBrowserFeedbackPar
 		// styled parameters, preserving literal commas as delimiters
 		// per the OpenAPI spec (e.g. "color=blue,black,brown").
 		var rawQueryFragments []string
+
+		if params.Order != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "order", *params.Order, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
 
 		if params.Path != nil {
 
@@ -942,7 +976,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListBrowserFeedbackWithResponse List feedback on the current hostname
 	//
-	// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results are ordered by feedback ID, with up to 100 threads per page. next_cursor is a feedback ID for the next list page; event_cursor is a separate numeric activity watermark.
+	// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results default to feedback ID order. order=newest uses immutable creation order, newest first; replies do not move threads between pages. Each page has up to 100 threads. next_cursor is a feedback ID to use with the same order and filters; event_cursor is a separate numeric activity watermark.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -951,7 +985,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateBrowserFeedbackReportWithBodyWithResponse Create a report and its first history event
 	//
-	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -960,7 +994,7 @@ type ClientWithResponsesInterface interface {
 
 	// CreateBrowserFeedbackReportWithResponse Create a report and its first history event
 	//
-	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+	// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -1374,7 +1408,7 @@ func (c *ClientWithResponses) GetBrowserAccessStatusWithResponse(ctx context.Con
 
 // ListBrowserFeedbackWithResponse List feedback on the current hostname
 //
-// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results are ordered by feedback ID, with up to 100 threads per page. next_cursor is a feedback ID for the next list page; event_cursor is a separate numeric activity watermark.
+// Omitting path lists all pages on this hostname. Omitting state includes open and resolved threads. Results default to feedback ID order. order=newest uses immutable creation order, newest first; replies do not move threads between pages. Each page has up to 100 threads. next_cursor is a feedback ID to use with the same order and filters; event_cursor is a separate numeric activity watermark.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -1389,7 +1423,7 @@ func (c *ClientWithResponses) ListBrowserFeedbackWithResponse(ctx context.Contex
 
 // CreateBrowserFeedbackReportWithBodyWithResponse Create a report and its first history event
 //
-// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1404,7 +1438,7 @@ func (c *ClientWithResponses) CreateBrowserFeedbackReportWithBodyWithResponse(ct
 
 // CreateBrowserFeedbackReportWithResponse Create a report and its first history event
 //
-// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. Activity is optional and is not added by the publisher. Review labels and paths before sharing; sanitization does not detect every secret.
+// The body is bounded to 64 KiB. Reuse the same Idempotency-Key and frozen body after an uncertain response; a different body with the same key conflicts. The publisher captures source state and control sanitizes submitted evidence. A report without an anchor refers to the page. The toolbar automatically includes bounded activity and available request context. API clients can still submit empty activity. The publisher does not add activity to the submitted body.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -1781,6 +1815,19 @@ func (siw *ServerInterfaceWrapper) ListBrowserFeedback(w http.ResponseWriter, r 
 
 	// Parameter object where we will unmarshal all parameters from the context
 	var params ListBrowserFeedbackParams
+
+	// ------------- Optional query parameter "order" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "order", r.URL.Query(), &params.Order, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "order"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "order", Err: err})
+		}
+		return
+	}
 
 	// ------------- Optional query parameter "path" -------------
 

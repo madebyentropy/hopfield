@@ -47,6 +47,17 @@ AND (sqlc.arg(page_path)='' OR page_path=sqlc.arg(page_path))
 AND (sqlc.arg(thread_state)='' OR state=sqlc.arg(thread_state))
 AND id>sqlc.arg(after_id) ORDER BY id LIMIT 101;
 
+-- name: ListLocalFeedbackThreadsNewest :many
+SELECT t.* FROM feedback_threads t
+WHERE t.server_origin=sqlc.arg(server_origin) AND t.project_root=sqlc.arg(project_root) AND t.preview_id=sqlc.arg(preview_id)
+AND (sqlc.arg(service_id)='' OR t.service_id=sqlc.arg(service_id))
+AND (sqlc.arg(page_path)='' OR t.page_path=sqlc.arg(page_path))
+AND (sqlc.arg(thread_state)='' OR t.state=sqlc.arg(thread_state))
+AND (sqlc.arg(before_id)='' OR
+    (SELECT min(cursor) FROM feedback_events WHERE feedback_id=t.id) <
+    (SELECT min(cursor) FROM feedback_events WHERE feedback_id=sqlc.arg(before_id)))
+ORDER BY (SELECT min(cursor) FROM feedback_events WHERE feedback_id=t.id) DESC LIMIT 101;
+
 -- name: LocalFeedbackEventRetry :one
 SELECT * FROM feedback_events WHERE feedback_id=? AND actor_kind=? AND actor_reference=? AND idempotency_key=?;
 

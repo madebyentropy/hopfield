@@ -22,10 +22,15 @@ paths:
       summary: List feedback on the current hostname
       description: >-
         Omitting path lists all pages on this hostname. Omitting state includes
-        open and resolved threads. Results are ordered by feedback ID, with up
-        to 100 threads per page. next_cursor is a feedback ID for the next list
-        page; event_cursor is a separate numeric activity watermark.
+        open and resolved threads. Results default to feedback ID order.
+        order=newest uses immutable creation order, newest first; replies do not
+        move threads between pages. Each page has up to 100 threads.
+        next_cursor is a feedback ID to use with the same order and filters;
+        event_cursor is a separate numeric activity watermark.
       parameters:
+        - name: order
+          in: query
+          schema: { type: string, enum: [id, newest], default: id }
         - name: path
           in: query
           schema: { type: string, maxLength: 2048, pattern: "^/" }
@@ -54,8 +59,9 @@ paths:
         body after an uncertain response; a different body with the same key
         conflicts. The publisher captures source state and control sanitizes
         submitted evidence. A report without an anchor refers to the page.
-        Activity is optional and is not added by the publisher. Review labels
-        and paths before sharing; sanitization does not detect every secret.
+        The toolbar automatically includes bounded activity and available request
+        context. API clients can still submit empty activity. The publisher does
+        not add activity to the submitted body.
       parameters:
         - $ref: "../openapi.yaml#/components/parameters/IdempotencyKey"
       requestBody:

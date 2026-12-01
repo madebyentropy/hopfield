@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -240,6 +241,86 @@ func TestFeedbackCursorsOrderConcurrentReports(t *testing.T) {
 	page, err := f.local.Events(t.Context(), "", "", 0)
 	if err != nil || len(page.Events) != 2 || page.Events[0].Cursor != 1 || page.Events[1].Cursor != 2 || page.EventCursor != 2 {
 		t.Fatal(page, err)
+	}
+}
+
+func TestFeedbackNewestPaginationKeepsCreationOrder(t *testing.T) {
+	f := newLocalFeedbackFixture(t)
+	ctx := t.Context()
+	body := f.report(t)
+	var ids []string
+	for i := range 105 {
+		thread, err := f.local.Create(ctx, feedbackService, feedbackRun, strconv.Itoa(i), body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, thread.Id)
+	}
+	first, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "open", "")
+	if err != nil || len(first.Threads) != 100 || first.NextCursor == nil || *first.NextCursor != ids[5] {
+		t.Fatal("first newest page", first, err)
+	}
+	for i, thread := range first.Threads {
+		if thread.Id != ids[104-i] {
+			t.Fatal("creation order changed", i, thread.Id)
+		}
+	}
+	if _, err := f.local.AppendFeedbackEvent(ctx, ids[0], "reply", controlv1.AppendFeedbackEventRequest{Type: "reply", Text: new("later activity")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.local.Create(ctx, feedbackService, feedbackRun, "new-report-between-pages", body); err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "open", *first.NextCursor)
+	if err != nil || len(second.Threads) != 5 || second.NextCursor != nil {
+		t.Fatal("resumed newest page", second, err)
+	}
+	for i, thread := range second.Threads {
+		if thread.Id != ids[4-i] {
+			t.Fatal("reply moved a report between pages", i, thread.Id)
+		}
+	}
+	byID, err := f.local.List(ctx, feedbackService, "", "", "")
+	if err != nil || len(byID.Threads) != 100 || byID.NextCursor == nil {
+		t.Fatal("default pagination changed", byID, err)
+	}
+	for i := 1; i < len(byID.Threads); i++ {
+		if byID.Threads[i-1].Id >= byID.Threads[i].Id {
+			t.Fatal("default order is no longer ID order")
+		}
+	}
+	if _, err := f.local.AppendFeedbackEvent(ctx, ids[1], "resolve", controlv1.AppendFeedbackEventRequest{Type: "thread.resolved"}); err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := f.local.ListNewest(ctx, feedbackService, body.PagePath, "resolved", "")
+	if err != nil || len(resolved.Threads) != 1 || resolved.Threads[0].Id != ids[1] {
+		t.Fatal("newest ignored state or path", resolved, err)
+	}
+	empty, err := f.local.ListNewest(ctx, feedbackService, "/another-page", "", "")
+	if err != nil || len(empty.Threads) != 0 {
+		t.Fatal("newest ignored the page filter", empty, err)
+	}
+	for _, scope := range []*FeedbackStore{
+		feedbackForDirectory(t, f.store, t.TempDir(), feedbackPreview, f.authorize),
+		feedbackForDirectory(t, f.store, f.root, "pv_abcdefghijkl0123456789", func(ctx context.Context, service, operation string) (controlv1.FeedbackAuthorization, error) {
+			decision, err := f.authorize(ctx, service, operation)
+			decision.PreviewId = "pv_abcdefghijkl0123456789"
+			return decision, err
+		}),
+	} {
+		if _, err := scope.ListNewest(ctx, feedbackService, "", "", ids[0]); !errors.Is(err, ErrFeedbackNotFound) {
+			t.Fatal("cursor escaped its project or preview", err)
+		}
+	}
+	if _, err := f.local.ListNewest(ctx, "svc_abcdefghijkl0123456789", "", "", ids[0]); !errors.Is(err, ErrFeedbackNotFound) {
+		t.Fatal("cursor escaped its service", err)
+	}
+	if _, err := f.local.ListNewest(ctx, feedbackService, "", "", "bad"); !errors.Is(err, ErrFeedbackInvalid) {
+		t.Fatal("malformed newest cursor accepted", err)
+	}
+	f.denied = true
+	if _, err := f.local.ListNewest(ctx, feedbackService, "", "", ""); !errors.Is(err, ErrFeedbackAccess) {
+		t.Fatal("newest reused revoked read access", err)
 	}
 }
 

@@ -480,6 +480,16 @@ func (f *FeedbackStore) Delete(ctx context.Context, id string) (retErr error) {
 }
 
 func (f *FeedbackStore) List(ctx context.Context, service, path, state, cursor string) (result controlv1.FeedbackThreadPage, retErr error) {
+	return f.list(ctx, service, path, state, cursor, false)
+}
+
+// ListNewest follows immutable creation order, so replies do not move threads
+// between pages. List retains the released ID-ordered pagination.
+func (f *FeedbackStore) ListNewest(ctx context.Context, service, path, state, cursor string) (controlv1.FeedbackThreadPage, error) {
+	return f.list(ctx, service, path, state, cursor, true)
+}
+
+func (f *FeedbackStore) list(ctx context.Context, service, path, state, cursor string, newest bool) (result controlv1.FeedbackThreadPage, retErr error) {
 	result = controlv1.FeedbackThreadPage{SchemaVersion: 1, Threads: []controlv1.FeedbackThreadSummary{}}
 	if path != "" && !validFeedbackPath(path) || state != "" && state != "open" && state != "resolved" || cursor != "" && !opaqueid.Valid(cursor, opaqueid.FeedbackPrefix) {
 		return result, ErrFeedbackInvalid
@@ -499,7 +509,21 @@ func (f *FeedbackStore) List(ctx context.Context, service, path, state, cursor s
 	if err != nil {
 		return result, err
 	}
-	rows, err := q.ListLocalFeedbackThreads(ctx, clientstatedb.ListLocalFeedbackThreadsParams{ServerOrigin: f.store.controlEndpoint, ProjectRoot: f.project, PreviewID: f.preview, ServiceID: service, PagePath: path, ThreadState: state, AfterID: cursor})
+	var rows []clientstatedb.FeedbackThread
+	if newest {
+		if cursor != "" {
+			before, err := q.GetLocalFeedbackThread(ctx, f.queryID(cursor))
+			if err != nil {
+				return result, feedbackLookup(err)
+			}
+			if service != "" && before.ServiceID != service {
+				return result, ErrFeedbackNotFound
+			}
+		}
+		rows, err = q.ListLocalFeedbackThreadsNewest(ctx, clientstatedb.ListLocalFeedbackThreadsNewestParams{ServerOrigin: f.store.controlEndpoint, ProjectRoot: f.project, PreviewID: f.preview, ServiceID: service, PagePath: path, ThreadState: state, BeforeID: cursor})
+	} else {
+		rows, err = q.ListLocalFeedbackThreads(ctx, clientstatedb.ListLocalFeedbackThreadsParams{ServerOrigin: f.store.controlEndpoint, ProjectRoot: f.project, PreviewID: f.preview, ServiceID: service, PagePath: path, ThreadState: state, AfterID: cursor})
+	}
 	if err != nil {
 		return result, err
 	}
