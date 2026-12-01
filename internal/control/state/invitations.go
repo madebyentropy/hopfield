@@ -62,7 +62,7 @@ func (d *Database) ListTeamInvitations(
 	if err := d.requireOpen(); err != nil {
 		return nil, err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return nil, fmt.Errorf("controlstate: list team invitations: begin transaction: %w", err)
 	}
@@ -90,7 +90,7 @@ func (d *Database) ListTeamInvitations(
 			row.State, row.CreatedAt, row.ExpiresAt, row.PersonalAccountException,
 		)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return nil, fmt.Errorf("controlstate: list team invitations: commit: %w", err)
 	}
 	return result, nil
@@ -116,7 +116,7 @@ func (d *Database) CreateTeamInvitation(
 	if err := d.requireOpen(); err != nil {
 		return InvitationSecret{}, err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: begin transaction: %w", err)
 	}
@@ -144,7 +144,7 @@ func (d *Database) CreateTeamInvitation(
 		state := InvitationState(existing.State)
 		if state != InvitationPending || !existing.ExpiresAt.Time.After(now) {
 			if state == InvitationExpired {
-				if err := tx.Commit(ctx); err != nil {
+				if err := commitTeamOperation(ctx, tx); err != nil {
 					return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: commit expiration: %w", err)
 				}
 			}
@@ -153,7 +153,7 @@ func (d *Database) CreateTeamInvitation(
 		if subtle.ConstantTimeCompare(existing.TokenDigest, tokenDigest[:]) != 1 {
 			return InvitationSecret{}, ErrAuthorityConflict
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamOperation(ctx, tx); err != nil {
 			return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: commit retry: %w", err)
 		}
 		return InvitationSecret{Invitation: invitationFromRow(
@@ -211,7 +211,7 @@ func (d *Database) CreateTeamInvitation(
 			return InvitationSecret{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: commit: %w", err)
 	}
 	return InvitationSecret{Invitation: invitationFromRow(
@@ -231,7 +231,7 @@ func (d *Database) RevokeTeamInvitation(
 	if err := d.requireOpen(); err != nil {
 		return err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("controlstate: revoke team invitation: begin transaction: %w", err)
 	}
@@ -259,7 +259,7 @@ func (d *Database) RevokeTeamInvitation(
 	}
 	state := InvitationState(invitation.State)
 	if state == InvitationRevoked {
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamOperation(ctx, tx); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: commit replay: %w", err)
 		}
 		return nil
@@ -273,7 +273,7 @@ func (d *Database) RevokeTeamInvitation(
 		}); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: release expired slug: %w", err)
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamOperation(ctx, tx); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: commit expiration: %w", err)
 		}
 		return ErrAuthorityConflict
@@ -299,7 +299,7 @@ func (d *Database) RevokeTeamInvitation(
 	if updated != 1 {
 		return ErrAuthorityConflict
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return fmt.Errorf("controlstate: revoke team invitation: commit: %w", err)
 	}
 	return nil

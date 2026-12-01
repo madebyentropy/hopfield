@@ -78,12 +78,17 @@ func (d *Database) CreateTeam(ctx context.Context, request CreateTeamRequest, no
 	if err := d.requireOpen(); err != nil {
 		return Team{}, err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return Team{}, fmt.Errorf("controlstate: create team: begin transaction: %w", err)
 	}
 	defer rollback(ctx, tx, "create team", &retErr)()
 	queries := controlstatedb.New(tx)
+	if isTeamActor(ctx) {
+		if _, err := consumeServiceActor(ctx, queries, request.IdentityID, time.Now()); err != nil {
+			return Team{}, err
+		}
+	}
 	identity, err := queries.LockIdentityForTeamCreation(ctx, request.IdentityID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Team{}, ErrAuthorityAccess
@@ -97,7 +102,7 @@ func (d *Database) CreateTeam(ctx context.Context, request CreateTeamRequest, no
 		if subtle.ConstantTimeCompare(existing.CreationRequestDigest, request.RequestDigest[:]) != 1 {
 			return Team{}, ErrAuthorityIdempotency
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamOperation(ctx, tx); err != nil {
 			return Team{}, fmt.Errorf("controlstate: create team: commit retry: %w", err)
 		}
 		return teamFromRow(
@@ -184,7 +189,7 @@ func (d *Database) CreateTeam(ctx context.Context, request CreateTeamRequest, no
 	}); err != nil {
 		return Team{}, fmt.Errorf("controlstate: create team: create owner membership: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return Team{}, fmt.Errorf("controlstate: create team: commit: %w", err)
 	}
 	return teamFromRow(
@@ -244,11 +249,21 @@ func (d *Database) GetTeam(ctx context.Context, identityID, teamID string) (Team
 	), nil
 }
 
-func (d *Database) ListTeamMemberships(ctx context.Context, identityID, teamID string) ([]Membership, error) {
+func (d *Database) ListTeamMemberships(ctx context.Context, identityID, teamID string) (result []Membership, retErr error) {
 	if !validStateText(identityID) || !validStateText(teamID) {
 		return nil, ErrAuthorityInvalid
 	}
-	queries := controlstatedb.New(d.pool)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
+	if err != nil {
+		return nil, err
+	}
+	defer rollback(ctx, tx, "list team memberships", &retErr)()
+	queries := controlstatedb.New(tx)
+	if isTeamActor(ctx) {
+		if _, err := lockTeamActor(ctx, queries, identityID, teamID); err != nil {
+			return nil, err
+		}
+	}
 	if _, err := queries.GetTeamActorContext(ctx, controlstatedb.GetTeamActorContextParams{
 		IdentityID: identityID, TeamID: teamID,
 	}); errors.Is(err, pgx.ErrNoRows) {
@@ -267,13 +282,16 @@ func (d *Database) ListTeamMemberships(ctx context.Context, identityID, teamID s
 	if len(rows) == 0 {
 		return nil, ErrTeamNotFound
 	}
-	result := make([]Membership, len(rows))
+	result = make([]Membership, len(rows))
 	for index, row := range rows {
 		result[index] = membershipFromRow(
 			row.ID, row.TeamID, row.IdentityID, row.TeamDisplayName, row.TeamKind, row.Role,
 			row.MemberSlug, row.ManagedLabel, row.PolicyRevision, row.CreatedAt, row.UpdatedAt,
 			row.IdentityConnectionID, row.ManualSuspendedAt, row.PersonalAccountException, row.CompanySignInRequired, row.Active,
 		)
+	}
+	if err := commitTeamOperation(ctx, tx); err != nil {
+		return nil, err
 	}
 	return result, nil
 }
@@ -291,7 +309,7 @@ func (d *Database) SetMembershipRole(
 	if err := d.requireOpen(); err != nil {
 		return Membership{}, err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return Membership{}, fmt.Errorf("controlstate: set membership role: begin transaction: %w", err)
 	}
@@ -315,7 +333,7 @@ func (d *Database) SetMembershipRole(
 	}
 	targetRole := TeamRole(target.Role)
 	if targetRole == role {
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamOperation(ctx, tx); err != nil {
 			return Membership{}, fmt.Errorf("controlstate: set membership role: commit no-op: %w", err)
 		}
 		return d.getMembership(ctx, teamID, membershipID)
@@ -349,7 +367,7 @@ func (d *Database) SetMembershipRole(
 	if err != nil {
 		return Membership{}, fmt.Errorf("controlstate: set membership role: read result: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return Membership{}, fmt.Errorf("controlstate: set membership role: commit: %w", err)
 	}
 	return membershipFromRow(
@@ -370,7 +388,7 @@ func (d *Database) RemoveMembership(
 	if err := d.requireOpen(); err != nil {
 		return err
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return fmt.Errorf("controlstate: remove membership: begin transaction: %w", err)
 	}
@@ -429,7 +447,7 @@ func (d *Database) RemoveMembership(
 	if err := closeInactiveCompanySubjects(ctx, tx, queries, teamID, now); err != nil {
 		return err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamOperation(ctx, tx); err != nil {
 		return fmt.Errorf("controlstate: remove membership: commit: %w", err)
 	}
 	return nil
@@ -504,8 +522,14 @@ func lockTeamActor(
 	if err != nil {
 		return controlstatedb.LockTeamActorContextRow{}, fmt.Errorf("controlstate: lock team actor: %w", err)
 	}
-	if err := requireTeamSession(ctx, queries, teamID, identityID, time.Now()); err != nil {
-		return controlstatedb.LockTeamActorContextRow{}, err
+	var authorizationErr error
+	if isTeamActor(ctx) {
+		authorizationErr = authorizeTeamActor(ctx, queries, identityID, teamID)
+	} else {
+		authorizationErr = requireTeamSession(ctx, queries, teamID, identityID, time.Now())
+	}
+	if authorizationErr != nil {
+		return controlstatedb.LockTeamActorContextRow{}, authorizationErr
 	}
 	return row, nil
 }

@@ -1,0 +1,103 @@
+paths:
+  /v1/service/teams:
+    post:
+      operationId: createWebsiteTeam
+      summary: Create a team for the signed-in website identity
+      security: [{ webServiceAuth: [] }]
+      parameters:
+        - { $ref: "../openapi.yaml#/components/parameters/TeamActorToken" }
+        - { $ref: "../openapi.yaml#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/CreateTeamRequest" }
+      responses:
+        "201":
+          description: Created team
+          content:
+            application/json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Team" }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+  /v1/service/teams/{team_id}/memberships:
+    parameters:
+      - { $ref: "../openapi.yaml#/components/parameters/TeamActorToken" }
+      - { $ref: "../openapi.yaml#/components/parameters/TeamID" }
+    get:
+      operationId: listWebsiteTeamMemberships
+      security: [{ webServiceAuth: [] }]
+      responses:
+        "200":
+          description: Current team memberships
+          content:
+            application/json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/MembershipPage" }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+  /v1/service/teams/{team_id}/memberships/{membership_id}:
+    parameters:
+      - { $ref: "../openapi.yaml#/components/parameters/TeamActorToken" }
+      - { $ref: "../openapi.yaml#/components/parameters/TeamID" }
+      - { $ref: "../openapi.yaml#/components/parameters/MembershipID" }
+    patch:
+      operationId: setWebsiteMembershipRole
+      security: [{ webServiceAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/SetMembershipRoleRequest" }
+      responses:
+        "200":
+          description: Updated membership
+          content:
+            application/json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/Membership" }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+    delete:
+      operationId: removeWebsiteMembership
+      security: [{ webServiceAuth: [] }]
+      responses:
+        "204": { description: Membership removed }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+  /v1/service/teams/{team_id}/invitations:
+    parameters:
+      - { $ref: "../openapi.yaml#/components/parameters/TeamActorToken" }
+      - { $ref: "../openapi.yaml#/components/parameters/TeamID" }
+    get:
+      operationId: listWebsiteTeamInvitations
+      security: [{ webServiceAuth: [] }]
+      responses:
+        "200":
+          description: Team invitations
+          content:
+            application/json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/InvitationPage" }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+    post:
+      operationId: createWebsiteTeamInvitation
+      security: [{ webServiceAuth: [] }]
+      parameters:
+        - { $ref: "../openapi.yaml#/components/parameters/IdempotencyKey" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "../openapi.yaml#/components/schemas/CreateInvitationRequest" }
+      responses:
+        "201":
+          description: Invitation and retryable delivery secret
+          content:
+            application/json:
+              schema: { $ref: "../openapi.yaml#/components/schemas/InvitationSecret" }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }
+  /v1/service/teams/{team_id}/invitations/{invitation_id}:
+    parameters:
+      - { $ref: "../openapi.yaml#/components/parameters/TeamActorToken" }
+      - { $ref: "../openapi.yaml#/components/parameters/TeamID" }
+      - { $ref: "../openapi.yaml#/components/parameters/InvitationID" }
+    delete:
+      operationId: revokeWebsiteTeamInvitation
+      security: [{ webServiceAuth: [] }]
+      responses:
+        "204": { description: Invitation revoked }
+        default: { $ref: "../openapi.yaml#/components/responses/Problem" }

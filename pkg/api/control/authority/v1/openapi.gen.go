@@ -1215,6 +1215,9 @@ type IdempotencyKey = string
 // ServiceActorToken defines model for ServiceActorToken.
 type ServiceActorToken = string
 
+// TeamActorToken defines model for TeamActorToken.
+type TeamActorToken = string
+
 // BearerProblem defines model for BearerProblem.
 type BearerProblem = Problem
 
@@ -1338,6 +1341,13 @@ type RevokeWebsiteServiceInvitationParams struct {
 	XTnlActorToken ServiceActorToken `json:"X-Tnl-Actor-Token"`
 }
 
+// CreateWebsiteTeamParams defines parameters for CreateWebsiteTeam.
+type CreateWebsiteTeamParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListCompanyAdmissionsParams defines parameters for ListCompanyAdmissions.
 type ListCompanyAdmissionsParams struct {
 	// Cursor The previous page's next_cursor, scoped to this team. Omit for the first page.
@@ -1411,6 +1421,26 @@ type RotateCompanyProvisioningTokenParams struct {
 	XTnlActorToken CompanyActorToken `json:"X-Tnl-Actor-Token"`
 }
 
+// ListWebsiteTeamInvitationsParams defines parameters for ListWebsiteTeamInvitations.
+type ListWebsiteTeamInvitationsParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+}
+
+// CreateWebsiteTeamInvitationParams defines parameters for CreateWebsiteTeamInvitation.
+type CreateWebsiteTeamInvitationParams struct {
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+}
+
+// RevokeWebsiteTeamInvitationParams defines parameters for RevokeWebsiteTeamInvitation.
+type RevokeWebsiteTeamInvitationParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+}
+
 // SetCompanyInvitationExceptionJSONBody defines parameters for SetCompanyInvitationException.
 type SetCompanyInvitationExceptionJSONBody struct {
 	PersonalAccountException bool `json:"personal_account_exception"`
@@ -1420,6 +1450,24 @@ type SetCompanyInvitationExceptionJSONBody struct {
 type SetCompanyInvitationExceptionParams struct {
 	// XTnlActorToken Fresh configured-issuer ID token; nonce is the operation-bound digest specified by company access. Its OIDC sub resolves the actor. The website credential alone grants no owner authority.
 	XTnlActorToken CompanyActorToken `json:"X-Tnl-Actor-Token"`
+}
+
+// ListWebsiteTeamMembershipsParams defines parameters for ListWebsiteTeamMemberships.
+type ListWebsiteTeamMembershipsParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+}
+
+// RemoveWebsiteMembershipParams defines parameters for RemoveWebsiteMembership.
+type RemoveWebsiteMembershipParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
+}
+
+// SetWebsiteMembershipRoleParams defines parameters for SetWebsiteMembershipRole.
+type SetWebsiteMembershipRoleParams struct {
+	// XTnlActorToken Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+	XTnlActorToken TeamActorToken `json:"X-Tnl-Actor-Token"`
 }
 
 // SetCompanyMembershipDecisionJSONBody defines parameters for SetCompanyMembershipDecision.
@@ -1526,6 +1574,9 @@ type CreateWebsiteServiceVisitorCredentialJSONRequestBody = externalRef0.CreateV
 // InviteWebsiteServiceVisitorJSONRequestBody defines body for InviteWebsiteServiceVisitor for application/json ContentType.
 type InviteWebsiteServiceVisitorJSONRequestBody = externalRef0.CreateServiceInvitationRequest
 
+// CreateWebsiteTeamJSONRequestBody defines body for CreateWebsiteTeam for application/json ContentType.
+type CreateWebsiteTeamJSONRequestBody = CreateTeamRequest
+
 // DecideCompanyAdmissionJSONRequestBody defines body for DecideCompanyAdmission for application/json ContentType.
 type DecideCompanyAdmissionJSONRequestBody DecideCompanyAdmissionJSONBody
 
@@ -1541,8 +1592,14 @@ type ActivateIdentityConnectionJSONRequestBody ActivateIdentityConnectionJSONBod
 // RotateCompanyProvisioningTokenJSONRequestBody defines body for RotateCompanyProvisioningToken for application/json ContentType.
 type RotateCompanyProvisioningTokenJSONRequestBody RotateCompanyProvisioningTokenJSONBody
 
+// CreateWebsiteTeamInvitationJSONRequestBody defines body for CreateWebsiteTeamInvitation for application/json ContentType.
+type CreateWebsiteTeamInvitationJSONRequestBody = CreateInvitationRequest
+
 // SetCompanyInvitationExceptionJSONRequestBody defines body for SetCompanyInvitationException for application/json ContentType.
 type SetCompanyInvitationExceptionJSONRequestBody SetCompanyInvitationExceptionJSONBody
+
+// SetWebsiteMembershipRoleJSONRequestBody defines body for SetWebsiteMembershipRole for application/json ContentType.
+type SetWebsiteMembershipRoleJSONRequestBody = SetMembershipRoleRequest
 
 // SetCompanyMembershipDecisionJSONRequestBody defines body for SetCompanyMembershipDecision for application/json ContentType.
 type SetCompanyMembershipDecisionJSONRequestBody SetCompanyMembershipDecisionJSONBody
@@ -1961,6 +2018,20 @@ type ClientInterface interface {
 	// RevokeWebsiteServiceInvitation performs a DELETE /v1/service/services/{service_id}/invitations/{invitation_id} (the `RevokeWebsiteServiceInvitation` operationId) request.
 	RevokeWebsiteServiceInvitation(ctx context.Context, serviceId ServiceID, invitationId externalRef0.ServiceInvitationID, params *RevokeWebsiteServiceInvitationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateWebsiteTeamWithBody Create a team for the signed-in website identity
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+	CreateWebsiteTeamWithBody(ctx context.Context, params *CreateWebsiteTeamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWebsiteTeam Create a team for the signed-in website identity
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+	CreateWebsiteTeam(ctx context.Context, params *CreateWebsiteTeamParams, body CreateWebsiteTeamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListCompanyAdmissions performs a GET /v1/service/teams/{team_id}/company-admissions (the `ListCompanyAdmissions` operationId) request.
 	//
 	// Complete admission history, including decided requests and previous company sources. Pages are ordered by created_at then bytewise request_id. Bind the signed actor assertion to the complete path and cursor query on every page.
@@ -2023,6 +2094,20 @@ type ClientInterface interface {
 	// Takes a body of the `application/json` content type.
 	RotateCompanyProvisioningToken(ctx context.Context, teamId string, identityConnectionId string, params *RotateCompanyProvisioningTokenParams, body RotateCompanyProvisioningTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWebsiteTeamInvitations performs a GET /v1/service/teams/{team_id}/invitations (the `ListWebsiteTeamInvitations` operationId) request.
+	ListWebsiteTeamInvitations(ctx context.Context, teamId TeamID, params *ListWebsiteTeamInvitationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWebsiteTeamInvitationWithBody performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request,
+	// with any type of body and a specified content type.
+	CreateWebsiteTeamInvitationWithBody(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateWebsiteTeamInvitation performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request.
+	// Takes a body of the `application/json` content type.
+	CreateWebsiteTeamInvitation(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, body CreateWebsiteTeamInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeWebsiteTeamInvitation performs a DELETE /v1/service/teams/{team_id}/invitations/{invitation_id} (the `RevokeWebsiteTeamInvitation` operationId) request.
+	RevokeWebsiteTeamInvitation(ctx context.Context, teamId TeamID, invitationId InvitationID, params *RevokeWebsiteTeamInvitationParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetCompanyInvitationExceptionWithBody performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request,
 	// with any type of body and a specified content type.
 	SetCompanyInvitationExceptionWithBody(ctx context.Context, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2030,6 +2115,20 @@ type ClientInterface interface {
 	// SetCompanyInvitationException performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request.
 	// Takes a body of the `application/json` content type.
 	SetCompanyInvitationException(ctx context.Context, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, body SetCompanyInvitationExceptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListWebsiteTeamMemberships performs a GET /v1/service/teams/{team_id}/memberships (the `ListWebsiteTeamMemberships` operationId) request.
+	ListWebsiteTeamMemberships(ctx context.Context, teamId TeamID, params *ListWebsiteTeamMembershipsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveWebsiteMembership performs a DELETE /v1/service/teams/{team_id}/memberships/{membership_id} (the `RemoveWebsiteMembership` operationId) request.
+	RemoveWebsiteMembership(ctx context.Context, teamId TeamID, membershipId MembershipID, params *RemoveWebsiteMembershipParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetWebsiteMembershipRoleWithBody performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request,
+	// with any type of body and a specified content type.
+	SetWebsiteMembershipRoleWithBody(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetWebsiteMembershipRole performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request.
+	// Takes a body of the `application/json` content type.
+	SetWebsiteMembershipRole(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, body SetWebsiteMembershipRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// SetCompanyMembershipDecisionWithBody performs a PUT /v1/service/teams/{team_id}/memberships/{membership_id}/company-decision (the `SetCompanyMembershipDecision` operationId) request,
 	// with any type of body and a specified content type.
@@ -3082,6 +3181,40 @@ func (c *Client) RevokeWebsiteServiceInvitation(ctx context.Context, serviceId S
 	return c.Client.Do(req)
 }
 
+// CreateWebsiteTeamWithBody Create a team for the signed-in website identity
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+func (c *Client) CreateWebsiteTeamWithBody(ctx context.Context, params *CreateWebsiteTeamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWebsiteTeamRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWebsiteTeam Create a team for the signed-in website identity
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+func (c *Client) CreateWebsiteTeam(ctx context.Context, params *CreateWebsiteTeamParams, body CreateWebsiteTeamJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWebsiteTeamRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListCompanyAdmissions performs a GET /v1/service/teams/{team_id}/company-admissions (the `ListCompanyAdmissions` operationId) request.
 //
 // Complete admission history, including decided requests and previous company sources. Pages are ordered by created_at then bytewise request_id. Bind the signed actor assertion to the complete path and cursor query on every page.
@@ -3264,6 +3397,60 @@ func (c *Client) RotateCompanyProvisioningToken(ctx context.Context, teamId stri
 	return c.Client.Do(req)
 }
 
+// ListWebsiteTeamInvitations performs a GET /v1/service/teams/{team_id}/invitations (the `ListWebsiteTeamInvitations` operationId) request.
+func (c *Client) ListWebsiteTeamInvitations(ctx context.Context, teamId TeamID, params *ListWebsiteTeamInvitationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWebsiteTeamInvitationsRequest(c.Server, teamId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWebsiteTeamInvitationWithBody performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) CreateWebsiteTeamInvitationWithBody(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWebsiteTeamInvitationRequestWithBody(c.Server, teamId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateWebsiteTeamInvitation performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) CreateWebsiteTeamInvitation(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, body CreateWebsiteTeamInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateWebsiteTeamInvitationRequest(c.Server, teamId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeWebsiteTeamInvitation performs a DELETE /v1/service/teams/{team_id}/invitations/{invitation_id} (the `RevokeWebsiteTeamInvitation` operationId) request.
+func (c *Client) RevokeWebsiteTeamInvitation(ctx context.Context, teamId TeamID, invitationId InvitationID, params *RevokeWebsiteTeamInvitationParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeWebsiteTeamInvitationRequest(c.Server, teamId, invitationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SetCompanyInvitationExceptionWithBody performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request,
 // with any type of body and a specified content type.
 func (c *Client) SetCompanyInvitationExceptionWithBody(ctx context.Context, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3282,6 +3469,60 @@ func (c *Client) SetCompanyInvitationExceptionWithBody(ctx context.Context, team
 // Takes a body of the `application/json` content type.
 func (c *Client) SetCompanyInvitationException(ctx context.Context, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, body SetCompanyInvitationExceptionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetCompanyInvitationExceptionRequest(c.Server, teamId, invitationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListWebsiteTeamMemberships performs a GET /v1/service/teams/{team_id}/memberships (the `ListWebsiteTeamMemberships` operationId) request.
+func (c *Client) ListWebsiteTeamMemberships(ctx context.Context, teamId TeamID, params *ListWebsiteTeamMembershipsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWebsiteTeamMembershipsRequest(c.Server, teamId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveWebsiteMembership performs a DELETE /v1/service/teams/{team_id}/memberships/{membership_id} (the `RemoveWebsiteMembership` operationId) request.
+func (c *Client) RemoveWebsiteMembership(ctx context.Context, teamId TeamID, membershipId MembershipID, params *RemoveWebsiteMembershipParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveWebsiteMembershipRequest(c.Server, teamId, membershipId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetWebsiteMembershipRoleWithBody performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request,
+// with any type of body and a specified content type.
+func (c *Client) SetWebsiteMembershipRoleWithBody(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetWebsiteMembershipRoleRequestWithBody(c.Server, teamId, membershipId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetWebsiteMembershipRole performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request.
+// Takes a body of the `application/json` content type.
+func (c *Client) SetWebsiteMembershipRole(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, body SetWebsiteMembershipRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetWebsiteMembershipRoleRequest(c.Server, teamId, membershipId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -5386,6 +5627,68 @@ func NewRevokeWebsiteServiceInvitationRequest(server string, serviceId ServiceID
 	return req, nil
 }
 
+// NewCreateWebsiteTeamRequest calls the generic CreateWebsiteTeam builder with application/json body
+func NewCreateWebsiteTeamRequest(server string, params *CreateWebsiteTeamParams, body CreateWebsiteTeamJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWebsiteTeamRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateWebsiteTeamRequestWithBody constructs an http.Request for the CreateWebsiteTeam method, with any body, and a specified content type
+func NewCreateWebsiteTeamRequestWithBody(server string, params *CreateWebsiteTeamParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams")
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+	}
+
+	return req, nil
+}
+
 // NewListCompanyAdmissionsRequest constructs an http.Request for the ListCompanyAdmissions method
 func NewListCompanyAdmissionsRequest(server string, teamId string, params *ListCompanyAdmissionsParams) (*http.Request, error) {
 	var err error
@@ -5835,6 +6138,176 @@ func NewRotateCompanyProvisioningTokenRequestWithBody(server string, teamId stri
 	return req, nil
 }
 
+// NewListWebsiteTeamInvitationsRequest constructs an http.Request for the ListWebsiteTeamInvitations method
+func NewListWebsiteTeamInvitationsRequest(server string, teamId TeamID, params *ListWebsiteTeamInvitationsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/invitations", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewCreateWebsiteTeamInvitationRequest calls the generic CreateWebsiteTeamInvitation builder with application/json body
+func NewCreateWebsiteTeamInvitationRequest(server string, teamId TeamID, params *CreateWebsiteTeamInvitationParams, body CreateWebsiteTeamInvitationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateWebsiteTeamInvitationRequestWithBody(server, teamId, params, "application/json", bodyReader)
+}
+
+// NewCreateWebsiteTeamInvitationRequestWithBody constructs an http.Request for the CreateWebsiteTeamInvitation method, with any body, and a specified content type
+func NewCreateWebsiteTeamInvitationRequestWithBody(server string, teamId TeamID, params *CreateWebsiteTeamInvitationParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/invitations", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam1)
+
+	}
+
+	return req, nil
+}
+
+// NewRevokeWebsiteTeamInvitationRequest constructs an http.Request for the RevokeWebsiteTeamInvitation method
+func NewRevokeWebsiteTeamInvitationRequest(server string, teamId TeamID, invitationId InvitationID, params *RevokeWebsiteTeamInvitationParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "invitation_id", invitationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/invitations/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+	}
+
+	return req, nil
+}
+
 // NewSetCompanyInvitationExceptionRequest calls the generic SetCompanyInvitationException builder with application/json body
 func NewSetCompanyInvitationExceptionRequest(server string, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, body SetCompanyInvitationExceptionJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -5880,6 +6353,174 @@ func NewSetCompanyInvitationExceptionRequestWithBody(server string, teamId strin
 	}
 
 	req, err := http.NewRequest(http.MethodPut, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewListWebsiteTeamMembershipsRequest constructs an http.Request for the ListWebsiteTeamMemberships method
+func NewListWebsiteTeamMembershipsRequest(server string, teamId TeamID, params *ListWebsiteTeamMembershipsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/memberships", pathParam0)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewRemoveWebsiteMembershipRequest constructs an http.Request for the RemoveWebsiteMembership method
+func NewRemoveWebsiteMembershipRequest(server string, teamId TeamID, membershipId MembershipID, params *RemoveWebsiteMembershipParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "membership_id", membershipId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/memberships/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "X-Tnl-Actor-Token", params.XTnlActorToken, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("X-Tnl-Actor-Token", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewSetWebsiteMembershipRoleRequest calls the generic SetWebsiteMembershipRole builder with application/json body
+func NewSetWebsiteMembershipRoleRequest(server string, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, body SetWebsiteMembershipRoleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetWebsiteMembershipRoleRequestWithBody(server, teamId, membershipId, params, "application/json", bodyReader)
+}
+
+// NewSetWebsiteMembershipRoleRequestWithBody constructs an http.Request for the SetWebsiteMembershipRole method, with any body, and a specified content type
+func NewSetWebsiteMembershipRoleRequestWithBody(server string, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "team_id", teamId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "membership_id", membershipId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := fmt.Sprintf("/v1/service/teams/%s/memberships/%s", pathParam0, pathParam1)
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
 	if err != nil {
 		return nil, err
 	}
@@ -7328,6 +7969,20 @@ type ClientWithResponsesInterface interface {
 	// Returns a wrapper object for the known response body format(s).
 	RevokeWebsiteServiceInvitationWithResponse(ctx context.Context, serviceId ServiceID, invitationId externalRef0.ServiceInvitationID, params *RevokeWebsiteServiceInvitationParams, reqEditors ...RequestEditorFn) (*RevokeWebsiteServiceInvitationResponse, error)
 
+	// CreateWebsiteTeamWithBodyWithResponse Create a team for the signed-in website identity
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+	CreateWebsiteTeamWithBodyWithResponse(ctx context.Context, params *CreateWebsiteTeamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamResponse, error)
+
+	// CreateWebsiteTeamWithResponse Create a team for the signed-in website identity
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+	CreateWebsiteTeamWithResponse(ctx context.Context, params *CreateWebsiteTeamParams, body CreateWebsiteTeamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamResponse, error)
+
 	// ListCompanyAdmissionsWithResponse performs a GET /v1/service/teams/{team_id}/company-admissions (the `ListCompanyAdmissions` operationId) request.
 	//
 	// Complete admission history, including decided requests and previous company sources. Pages are ordered by created_at then bytewise request_id. Bind the signed actor assertion to the complete path and cursor query on every page.
@@ -7400,6 +8055,26 @@ type ClientWithResponsesInterface interface {
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	RotateCompanyProvisioningTokenWithResponse(ctx context.Context, teamId string, identityConnectionId string, params *RotateCompanyProvisioningTokenParams, body RotateCompanyProvisioningTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*RotateCompanyProvisioningTokenResponse, error)
 
+	// ListWebsiteTeamInvitationsWithResponse performs a GET /v1/service/teams/{team_id}/invitations (the `ListWebsiteTeamInvitations` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWebsiteTeamInvitationsWithResponse(ctx context.Context, teamId TeamID, params *ListWebsiteTeamInvitationsParams, reqEditors ...RequestEditorFn) (*ListWebsiteTeamInvitationsResponse, error)
+
+	// CreateWebsiteTeamInvitationWithBodyWithResponse performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	CreateWebsiteTeamInvitationWithBodyWithResponse(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamInvitationResponse, error)
+
+	// CreateWebsiteTeamInvitationWithResponse performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	CreateWebsiteTeamInvitationWithResponse(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, body CreateWebsiteTeamInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamInvitationResponse, error)
+
+	// RevokeWebsiteTeamInvitationWithResponse performs a DELETE /v1/service/teams/{team_id}/invitations/{invitation_id} (the `RevokeWebsiteTeamInvitation` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RevokeWebsiteTeamInvitationWithResponse(ctx context.Context, teamId TeamID, invitationId InvitationID, params *RevokeWebsiteTeamInvitationParams, reqEditors ...RequestEditorFn) (*RevokeWebsiteTeamInvitationResponse, error)
+
 	// SetCompanyInvitationExceptionWithBodyWithResponse performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request,
 	// with any type of body and a specified content type.
 	//
@@ -7409,6 +8084,26 @@ type ClientWithResponsesInterface interface {
 	// SetCompanyInvitationExceptionWithResponse performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request.
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	SetCompanyInvitationExceptionWithResponse(ctx context.Context, teamId string, invitationId string, params *SetCompanyInvitationExceptionParams, body SetCompanyInvitationExceptionJSONRequestBody, reqEditors ...RequestEditorFn) (*SetCompanyInvitationExceptionResponse, error)
+
+	// ListWebsiteTeamMembershipsWithResponse performs a GET /v1/service/teams/{team_id}/memberships (the `ListWebsiteTeamMemberships` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	ListWebsiteTeamMembershipsWithResponse(ctx context.Context, teamId TeamID, params *ListWebsiteTeamMembershipsParams, reqEditors ...RequestEditorFn) (*ListWebsiteTeamMembershipsResponse, error)
+
+	// RemoveWebsiteMembershipWithResponse performs a DELETE /v1/service/teams/{team_id}/memberships/{membership_id} (the `RemoveWebsiteMembership` operationId) request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	RemoveWebsiteMembershipWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *RemoveWebsiteMembershipParams, reqEditors ...RequestEditorFn) (*RemoveWebsiteMembershipResponse, error)
+
+	// SetWebsiteMembershipRoleWithBodyWithResponse performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request,
+	// with any type of body and a specified content type.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	SetWebsiteMembershipRoleWithBodyWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetWebsiteMembershipRoleResponse, error)
+
+	// SetWebsiteMembershipRoleWithResponse performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request.
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	SetWebsiteMembershipRoleWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, body SetWebsiteMembershipRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*SetWebsiteMembershipRoleResponse, error)
 
 	// SetCompanyMembershipDecisionWithBodyWithResponse performs a PUT /v1/service/teams/{team_id}/memberships/{membership_id}/company-decision (the `SetCompanyMembershipDecision` operationId) request,
 	// with any type of body and a specified content type.
@@ -9196,6 +9891,54 @@ func (r RevokeWebsiteServiceInvitationResponse) ContentType() string {
 	return ""
 }
 
+type CreateWebsiteTeamResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Team
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWebsiteTeamResponse) GetJSON201() *Team {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWebsiteTeamResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWebsiteTeamResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWebsiteTeamResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWebsiteTeamResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWebsiteTeamResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListCompanyAdmissionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9518,6 +10261,143 @@ func (r RotateCompanyProvisioningTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListWebsiteTeamInvitationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InvitationPage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWebsiteTeamInvitationsResponse) GetJSON200() *InvitationPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWebsiteTeamInvitationsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWebsiteTeamInvitationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWebsiteTeamInvitationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWebsiteTeamInvitationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWebsiteTeamInvitationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateWebsiteTeamInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *InvitationSecret
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateWebsiteTeamInvitationResponse) GetJSON201() *InvitationSecret {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateWebsiteTeamInvitationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateWebsiteTeamInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateWebsiteTeamInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateWebsiteTeamInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateWebsiteTeamInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeWebsiteTeamInvitationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeWebsiteTeamInvitationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeWebsiteTeamInvitationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeWebsiteTeamInvitationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeWebsiteTeamInvitationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeWebsiteTeamInvitationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SetCompanyInvitationExceptionResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -9553,6 +10433,143 @@ func (r SetCompanyInvitationExceptionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r SetCompanyInvitationExceptionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListWebsiteTeamMembershipsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MembershipPage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWebsiteTeamMembershipsResponse) GetJSON200() *MembershipPage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWebsiteTeamMembershipsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWebsiteTeamMembershipsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWebsiteTeamMembershipsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWebsiteTeamMembershipsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWebsiteTeamMembershipsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveWebsiteMembershipResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveWebsiteMembershipResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveWebsiteMembershipResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveWebsiteMembershipResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveWebsiteMembershipResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveWebsiteMembershipResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetWebsiteMembershipRoleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Membership
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetWebsiteMembershipRoleResponse) GetJSON200() *Membership {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetWebsiteMembershipRoleResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetWebsiteMembershipRoleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetWebsiteMembershipRoleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetWebsiteMembershipRoleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetWebsiteMembershipRoleResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -11334,6 +12351,32 @@ func (c *ClientWithResponses) RevokeWebsiteServiceInvitationWithResponse(ctx con
 	return ParseRevokeWebsiteServiceInvitationResponse(rsp)
 }
 
+// CreateWebsiteTeamWithBodyWithResponse Create a team for the signed-in website identity
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+func (c *ClientWithResponses) CreateWebsiteTeamWithBodyWithResponse(ctx context.Context, params *CreateWebsiteTeamParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamResponse, error) {
+	rsp, err := c.CreateWebsiteTeamWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWebsiteTeamResponse(rsp)
+}
+
+// CreateWebsiteTeamWithResponse Create a team for the signed-in website identity
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /v1/service/teams (the `CreateWebsiteTeam` operationId).
+func (c *ClientWithResponses) CreateWebsiteTeamWithResponse(ctx context.Context, params *CreateWebsiteTeamParams, body CreateWebsiteTeamJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamResponse, error) {
+	rsp, err := c.CreateWebsiteTeam(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWebsiteTeamResponse(rsp)
+}
+
 // ListCompanyAdmissionsWithResponse performs a GET /v1/service/teams/{team_id}/company-admissions (the `ListCompanyAdmissions` operationId) request.
 //
 // Complete admission history, including decided requests and previous company sources. Pages are ordered by created_at then bytewise request_id. Bind the signed actor assertion to the complete path and cursor query on every page.
@@ -11478,6 +12521,50 @@ func (c *ClientWithResponses) RotateCompanyProvisioningTokenWithResponse(ctx con
 	return ParseRotateCompanyProvisioningTokenResponse(rsp)
 }
 
+// ListWebsiteTeamInvitationsWithResponse performs a GET /v1/service/teams/{team_id}/invitations (the `ListWebsiteTeamInvitations` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWebsiteTeamInvitationsWithResponse(ctx context.Context, teamId TeamID, params *ListWebsiteTeamInvitationsParams, reqEditors ...RequestEditorFn) (*ListWebsiteTeamInvitationsResponse, error) {
+	rsp, err := c.ListWebsiteTeamInvitations(ctx, teamId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWebsiteTeamInvitationsResponse(rsp)
+}
+
+// CreateWebsiteTeamInvitationWithBodyWithResponse performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWebsiteTeamInvitationWithBodyWithResponse(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamInvitationResponse, error) {
+	rsp, err := c.CreateWebsiteTeamInvitationWithBody(ctx, teamId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWebsiteTeamInvitationResponse(rsp)
+}
+
+// CreateWebsiteTeamInvitationWithResponse performs a POST /v1/service/teams/{team_id}/invitations (the `CreateWebsiteTeamInvitation` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) CreateWebsiteTeamInvitationWithResponse(ctx context.Context, teamId TeamID, params *CreateWebsiteTeamInvitationParams, body CreateWebsiteTeamInvitationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateWebsiteTeamInvitationResponse, error) {
+	rsp, err := c.CreateWebsiteTeamInvitation(ctx, teamId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateWebsiteTeamInvitationResponse(rsp)
+}
+
+// RevokeWebsiteTeamInvitationWithResponse performs a DELETE /v1/service/teams/{team_id}/invitations/{invitation_id} (the `RevokeWebsiteTeamInvitation` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RevokeWebsiteTeamInvitationWithResponse(ctx context.Context, teamId TeamID, invitationId InvitationID, params *RevokeWebsiteTeamInvitationParams, reqEditors ...RequestEditorFn) (*RevokeWebsiteTeamInvitationResponse, error) {
+	rsp, err := c.RevokeWebsiteTeamInvitation(ctx, teamId, invitationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeWebsiteTeamInvitationResponse(rsp)
+}
+
 // SetCompanyInvitationExceptionWithBodyWithResponse performs a PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision (the `SetCompanyInvitationException` operationId) request,
 // with any type of body and a specified content type.
 //
@@ -11498,6 +12585,50 @@ func (c *ClientWithResponses) SetCompanyInvitationExceptionWithResponse(ctx cont
 		return nil, err
 	}
 	return ParseSetCompanyInvitationExceptionResponse(rsp)
+}
+
+// ListWebsiteTeamMembershipsWithResponse performs a GET /v1/service/teams/{team_id}/memberships (the `ListWebsiteTeamMemberships` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) ListWebsiteTeamMembershipsWithResponse(ctx context.Context, teamId TeamID, params *ListWebsiteTeamMembershipsParams, reqEditors ...RequestEditorFn) (*ListWebsiteTeamMembershipsResponse, error) {
+	rsp, err := c.ListWebsiteTeamMemberships(ctx, teamId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWebsiteTeamMembershipsResponse(rsp)
+}
+
+// RemoveWebsiteMembershipWithResponse performs a DELETE /v1/service/teams/{team_id}/memberships/{membership_id} (the `RemoveWebsiteMembership` operationId) request.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) RemoveWebsiteMembershipWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *RemoveWebsiteMembershipParams, reqEditors ...RequestEditorFn) (*RemoveWebsiteMembershipResponse, error) {
+	rsp, err := c.RemoveWebsiteMembership(ctx, teamId, membershipId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveWebsiteMembershipResponse(rsp)
+}
+
+// SetWebsiteMembershipRoleWithBodyWithResponse performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request,
+// with any type of body and a specified content type.
+//
+// Returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetWebsiteMembershipRoleWithBodyWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetWebsiteMembershipRoleResponse, error) {
+	rsp, err := c.SetWebsiteMembershipRoleWithBody(ctx, teamId, membershipId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetWebsiteMembershipRoleResponse(rsp)
+}
+
+// SetWebsiteMembershipRoleWithResponse performs a PATCH /v1/service/teams/{team_id}/memberships/{membership_id} (the `SetWebsiteMembershipRole` operationId) request.
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+func (c *ClientWithResponses) SetWebsiteMembershipRoleWithResponse(ctx context.Context, teamId TeamID, membershipId MembershipID, params *SetWebsiteMembershipRoleParams, body SetWebsiteMembershipRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*SetWebsiteMembershipRoleResponse, error) {
+	rsp, err := c.SetWebsiteMembershipRole(ctx, teamId, membershipId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetWebsiteMembershipRoleResponse(rsp)
 }
 
 // SetCompanyMembershipDecisionWithBodyWithResponse performs a PUT /v1/service/teams/{team_id}/memberships/{membership_id}/company-decision (the `SetCompanyMembershipDecision` operationId) request,
@@ -13013,6 +14144,39 @@ func ParseRevokeWebsiteServiceInvitationResponse(rsp *http.Response) (*RevokeWeb
 	return response, nil
 }
 
+// ParseCreateWebsiteTeamResponse parses an HTTP response from a CreateWebsiteTeamWithResponse call
+func ParseCreateWebsiteTeamResponse(rsp *http.Response) (*CreateWebsiteTeamResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWebsiteTeamResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Team
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListCompanyAdmissionsResponse parses an HTTP response from a ListCompanyAdmissionsWithResponse call
 func ParseListCompanyAdmissionsResponse(rsp *http.Response) (*ListCompanyAdmissionsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13236,6 +14400,101 @@ func ParseRotateCompanyProvisioningTokenResponse(rsp *http.Response) (*RotateCom
 	return response, nil
 }
 
+// ParseListWebsiteTeamInvitationsResponse parses an HTTP response from a ListWebsiteTeamInvitationsWithResponse call
+func ParseListWebsiteTeamInvitationsResponse(rsp *http.Response) (*ListWebsiteTeamInvitationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWebsiteTeamInvitationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InvitationPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateWebsiteTeamInvitationResponse parses an HTTP response from a CreateWebsiteTeamInvitationWithResponse call
+func ParseCreateWebsiteTeamInvitationResponse(rsp *http.Response) (*CreateWebsiteTeamInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateWebsiteTeamInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest InvitationSecret
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeWebsiteTeamInvitationResponse parses an HTTP response from a RevokeWebsiteTeamInvitationWithResponse call
+func ParseRevokeWebsiteTeamInvitationResponse(rsp *http.Response) (*RevokeWebsiteTeamInvitationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeWebsiteTeamInvitationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseSetCompanyInvitationExceptionResponse parses an HTTP response from a SetCompanyInvitationExceptionWithResponse call
 func ParseSetCompanyInvitationExceptionResponse(rsp *http.Response) (*SetCompanyInvitationExceptionResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -13252,6 +14511,101 @@ func ParseSetCompanyInvitationExceptionResponse(rsp *http.Response) (*SetCompany
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWebsiteTeamMembershipsResponse parses an HTTP response from a ListWebsiteTeamMembershipsWithResponse call
+func ParseListWebsiteTeamMembershipsResponse(rsp *http.Response) (*ListWebsiteTeamMembershipsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWebsiteTeamMembershipsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MembershipPage
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveWebsiteMembershipResponse parses an HTTP response from a RemoveWebsiteMembershipWithResponse call
+func ParseRemoveWebsiteMembershipResponse(rsp *http.Response) (*RemoveWebsiteMembershipResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveWebsiteMembershipResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetWebsiteMembershipRoleResponse parses an HTTP response from a SetWebsiteMembershipRoleWithResponse call
+func ParseSetWebsiteMembershipRoleResponse(rsp *http.Response) (*SetWebsiteMembershipRoleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetWebsiteMembershipRoleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Membership
+		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -14121,6 +15475,9 @@ type ServerInterface interface {
 
 	// (DELETE /v1/service/services/{service_id}/invitations/{invitation_id})
 	RevokeWebsiteServiceInvitation(w http.ResponseWriter, r *http.Request, serviceId ServiceID, invitationId externalRef0.ServiceInvitationID, params RevokeWebsiteServiceInvitationParams)
+	// CreateWebsiteTeam Create a team for the signed-in website identity
+	// (POST /v1/service/teams)
+	CreateWebsiteTeam(w http.ResponseWriter, r *http.Request, params CreateWebsiteTeamParams)
 
 	// (GET /v1/service/teams/{team_id}/company-admissions)
 	ListCompanyAdmissions(w http.ResponseWriter, r *http.Request, teamId string, params ListCompanyAdmissionsParams)
@@ -14143,8 +15500,26 @@ type ServerInterface interface {
 	// (POST /v1/service/teams/{team_id}/identity-connections/{identity_connection_id}/provisioning-token)
 	RotateCompanyProvisioningToken(w http.ResponseWriter, r *http.Request, teamId string, identityConnectionId string, params RotateCompanyProvisioningTokenParams)
 
+	// (GET /v1/service/teams/{team_id}/invitations)
+	ListWebsiteTeamInvitations(w http.ResponseWriter, r *http.Request, teamId TeamID, params ListWebsiteTeamInvitationsParams)
+
+	// (POST /v1/service/teams/{team_id}/invitations)
+	CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request, teamId TeamID, params CreateWebsiteTeamInvitationParams)
+
+	// (DELETE /v1/service/teams/{team_id}/invitations/{invitation_id})
+	RevokeWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request, teamId TeamID, invitationId InvitationID, params RevokeWebsiteTeamInvitationParams)
+
 	// (PUT /v1/service/teams/{team_id}/invitations/{invitation_id}/company-decision)
 	SetCompanyInvitationException(w http.ResponseWriter, r *http.Request, teamId string, invitationId string, params SetCompanyInvitationExceptionParams)
+
+	// (GET /v1/service/teams/{team_id}/memberships)
+	ListWebsiteTeamMemberships(w http.ResponseWriter, r *http.Request, teamId TeamID, params ListWebsiteTeamMembershipsParams)
+
+	// (DELETE /v1/service/teams/{team_id}/memberships/{membership_id})
+	RemoveWebsiteMembership(w http.ResponseWriter, r *http.Request, teamId TeamID, membershipId MembershipID, params RemoveWebsiteMembershipParams)
+
+	// (PATCH /v1/service/teams/{team_id}/memberships/{membership_id})
+	SetWebsiteMembershipRole(w http.ResponseWriter, r *http.Request, teamId TeamID, membershipId MembershipID, params SetWebsiteMembershipRoleParams)
 
 	// (PUT /v1/service/teams/{team_id}/memberships/{membership_id}/company-decision)
 	SetCompanyMembershipDecision(w http.ResponseWriter, r *http.Request, teamId string, membershipId string, params SetCompanyMembershipDecisionParams)
@@ -15306,6 +16681,74 @@ func (siw *ServerInterfaceWrapper) RevokeWebsiteServiceInvitation(w http.Respons
 	handler.ServeHTTP(w, r)
 }
 
+// CreateWebsiteTeam operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebsiteTeam(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateWebsiteTeamParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebsiteTeam(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListCompanyAdmissions operation middleware
 func (siw *ServerInterfaceWrapper) ListCompanyAdmissions(w http.ResponseWriter, r *http.Request) {
 
@@ -15733,6 +17176,200 @@ func (siw *ServerInterfaceWrapper) RotateCompanyProvisioningToken(w http.Respons
 	handler.ServeHTTP(w, r)
 }
 
+// ListWebsiteTeamInvitations operation middleware
+func (siw *ServerInterfaceWrapper) ListWebsiteTeamInvitations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWebsiteTeamInvitationsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebsiteTeamInvitations(w, r, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateWebsiteTeamInvitation operation middleware
+func (siw *ServerInterfaceWrapper) CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateWebsiteTeamInvitationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateWebsiteTeamInvitation(w, r, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeWebsiteTeamInvitation operation middleware
+func (siw *ServerInterfaceWrapper) RevokeWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "invitation_id" -------------
+	var invitationId InvitationID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "invitation_id", r.PathValue("invitation_id"), &invitationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "invitation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RevokeWebsiteTeamInvitationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeWebsiteTeamInvitation(w, r, teamId, invitationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // SetCompanyInvitationException operation middleware
 func (siw *ServerInterfaceWrapper) SetCompanyInvitationException(w http.ResponseWriter, r *http.Request) {
 
@@ -15787,6 +17424,186 @@ func (siw *ServerInterfaceWrapper) SetCompanyInvitationException(w http.Response
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.SetCompanyInvitationException(w, r, teamId, invitationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListWebsiteTeamMemberships operation middleware
+func (siw *ServerInterfaceWrapper) ListWebsiteTeamMemberships(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWebsiteTeamMembershipsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWebsiteTeamMemberships(w, r, teamId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveWebsiteMembership operation middleware
+func (siw *ServerInterfaceWrapper) RemoveWebsiteMembership(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "membership_id" -------------
+	var membershipId MembershipID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "membership_id", r.PathValue("membership_id"), &membershipId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "membership_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveWebsiteMembershipParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveWebsiteMembership(w, r, teamId, membershipId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetWebsiteMembershipRole operation middleware
+func (siw *ServerInterfaceWrapper) SetWebsiteMembershipRole(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "team_id" -------------
+	var teamId TeamID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "team_id", r.PathValue("team_id"), &teamId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "team_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "membership_id" -------------
+	var membershipId MembershipID
+
+	err = runtime.BindStyledParameterWithOptions("simple", "membership_id", r.PathValue("membership_id"), &membershipId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "membership_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetWebsiteMembershipRoleParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "X-Tnl-Actor-Token" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("X-Tnl-Actor-Token")]; found {
+		var XTnlActorToken TeamActorToken
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "X-Tnl-Actor-Token", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "X-Tnl-Actor-Token", valueList[0], &XTnlActorToken, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "X-Tnl-Actor-Token", Err: err})
+			return
+		}
+
+		params.XTnlActorToken = XTnlActorToken
+
+	} else {
+		err := fmt.Errorf("header parameter X-Tnl-Actor-Token is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "X-Tnl-Actor-Token", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetWebsiteMembershipRole(w, r, teamId, membershipId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -16685,6 +18502,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/service/teams", wrapper.CreateWebsiteTeam)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/service/teams/{team_id}/memberships", wrapper.ListWebsiteTeamMemberships)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/service/teams/{team_id}/memberships/{membership_id}", wrapper.RemoveWebsiteMembership)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/v1/service/teams/{team_id}/memberships/{membership_id}", wrapper.SetWebsiteMembershipRole)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/service/teams/{team_id}/invitations", wrapper.ListWebsiteTeamInvitations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/v1/service/teams/{team_id}/invitations", wrapper.CreateWebsiteTeamInvitation)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/v1/service/teams/{team_id}/invitations/{invitation_id}", wrapper.RevokeWebsiteTeamInvitation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/service/teams/{team_id}/services", wrapper.ListWebsiteServices)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/service/services/{service_id}", wrapper.GetWebsiteService)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/v1/service/services/{service_id}/grants", wrapper.ListWebsiteServiceGrants)

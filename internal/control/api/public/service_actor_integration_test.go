@@ -395,6 +395,14 @@ func TestIntegrationServiceActorCurrentCompanySource(t *testing.T) {
 	base := "/v1/service/services/" + service.ID
 	proofs := f.proof(active.IdentityConnection, "directory-owner")
 	valid := map[string]any{"tnl_team_contexts": proofs}
+	teamTarget := "/v1/service/teams/" + team.ID + "/memberships"
+	serviceProblem(t, f.teamCall("GET", teamTarget, serviceOwnerSub, nil, ""), 403, authorityv1.SourceSignInRequired)
+	teamToken := func(contexts []oidc.TeamContext) string {
+		return f.serviceToken(serviceOwnerSub, "GET", teamTarget, nil, map[string]any{
+			"nonce": controlstate.TeamActorNonce("GET", teamTarget, nil), "tnl_team_contexts": contexts,
+		})
+	}
+	serviceResult(t, f.serviceRaw("GET", teamTarget, companyWebsiteSecret, teamToken(proofs), nil), 200, nil)
 	for _, path := range []string{target, base, base + "/grants", base + "/invitations", base + "/http-grants", base + "/grants?cursor=sgr_0000000000000000000100", base + "/invitations?cursor=sivt_0000000000000000000100"} {
 		serviceProblem(t, f.serviceCall("GET", path, serviceOwnerSub, nil, nil), 403, authorityv1.SourceSignInRequired)
 		serviceResult(t, f.serviceCall("GET", path, serviceOwnerSub, nil, valid), 200, nil)
@@ -410,6 +418,7 @@ func TestIntegrationServiceActorCurrentCompanySource(t *testing.T) {
 			bad := append([]oidc.TeamContext(nil), proofs...)
 			change(&bad[0])
 			serviceProblem(t, f.serviceCall("GET", target, serviceOwnerSub, nil, map[string]any{"tnl_team_contexts": bad}), 403, authorityv1.SourceSignInRequired)
+			serviceProblem(t, f.serviceRaw("GET", teamTarget, companyWebsiteSecret, teamToken(bad), nil), 403, authorityv1.SourceSignInRequired)
 		})
 	}
 	// signed service management does not mint a session to back HTTP credentials.

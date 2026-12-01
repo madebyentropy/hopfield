@@ -10,6 +10,16 @@ jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
 servers:
   - url: https://control.example
 paths:
+  /v1/service/teams:
+    $ref: "./paths/website-teams.yaml#/paths/~1v1~1service~1teams"
+  /v1/service/teams/{team_id}/memberships:
+    $ref: "./paths/website-teams.yaml#/paths/~1v1~1service~1teams~1{team_id}~1memberships"
+  /v1/service/teams/{team_id}/memberships/{membership_id}:
+    $ref: "./paths/website-teams.yaml#/paths/~1v1~1service~1teams~1{team_id}~1memberships~1{membership_id}"
+  /v1/service/teams/{team_id}/invitations:
+    $ref: "./paths/website-teams.yaml#/paths/~1v1~1service~1teams~1{team_id}~1invitations"
+  /v1/service/teams/{team_id}/invitations/{invitation_id}:
+    $ref: "./paths/website-teams.yaml#/paths/~1v1~1service~1teams~1{team_id}~1invitations~1{invitation_id}"
   /v1/service/teams/{team_id}/services:
     $ref: "./paths/service.yaml#/paths/~1v1~1service~1teams~1{team_id}~1services"
   /v1/service/services/{service_id}:
@@ -129,6 +139,8 @@ components:
     bearerAuth:
       $ref: "./schemas/common.yaml#/securitySchemes/bearerAuth"
   parameters:
+    TeamActorToken:
+      $ref: "./schemas/common.yaml#/parameters/TeamActorToken"
     ServiceID:
       $ref: "./schemas/common.yaml#/parameters/ServiceID"
     ServiceActorToken:

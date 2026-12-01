@@ -12,6 +12,12 @@ securitySchemes:
     scheme: bearer
     bearerFormat: OAuth access token
 parameters:
+  TeamActorToken:
+    name: X-Tnl-Actor-Token
+    in: header
+    required: true
+    description: Configured-issuer, configured-client signed human assertion with unique jti and at most five-minute lifetime. Nonce is base64url(SHA256("tnl.team.actor.v1\n" + METHOD + "\n" + escaped path and raw query + "\n" + base64url(SHA256(exact body bytes)))); base64url has no padding. GET and DELETE use an empty body. Only website team-management operations accept this purpose. Current identity, membership, role and company source authorization are checked transactionally, including deadlines after waits. This is not a control session or service-sharing assertion.
+    schema: { type: string }
   ServiceID:
     name: service_id
     in: path
