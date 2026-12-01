@@ -105,7 +105,11 @@ func runInitWithInput(ctx context.Context, flags initCommand, input io.Reader, i
 		if plan.DevelopmentCommand != "" {
 			blocks = append(blocks, clioutput.Text("Start your app:"), clioutput.Literal(initDevelopmentCommand(plan)))
 		}
-		blocks = append(blocks, clioutput.Text("After starting your app, check readiness:"), clioutput.Literal(initTnlCommand(ctx, plan, "wait")))
+		waitArgs := []string{"wait"}
+		if plan.Service != "" {
+			waitArgs = append(waitArgs, plan.Service)
+		}
+		blocks = append(blocks, clioutput.Text("After starting your app, check readiness:"), clioutput.Literal(initTnlCommand(ctx, plan, waitArgs...)))
 	} else {
 		blocks = append(blocks, clioutput.Text("Project is already configured."))
 	}

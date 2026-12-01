@@ -59,6 +59,37 @@ export default () => ({ services: { web: {} } });`
 	}
 }
 
+func TestInitGeneratedFrameworkConfigKeepsExplicitAppSelection(t *testing.T) {
+	for _, framework := range []string{"vite", "next"} {
+		t.Run(framework, func(t *testing.T) {
+			root := copyInitFixture(t, framework)
+			path := filepath.Join(root, framework+".config.ts")
+			if err := os.Remove(path); err != nil {
+				t.Fatal(err)
+			}
+			configuration := "version: 1\ntnl:\n  services: {app: {}, api: {}}\n  deployments:\n    local:\n      targets: {app: {}, api: {}}\n"
+			if err := os.WriteFile(filepath.Join(root, "tnl.yml"), []byte(configuration), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			plan, err := NewPlanForService(t.Context(), root, "app", func(err error) string { return err.Error() })
+			if err != nil || len(plan.Actions) != 0 || !bytes.Contains(plan.NewFrameworkConfig, []byte(`service: "app"`)) {
+				t.Fatalf("explicit app plan = %+v, %v", plan, err)
+			}
+			syntax, ok := parseConfigSyntax(plan.NewFrameworkConfig, path)
+			if !ok || syntax.selectedService(framework) != "app" {
+				t.Fatalf("generated framework config lost app selection: %s", plan.NewFrameworkConfig)
+			}
+			if err := os.WriteFile(path, plan.NewFrameworkConfig, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			again, err := NewPlanForService(t.Context(), root, "app", func(err error) string { return err.Error() })
+			if err != nil || len(again.Actions) != 0 || again.NewFrameworkConfig != nil {
+				t.Fatalf("repeat explicit app plan = %+v, %v", again, err)
+			}
+		})
+	}
+}
+
 func strconvQuote(value string) string {
 	data, _ := json.Marshal(value)
 	return string(data)

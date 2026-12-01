@@ -280,20 +280,18 @@ func planFrameworkConfig(plan *Plan, root string) error {
 		plan.FrameworkSource, plan.NewFrameworkConfig = data, replacement
 	} else if plan.servicesKnown && len(plan.serviceActions) != 0 {
 		syntax, _ := parseConfigSyntax(data, path)
-		if selected := syntax.selectedService(plan.Framework); !slices.Contains(plan.serviceNames, selected) {
+		if selected := syntax.selectedService(plan.Framework); slices.Contains(plan.serviceNames, selected) {
+			plan.Service = selected
+		} else {
 			plan.Actions = append(plan.Actions, plan.serviceActions...)
 		}
 	}
 	return nil
 }
 
-func frameworkConfigSource(framework string) []byte {
-	return frameworkConfigSourceForService(framework, "")
-}
-
 func frameworkConfigSourceForService(framework, service string) []byte {
 	options := ""
-	if service != "" && service != "app" {
+	if service != "" {
 		options = fmt.Sprintf("{ service: %q }", service)
 	}
 	if framework == "next" {

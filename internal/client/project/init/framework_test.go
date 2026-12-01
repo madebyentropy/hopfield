@@ -33,6 +33,11 @@ export default defineConfig(function config() { return { plugins: [] }; });
 const config = { server: { port: 5555 } } satisfies UserConfig;
 export default config;
 `, `plugins: [tnl()]`},
+		{"vite_variable_factory", "vite", `import tnl from "@madebyentropy/tnl/vite";
+import { defineConfig } from "vite";
+const config = defineConfig(({ mode }) => ({ plugins: [], define: { mode } }));
+export default config;
+`, `plugins: [tnl()]`},
 		{"vite_multiline", "vite", "export default {\r\n  plugins: [\r\n    react(), // keep this comment\r\n  ],\r\n  server: { port: 5200 },\r\n};\r\n", "    tnl(),\r\n"},
 		{"vite_collision", "vite", `const tnl = "unrelated"; export default { plugins: [] };`, `plugins: [tnl1()]`},
 		{"vite_regex", "vite", `export default { plugins: [], resolve: { alias: [{ find: /^\/api/, replacement: "/v1" }] } };`, `plugins: [tnl()]`},
@@ -118,6 +123,53 @@ func TestInitFrameworkRefusesAmbiguousSyntaxWithoutPartialEdits(t *testing.T) {
 	}
 }
 
+func TestInitFrameworkKeepsIndirectVitePluginsUnchanged(t *testing.T) {
+	for _, source := range []string{
+		`import tnl from "@madebyentropy/tnl/vite"; const preview = tnl({ preview: false }); export default { plugins: [preview] };`,
+		`import preview from "@madebyentropy/tnl/vite"; const plugin = preview({ service: "web", preview: false }); export default { plugins: [plugin] };`,
+		`import tnl from "@tnldotdev/tnl/vite"; const preview = tnl({ preview: false }); export default { plugins: [preview] };`,
+		`import tnl from "@madebyentropy/tnl/vite"; const createPreview = tnl; const preview = createPreview({ preview: false }); export default { plugins: [preview] };`,
+		`import tnl from "@madebyentropy/tnl/vite"; const preview = tnl({ preview: false }); export default {};`,
+	} {
+		for _, explicit := range []bool{false, true} {
+			after, action := editFrameworkConfig([]byte(source), "vite.config.ts", "vite", "web", explicit)
+			if after != nil || action == "" {
+				t.Fatalf("indirect plugin edited = %s, %q; explicit %t; source %s", after, action, explicit, source)
+			}
+		}
+	}
+}
+
+func TestInitFrameworkKeepsShadowedViteFactoryBindingsUnchanged(t *testing.T) {
+	for _, source := range []string{
+		`import tnl from "@madebyentropy/tnl/vite"; import { defineConfig } from "vite"; const config = defineConfig((tnl) => ({ plugins: [] })); export default config;`,
+		`import preview from "@madebyentropy/tnl/vite"; import { defineConfig } from "vite"; const config = defineConfig(async (preview) => ({ plugins: [] })); export default config;`,
+		`import tnl from "@madebyentropy/tnl/vite"; import { defineConfig } from "vite"; const config = defineConfig(function(tnl) { return {}; }); export default config;`,
+		`import tnl from "@madebyentropy/tnl/vite"; import { defineConfig } from "vite"; const config = defineConfig((tnl) => ({ plugins: [tnl()] })); export default config;`,
+	} {
+		for _, explicit := range []bool{false, true} {
+			after, action := editFrameworkConfig([]byte(source), "vite.config.ts", "vite", "web", explicit)
+			if after != nil || action == "" {
+				t.Fatalf("shadowed factory edited = %s, %q; explicit %t; source %s", after, action, explicit, source)
+			}
+		}
+	}
+}
+
+func TestInitFrameworkKeepsReferencedNextFunctionDeclarationsUnchanged(t *testing.T) {
+	for _, source := range []string{
+		`const checked = nextConfig("phase-production-build"); export default function nextConfig() { return {}; };`,
+		`export default function nextConfig() { return {}; }; const checked = nextConfig("phase-production-build");`,
+		`const checked = nextConfig("phase-production-build"); export default async function nextConfig(phase: string) { return { env: { phase } }; };`,
+		`import { withTnl } from "@madebyentropy/tnl/next"; const checked = nextConfig("phase-production-build"); export default function nextConfig() { return {}; };`,
+	} {
+		after, action := editFrameworkConfig([]byte(source), "next.config.ts", "next", "web")
+		if after != nil || action == "" {
+			t.Fatalf("referenced function edited = %s, %q; source %s", after, action, source)
+		}
+	}
+}
+
 func TestInitFrameworkSelectsAServiceWithoutReplacingOptions(t *testing.T) {
 	for _, test := range []struct{ framework, source, want string }{
 		{"vite", `import tnl from "@madebyentropy/tnl/vite"; export default { plugins: [tnl()] };`, `tnl({ service: "web" })`},
@@ -142,6 +194,9 @@ func FuzzInitFrameworkEdits(f *testing.F) {
 	f.Add(`import { defineConfig } from "vite"; export default defineConfig(() => ({plugins: []}));`, false)
 	f.Add(`const config = {}; export default config;`, true)
 	f.Add(`export default async (phase) => ({ env: { phase } });`, true)
+	f.Add(`import tnl from "@madebyentropy/tnl/vite"; const preview = tnl({ preview: false }); export default { plugins: [preview] };`, false)
+	f.Add(`import tnl from "@madebyentropy/tnl/vite"; import { defineConfig } from "vite"; const config = defineConfig((tnl) => ({ plugins: [] })); export default config;`, false)
+	f.Add(`const checked = nextConfig(); export default function nextConfig() { return {}; };`, true)
 	f.Fuzz(func(t *testing.T, source string, next bool) {
 		if len(source) > 8192 {
 			t.Skip()

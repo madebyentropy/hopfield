@@ -173,7 +173,7 @@ func TestInitKeepsTheAppDirectoryInItsDevelopmentCommand(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), guidanceCommand([]string{"npm", "--prefix", canonical, "run", "dev"})) ||
 		!strings.Contains(stdout.String(), guidanceCommand([]string{"npx", "--prefix", canonical, "tnl", "--cwd", canonical, "auth", "login"})) ||
-		!strings.Contains(stdout.String(), guidanceCommand([]string{"npx", "--prefix", canonical, "tnl", "--cwd", canonical, "wait"})) ||
+		!strings.Contains(stdout.String(), guidanceCommand([]string{"npx", "--prefix", canonical, "tnl", "--cwd", canonical, "wait", "app"})) ||
 		strings.Index(stdout.String(), "auth login") > strings.Index(stdout.String(), "Start your app:") {
 		t.Fatalf("scoped startup instructions = %q", stdout.String())
 	}
@@ -200,7 +200,7 @@ func TestInitUsesTheProjectRunnerForAuthAndWait(t *testing.T) {
 			if err := runInit(t.Context(), initCommand{NoInstall: true}, &stdout, &stderr); err != nil {
 				t.Fatal(err)
 			}
-			for _, args := range []string{"auth login", "wait"} {
+			for _, args := range []string{"auth login", "wait app"} {
 				command := "\n" + test.runner + " tnl " + args + "\n"
 				if !strings.Contains(stdout.String(), command) || strings.Contains(stdout.String(), "\ntnl "+args+"\n") {
 					t.Fatalf("missing project runner %q: %q", command, stdout.String())
@@ -241,6 +241,34 @@ func TestInitScopesTheProjectRunnerToTheApp(t *testing.T) {
 				if got := initTnlCommand(ctx, plan, args...); got != want {
 					t.Fatalf("scoped command = %q, want %q", got, want)
 				}
+			}
+		})
+	}
+}
+
+func TestInitWaitsForTheSelectedAppService(t *testing.T) {
+	for _, test := range []struct {
+		name, services, selected string
+		configured               bool
+	}{
+		{"explicit", "web: {}, api: {}", "web", false},
+		{"inferred", "web: {}", "", false},
+		{"existing integration", "web: {}, api: {}", "", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			root := copyInitFixture(t, "vite")
+			configuration := fmt.Sprintf("version: 1\ntnl:\n  services: {%s}\n  deployments:\n    local:\n      targets: {%s}\n", test.services, test.services)
+			putInitFile(t, root, "tnl.yml", configuration, 0o600)
+			if test.configured {
+				putInitFile(t, root, "vite.config.ts", `import tnl from "@madebyentropy/tnl/vite"; export default { plugins: [tnl({ service: "web" })] };`, 0o600)
+			}
+			t.Chdir(root)
+			var stdout, stderr bytes.Buffer
+			if err := runInit(t.Context(), initCommand{NoInstall: true, Service: test.selected}, &stdout, &stderr); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasSuffix(stdout.String(), "\nnpx tnl wait web\n") || strings.Contains(stdout.String(), "Finish setup:") || stderr.Len() != 0 {
+				t.Fatalf("selected readiness command = %q, stderr = %q", stdout.String(), stderr.String())
 			}
 		})
 	}

@@ -85,7 +85,7 @@ func TestInitCreatesAbsentKnownNextConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.FrameworkPath != filepath.Join(root, "next.config.ts") || !bytes.Equal(plan.NewFrameworkConfig, frameworkConfigSource("next")) {
+	if plan.FrameworkPath != filepath.Join(root, "next.config.ts") || !bytes.Equal(plan.NewFrameworkConfig, frameworkConfigSourceForService("next", "app")) {
 		t.Fatalf("plan = %#v", plan)
 	}
 }

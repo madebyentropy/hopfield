@@ -323,9 +323,13 @@ func (s *configSyntax) factoryObject(body configRange, define string, seen map[s
 }
 
 func (s *configSyntax) count(text string) int {
+	return s.countOutside(text, configRange{})
+}
+
+func (s *configSyntax) countOutside(text string, excluded configRange) int {
 	count := 0
-	for _, token := range s.tokens {
-		if token.text == text {
+	for i, token := range s.tokens {
+		if token.text == text && (i < excluded.start || i >= excluded.end) {
 			count++
 		}
 	}
@@ -644,6 +648,19 @@ func editFrameworkConfig(source []byte, path, framework, service string, explici
 		if existingHelper && syntax.containsCall(configRange{0, len(syntax.tokens)}, helper) {
 			return nil, "An existing withTnl call is not an unambiguous config wrapper; init left it unchanged."
 		}
+		function := export.start
+		if syntax.text(function) == "async" {
+			function++
+		}
+		if syntax.text(function) == "function" {
+			name := function + 1
+			if syntax.text(name) == "*" {
+				name++
+			}
+			if syntax.text(name) != "(" && syntax.count(syntax.text(name)) > 1 {
+				return nil, "The named config function has additional references. Keep its declaration and wrap a separate default export with withTnl manually."
+			}
+		}
 		suffix := ")"
 		if options != "" {
 			suffix = ", " + options + suffix
@@ -654,13 +671,6 @@ func editFrameworkConfig(source []byte, path, framework, service string, explici
 		object, found := syntax.object(export, define, map[string]bool{})
 		if !found {
 			return nil, "Init cannot find one statically declared Vite config object."
-		}
-		if existingHelper {
-			for i := export.start; i < object; i++ {
-				if syntax.text(i) == helper {
-					return nil, "The tnl import is used or shadowed inside the config factory; init left it unchanged."
-				}
-			}
 		}
 		members, found := syntax.members(object)
 		if !found {
@@ -679,6 +689,11 @@ func editFrameworkConfig(source []byte, path, framework, service string, explici
 				}
 				if slices.ContainsFunc(syntax.tokens[i:end], func(token configToken) bool { return token.text == helper }) {
 					if syntax.text(i) == helper && syntax.text(i+1) == "(" && syntax.tokens[i+1].close == end-1 {
+						// outside this call, only the import binding is
+						// unambiguous. other uses may shadow or alias it.
+						if syntax.countOutside(helper, configRange{i, end}) != 1 {
+							return nil, "The tnl import has other uses or may be shadowed; configure the plug-in manually."
+						}
 						if len(explicit) != 0 && explicit[0] {
 							selection, action := syntax.selectService(i+1, framework, service)
 							if len(selection) != 0 {
@@ -702,6 +717,9 @@ func editFrameworkConfig(source []byte, path, framework, service string, explici
 			edits = syntax.appendItem(plugins.start, call)
 		} else {
 			edits = syntax.appendItem(object, "plugins: ["+call+"]")
+		}
+		if existingHelper && syntax.count(helper) != 1 {
+			return nil, "The tnl import is used outside a directly matched plug-in; init left it unchanged."
 		}
 	}
 	if !existingHelper {
