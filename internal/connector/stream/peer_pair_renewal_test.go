@@ -161,6 +161,83 @@ func TestConnectorPairRenewalRepeatsExactProofAndSpendsTransit(t *testing.T) {
 	}
 }
 
+func TestConnectorOpeningPreparationExpiryIsNotResourceCleanup(t *testing.T) {
+	for _, kind := range []string{"local signing", "caller stop", "invalid signature", "entered control deadline", "joined cleanup"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				p := newConnectorDeadlineOwner(t)
+				until := time.Now().Add(time.Second)
+				p.until, p.preparedUntil, p.reportedUntil = until, until, until
+				p.run.ValidUntil, p.permission.ExpiresAt, p.pair.ExpiresAt = until, until, until
+				p.pair.PublisherPreparedUntil = new(until)
+				originalUntil, originalOpening := p.until, p.openings[0]
+				var signing context.Context
+				sign := p.signer.Sign
+				p.signer.Sign = func(message []byte) []byte {
+					signature := sign(message)
+					if signing != nil {
+						if kind == "caller stop" {
+							p.cancel(context.Canceled)
+						} else {
+							<-signing.Done()
+							p.cancel(&connectorAuthorityExpiry{owner: p, until: originalUntil})
+						}
+						if kind == "invalid signature" {
+							signature[0] ^= 1
+						}
+					}
+					return signature
+				}
+				calls := 0
+				p.config.Control = renewalControl{renew: func(ctx context.Context, _ string, _ controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
+					calls++
+					if kind == "entered control deadline" {
+						<-ctx.Done()
+						p.cancel(&connectorAuthorityExpiry{owner: p, until: originalUntil})
+						return controlv1.ConnectorPeerPairRenewal{}, context.Cause(ctx)
+					}
+					signing = ctx
+					return controlv1.ConnectorPeerPairRenewal{
+						Pair: p.pair, RunValidUntil: p.run.ValidUntil, VisitorPermission: p.permission,
+						Protocol: controlv1.ServiceProtocol(p.run.Protocol), TrustRevision: p.run.TrustRevision, Endpoint: *p.run.Endpoint,
+					}, nil
+				}}
+				err := p.refreshAuthority()
+				independent := errors.New("independent local close failure")
+				if kind == "joined cleanup" {
+					err = errors.Join(err, &CleanupError{Err: independent})
+				}
+				p.recordLegRecoveryFailure(err, context.Cause(p.ctx))
+				if calls != 1 || p.until != originalUntil || !reflect.DeepEqual(p.openings[0], originalOpening) {
+					t.Fatal("expired preparation changed authority or published new openings", calls, err)
+				}
+				switch kind {
+				case "caller stop":
+					if p.useErr != nil || p.servingErr != nil || !errors.Is(err, context.Canceled) {
+						t.Fatal("local caller stop became failed serving or cleanup", err, p.servingErr, p.useErr)
+					}
+				case "local signing":
+					if p.useErr != nil || !errors.Is(p.servingErr, context.DeadlineExceeded) {
+						t.Fatal("local signing stop became resource cleanup or lost expiry", p.servingErr, p.useErr)
+					}
+				case "invalid signature":
+					if !errors.Is(p.useErr, ErrServiceConnection) {
+						t.Fatal("expiry hid an independent signing failure", err, p.useErr)
+					}
+				case "entered control deadline":
+					if !errors.Is(p.useErr, context.DeadlineExceeded) {
+						t.Fatal("local preparation classification hid a failed control call", err, p.useErr)
+					}
+				case "joined cleanup":
+					if !errors.Is(p.useErr, independent) {
+						t.Fatal("local preparation classification hid joined cleanup", err, p.useErr)
+					}
+				}
+			})
+		})
+	}
+}
+
 func TestConnectorPairRenewalUsesShiftedAuthorityClock(t *testing.T) {
 	f := newConnectorFixture(t, "quic")
 	pair, _, _, _, err := prepareConnectorPair(t.Context(), f, f.device, f.run, "renewal-owner")

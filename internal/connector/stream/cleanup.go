@@ -46,6 +46,71 @@ type connectorReceivedControlDenial struct {
 func (e *connectorReceivedControlDenial) Error() string { return e.err.Error() }
 func (e *connectorReceivedControlDenial) Unwrap() error { return e.err }
 
+// the serving result is retained before this marker cancels sibling requests.
+// a transport may return the exact context cause instead of context.Canceled.
+type connectorServingStop struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorServingStop) Error() string { return e.err.Error() }
+func (e *connectorServingStop) Unwrap() error { return e.err }
+
+// local opening preparation owns no transport or cleanup. only its context
+// guards produce this marker; signing and entered control failures stay separate.
+type connectorOpeningStop struct {
+	owner *connectorConnection
+	err   error
+}
+
+func (e *connectorOpeningStop) Error() string { return e.err.Error() }
+func (e *connectorOpeningStop) Unwrap() error { return e.err }
+
+func (p *connectorConnection) openingContextStop(ctx context.Context) error {
+	if cause := context.Cause(ctx); cause != nil {
+		return &connectorOpeningStop{owner: p, err: cause}
+	}
+	return nil
+}
+
+func (p *connectorConnection) propagatedServingStopOnly(err, cause error) bool {
+	stop, ok := cause.(*connectorServingStop)
+	if !ok || stop == nil || stop.owner != p || context.Cause(p.ctx) != stop {
+		return false
+	}
+	observed := false
+	var only func(error) bool
+	only = func(err error) bool {
+		if err == stop {
+			observed = true
+			return true
+		}
+		if err == context.Canceled {
+			return true
+		}
+		switch wrapped := err.(type) {
+		case *CleanupError, *tunnel.SessionCleanupError, *muxsession.QUICTransportCloseError,
+			*connectorServingStop, *failure.Error, interface{ FailureReason() failure.Reason }:
+			return false
+		case interface{ Unwrap() []error }:
+			children := wrapped.Unwrap()
+			if len(children) == 0 {
+				return false
+			}
+			for _, child := range children {
+				if !only(child) {
+					return false
+				}
+			}
+			return true
+		case interface{ Unwrap() error }:
+			return only(wrapped.Unwrap())
+		}
+		return false
+	}
+	return only(err) && observed
+}
+
 func (p *connectorConnection) observeControlDenial(err error) error {
 	var problem *clientcontrol.ProblemError
 	if errors.As(err, &problem) && problem != nil &&

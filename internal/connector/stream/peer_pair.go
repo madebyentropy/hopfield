@@ -313,6 +313,74 @@ func (e *connectorLegAttemptError) disposition(authenticated bool) reconnectDisp
 	return terminateConnection
 }
 
+// the coordinator may already be replacing this binding while its last hello
+// joins. a received stale reply requests that same replacement; only locally
+// interrupted alternatives and successful closes may accompany it.
+func (e *connectorLegAttemptError) replacedBinding(cause error) bool {
+	if cause != context.Canceled || e.cleanup != nil || connectorRetryVeto(e) ||
+		e.context != nil && !failure.Only(e.context, cause) {
+		return false
+	}
+	stale := false
+	for _, candidate := range e.candidates[:e.count] {
+		if candidate.cleanup != nil {
+			return false
+		}
+		switch candidate.stage {
+		case connectorAttemptConnect:
+			if candidate.cause != muxsession.ErrConnectorDisabled && !connectorOwnedCancellationOnly(candidate.cause, cause) {
+				return false
+			}
+			continue
+		case connectorAttemptHello:
+			if tunnel.ConnectorHelloStopped(candidate.cause, cause) {
+				continue
+			}
+		case connectorAttemptActivation:
+			if tunnel.ConnectorActivationStopped(candidate.cause, cause) {
+				continue
+			}
+		default:
+			return false
+		}
+		if !connectorStaleReplyOnly(candidate.cause, cause) {
+			return false
+		}
+		stale = true
+	}
+	return stale
+}
+
+func connectorStaleReplyOnly(err, stopped error) bool {
+	var rejected *tunnel.ProtocolError
+	if !errors.As(err, &rejected) || rejected == nil || connectorProtocolDisposition(rejected.Code) != rebindConnection {
+		return false
+	}
+	var only func(error) bool
+	only = func(err error) bool {
+		if err == rejected || err == stopped {
+			return true
+		}
+		switch cause := err.(type) {
+		case interface{ Unwrap() []error }:
+			children := cause.Unwrap()
+			if len(children) == 0 {
+				return false
+			}
+			for _, child := range children {
+				if !only(child) {
+					return false
+				}
+			}
+			return true
+		case interface{ Unwrap() error }:
+			return only(cause.Unwrap())
+		}
+		return false
+	}
+	return only(err)
+}
+
 // an unclassified pre-session failure may be an unavailable alternate, but
 // cannot supply retry evidence or hide a second independently failed operation.
 func connectorSingleConnectFailure(err error) bool {

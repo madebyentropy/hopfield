@@ -3,6 +3,7 @@ package stream
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"testing"
@@ -254,6 +255,61 @@ func TestConnectorRenewalRetainsDenialAndIndependentFailureAfterStop(t *testing.
 					}
 				} else if !errors.Is(operation, denied) || !errors.Is(operation, ErrServiceConnection) || cleanup != nil {
 					t.Fatal("renewal denial became failed cleanup", operation, cleanup)
+				}
+			})
+		})
+	}
+}
+
+func TestConnectorRenewalJoinsItsOwnersServingStop(t *testing.T) {
+	for _, kind := range []string{"owned stop", "owned cancellation", "received denial", "joined failure", "deadline", "typed cleanup", "foreign stop"} {
+		t.Run(kind, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				f := newOwnerStopFixture(t)
+				p := f.p
+				signer, run, pair, _, _ := rebindFixture(t)
+				p.signer, p.run, p.pair = signer, run, pair
+				p.recover = make(chan struct{}, 1)
+				p.run.PairReady = &controlv1.ConnectorPeerPairReady{PublisherIdentityId: pair.PublisherIdentityId, Relays: pair.Relays}
+				denied := &tunnel.ProtocolError{Code: tunnelv1.Unauthenticated}
+				independent := errors.New("independent renewal failure")
+				retirement, calls := p.config.Control, 0
+				p.config.Control = renewalControl{Control: retirement, renew: func(ctx context.Context, _ string, _ controlv1.ConnectorPeerPairRequest) (controlv1.ConnectorPeerPairRenewal, error) {
+					calls++
+					// another leg's serving result cancels this entered control
+					// request. the transport returns that exact cancellation cause.
+					p.stopServing(fmt.Errorf("maintain connector leg: %w", denied))
+					var result error = fmt.Errorf("control transport: %w", context.Cause(ctx))
+					switch kind {
+					case "owned cancellation":
+						result = errors.Join(result, context.Canceled)
+					case "received denial":
+						result = denied
+					case "joined failure":
+						result = errors.Join(result, independent)
+					case "deadline":
+						result = errors.Join(result, context.DeadlineExceeded)
+					case "typed cleanup":
+						result = &CleanupError{Err: result}
+					case "foreign stop":
+						foreign := newOwnerStopFixture(t)
+						foreign.p.stopServing(denied)
+						result = context.Cause(foreign.p.ctx)
+					}
+					return controlv1.ConnectorPeerPairRenewal{}, result
+				}}
+				p.servingWorkers.Go(p.refresh)
+				p.servingWorkers.Wait()
+				operation, cleanup := p.close(p.cleanup.context())
+				if calls != 1 || f.retirements != 1 || !errors.Is(operation, denied) {
+					t.Fatal("renewal lost the serving failure, entered call, or retirement", operation, cleanup, calls, f.retirements)
+				}
+				if kind == "owned stop" || kind == "owned cancellation" {
+					if cleanup != nil {
+						t.Fatal("propagated owner stop became a failed resource close", cleanup)
+					}
+				} else if cleanup == nil || kind == "joined failure" && !errors.Is(cleanup, independent) {
+					t.Fatal("owned stop erased an independent renewal result", operation, cleanup)
 				}
 			})
 		})

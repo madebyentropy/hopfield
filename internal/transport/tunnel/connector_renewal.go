@@ -3,6 +3,7 @@ package tunnel
 import (
 	"context"
 	"errors"
+	"sync"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
@@ -142,6 +143,7 @@ func (s *Session) HandleConnectorLegControl(ctx context.Context, activate func(c
 	if err != nil {
 		return err
 	}
+	finish = sync.OnceValue(finish)
 	defer func() { err = errors.Join(err, finish()) }()
 	for {
 		request, err := tunnelv1.ReadControl(s.control)
@@ -164,10 +166,7 @@ func (s *Session) HandleConnectorLegControl(ctx context.Context, activate func(c
 				if errors.As(authErr, &rejected) && rejected != nil && validAuthenticationError(rejected.Code) {
 					code = rejected.Code
 				}
-				writeErr := tunnelv1.WriteControl(s.control, tunnelv1.Message{Type: tunnelv1.Error, ProtocolVersion: tunnelv1.Version, RequestID: request.RequestID, Code: code})
-				if writeErr == nil {
-					drainConnectorRejection(ctx, s.control)
-				}
+				writeErr := s.rejectConnectorControl(ctx, finish, request.RequestID, code)
 				return errors.Join(authErr, writeErr)
 			}
 			s.connectorActivated = true
@@ -180,20 +179,22 @@ func (s *Session) HandleConnectorLegControl(ctx context.Context, activate func(c
 			return &ProtocolError{Code: tunnelv1.Unauthenticated}
 		}
 		receipt, authErr := authorize(ctx, *request.ConnectorPairLegProof)
+		if authErr == nil && ctx.Err() != nil {
+			authErr = errors.Join(&ProtocolError{Code: tunnelv1.Unavailable}, context.Cause(ctx))
+		}
 		if authErr != nil {
 			code := tunnelv1.Unauthenticated
 			var protocol *ProtocolError
 			if errors.As(authErr, &protocol) && protocol != nil && validAuthenticationError(protocol.Code) {
 				code = protocol.Code
 			}
-			if err := tunnelv1.WriteControl(s.control, tunnelv1.Message{Type: tunnelv1.Error, ProtocolVersion: tunnelv1.Version, RequestID: request.RequestID, Code: code}); err != nil {
-				return err
-			}
-			if code == tunnelv1.Unavailable {
+			if code == tunnelv1.Unavailable && ctx.Err() == nil {
+				if err := tunnelv1.WriteControl(s.control, tunnelv1.Message{Type: tunnelv1.Error, ProtocolVersion: tunnelv1.Version, RequestID: request.RequestID, Code: code}); err != nil {
+					return errors.Join(authErr, err)
+				}
 				continue
 			}
-			drainConnectorRejection(ctx, s.control)
-			return authErr
+			return errors.Join(authErr, s.rejectConnectorControl(ctx, finish, request.RequestID, code))
 		}
 		if receipt.Validate() != nil || receipt.PairID != request.ConnectorPairLegProof.PairID ||
 			receipt.DeliveryGeneration != request.ConnectorPairLegProof.DeliveryGeneration || receipt.ConnectionSlot != request.ConnectorPairLegProof.ConnectionSlot || !receipt.ExpiresAt.After(time.Now()) {
@@ -203,6 +204,31 @@ func (s *Session) HandleConnectorLegControl(ctx context.Context, activate func(c
 			return err
 		}
 	}
+}
+
+// an entered rejection is negative work. join the serving deadline callback
+// before writing it, or cancellation can erase the reply and turn an authority
+// decision into a peer EOF. spend the existing rejection-drain budget, capped by
+// the caller's original deadline; packet authority remains stopped throughout.
+func (s *Session) rejectConnectorControl(ctx context.Context, finish func() error, request string, code tunnelv1.ErrorCode) (err error) {
+	// HandleConnectorLegControl's defer retains this exact joined result.
+	_ = finish()
+	until := time.Now().Add(rejectionDrainTimeout)
+	if deadline, ok := ctx.Deadline(); ok && deadline.Before(until) {
+		until = deadline
+	}
+	cleanup, cancel := context.WithDeadline(context.WithoutCancel(ctx), until)
+	defer cancel()
+	joined, err := setContextDeadline(cleanup, s.control)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, joined()) }()
+	if err := tunnelv1.WriteControl(s.control, tunnelv1.Message{Type: tunnelv1.Error, ProtocolVersion: tunnelv1.Version, RequestID: request, Code: code}); err != nil {
+		return err
+	}
+	drainConnectorRejection(cleanup, s.control)
+	return nil
 }
 
 // closing an outer QUIC or yamux session immediately after WriteControl can

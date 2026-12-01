@@ -66,10 +66,12 @@ export default {
           hostRequests.push(`${outgoing.method} ${target.pathname}: ${response.status}`);
           if (hostRequests.length > 64) hostRequests.shift();
           return response;
-        } catch {
+        } catch (error) {
           hostRequests.push(`${outgoing.method} ${target.pathname}: host fetch failed`);
           if (hostRequests.length > 64) hostRequests.shift();
-          throw new Error("fixture host fetch failed");
+          // preserve the request's private abort reason and independent failures.
+          // the Go bridge produces the safe diagnostic, not this transport shim.
+          throw error;
         }
       });
       if (url.pathname === "/smoke") {

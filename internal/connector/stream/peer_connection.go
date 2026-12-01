@@ -320,6 +320,15 @@ func (p *connectorConnection) idleLegStop() error {
 }
 
 func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
+	if stopped, ok := err.(*connectorOpeningStop); ok && stopped != nil && stopped.owner == p {
+		if stopped.err == context.Canceled && canceled == context.Canceled && context.Cause(p.ctx) == context.Canceled {
+			return
+		}
+		p.mu.Lock()
+		p.servingErr = errors.Join(p.servingErr, err)
+		p.mu.Unlock()
+		return
+	}
 	if denied, ok := err.(*connectorReceivedControlDenial); ok && denied != nil && denied.owner == p {
 		p.mu.Lock()
 		p.servingErr = errors.Join(p.servingErr, ErrServiceConnection, err)
@@ -336,6 +345,9 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 		stopped.owner == p && stopped.lifetime == p.ctx && p.ctx.Err() != nil {
 		return
 	}
+	if p.propagatedServingStopOnly(err, canceled) {
+		return
+	}
 	if connectorOwnedCancellationOnly(err, canceled) {
 		return
 	}
@@ -349,10 +361,14 @@ func (p *connectorConnection) recordLegRecoveryFailure(err, canceled error) {
 // store an entered operation's terminal result before asking the owner to stop.
 // a caller cancellation can win the context race without erasing this result.
 func (p *connectorConnection) stopServing(err error) {
+	var denied *connectorReceivedControlDenial
+	if errors.As(err, &denied) && denied != nil && denied.owner == p {
+		err = errors.Join(ErrServiceConnection, err)
+	}
 	p.mu.Lock()
-	p.servingErr = errors.Join(p.servingErr, ErrServiceConnection, err)
+	p.servingErr = errors.Join(p.servingErr, err)
 	p.mu.Unlock()
-	p.cancel(err)
+	p.cancel(&connectorServingStop{owner: p, err: err})
 }
 
 func prepareConnectorConnection(ctx, setup context.Context, config Config, signer Signer) (_ *connectorConnection, result error) {
@@ -687,7 +703,7 @@ func (p *connectorConnection) fillOpenings(ctx context.Context) error {
 	p.mu.Unlock()
 	call, stop := context.WithDeadline(ctx, until)
 	defer stop()
-	entries, err := prepareConnectorOpenings(call, p.signer, run, pair, permission, source, count)
+	entries, err := p.prepareOpenings(call, run, pair, permission, source, count)
 	if err != nil {
 		return err
 	}
@@ -700,24 +716,24 @@ func (p *connectorConnection) fillOpenings(ctx context.Context) error {
 	return nil
 }
 
-func prepareConnectorOpenings(ctx context.Context, signer Signer, run Run, pair controlv1.ConnectorPeerPair, permission controlv1.VisitorTokenResponse, source string, count int) ([]preparedOpening, error) {
+func (p *connectorConnection) prepareOpenings(ctx context.Context, run Run, pair controlv1.ConnectorPeerPair, permission controlv1.VisitorTokenResponse, source string, count int) ([]preparedOpening, error) {
 	entries := make([]preparedOpening, 0, count)
 	for range count {
-		if err := context.Cause(ctx); err != nil {
+		if err := p.openingContextStop(ctx); err != nil {
 			return nil, err
 		}
 		visitor, err := opaqueid.New(opaqueid.VisitorConnectionPrefix)
 		if err != nil {
 			return nil, err
 		}
-		entry, err := connectorOpening(signer, tunnelv1.ConnectorPeerVisitorEntry{ProtocolVersion: tunnelv1.Version, Kind: tunnelv1.ConnectorPeerVisitorStream, PairID: pair.PairId, DeliveryID: pair.DeliveryId, DeliveryGeneration: pair.DeliveryGeneration,
-			ServiceID: run.ServiceID, ServiceRunID: run.ServiceRunID, RunNumber: run.RunNumber, Subject: signer.Subject, SourceIP: source, VisitorConnectionID: visitor, MetadataRevision: uint64(run.TrustRevision)}, permission.VisitorToken)
+		entry, err := connectorOpening(p.signer, tunnelv1.ConnectorPeerVisitorEntry{ProtocolVersion: tunnelv1.Version, Kind: tunnelv1.ConnectorPeerVisitorStream, PairID: pair.PairId, DeliveryID: pair.DeliveryId, DeliveryGeneration: pair.DeliveryGeneration,
+			ServiceID: run.ServiceID, ServiceRunID: run.ServiceRunID, RunNumber: run.RunNumber, Subject: p.signer.Subject, SourceIP: source, VisitorConnectionID: visitor, MetadataRevision: uint64(run.TrustRevision)}, permission.VisitorToken)
 		if err != nil {
 			return nil, err
 		}
 		entries = append(entries, preparedOpening{entry, permission.ExpiresAt})
 	}
-	return entries, context.Cause(ctx)
+	return entries, p.openingContextStop(ctx)
 }
 
 func (p *connectorConnection) watch() {
@@ -885,12 +901,15 @@ func (p *connectorConnection) refreshAuthority() error {
 	// keep the previous ready pool behind its original authority fence while
 	// background signing prepares the replacement. arrivals never see an empty
 	// refresh gap and never perform this control or signing work themselves.
-	openings, err := prepareConnectorOpenings(call, p.signer, next, pair, permission, p.source, p.config.MaxConnections)
+	openings, err := p.prepareOpenings(call, next, pair, permission, p.source, p.config.MaxConnections)
 	if err == nil {
-		err = context.Cause(call)
+		err = p.openingContextStop(call)
 	}
 	stop()
 	if err != nil {
+		if _, stopped := err.(*connectorOpeningStop); stopped {
+			return err
+		}
 		return fmt.Errorf("prepare connector renewal openings: %w", err)
 	}
 	p.mu.Lock()
@@ -999,6 +1018,12 @@ func (p *connectorConnection) maintainLeg(slot int) {
 			return
 		}
 		if binding.Err() != nil {
+			p.mu.Lock()
+			replacing := p.bindingCtx == binding && p.recoveryState == connectorRebinding
+			p.mu.Unlock()
+			if attempt, ok := err.(*connectorLegAttemptError); replacing && ok && attempt.replacedBinding(context.Cause(binding)) {
+				continue
+			}
 			if connectorRetryVeto(err) || connectorTerminalProtocol(err) {
 				p.stopServing(fmt.Errorf("maintain connector leg %d: %w", slot, err))
 				return
