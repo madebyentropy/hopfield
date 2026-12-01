@@ -59,6 +59,12 @@ func testPublicFrameworkHMR(t *testing.T, framework string) {
 	}
 	command.Dir = directory
 	command.Env = append(os.Environ(), "TNL_APP_ENDPOINT="+native.endpoint, "TNL_NO_TELEMETRY=1", "TNL_PREVIEW=required")
+	if framework == "next" {
+		// next's shutdown exporter reloads config in a detached process even
+		// when telemetry is disabled. debug mode flushes synchronously without
+		// sending events, so the command join precedes workspace removal.
+		command.Env = append(command.Env, "NEXT_TELEMETRY_DISABLED=1", "NEXT_TELEMETRY_DEBUG=1")
+	}
 	var output synchronizedBuffer
 	command.Stdout, command.Stderr = &output, &output
 	nextOutput := publicNextHMROutput{synchronizedBuffer: &output, subscribed: make(chan string, 1)}
