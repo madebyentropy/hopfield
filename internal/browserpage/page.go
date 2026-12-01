@@ -1,5 +1,5 @@
 // package browserpage owns tnl's standalone browser presentation.
-// it depends only on bundled fonts and the standard library; callers retain
+// it depends only on the standard library; callers retain
 // routing, authentication, status codes, and page-specific security policy.
 package browserpage
 
@@ -13,12 +13,10 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
-
-	"github.com/madebyentropy/tnl/internal/browserfonts"
 )
 
-// the bundled font and favicon need no asset endpoint, third-party request, or live app.
-const pageSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; frame-ancestors 'none'"
+// the bundled favicon needs no asset endpoint, third-party request, or live app.
+const pageSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'"
 const ContentSecurityPolicy = pageSecurityPolicy + "; form-action 'none'"
 const FormSecurityPolicy = pageSecurityPolicy + "; form-action 'self'"
 
@@ -34,9 +32,6 @@ var faviconLink = `<link rel="icon" type="image/svg+xml" href="data:image/svg+xm
 
 // FaviconLink returns fixed markup for pages that allow data: images.
 func FaviconLink() string { return faviconLink }
-
-// the style element contains only the embedded stylesheet and font, never request data.
-var styles = `@font-face{font-family:"JetBrains Mono";font-style:normal;font-weight:100 800;font-display:swap;src:url("data:font/woff2;base64,` + base64.StdEncoding.EncodeToString(browserfonts.Latin) + `") format("woff2")}` + stylesheet
 
 func Headers(w http.ResponseWriter) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -158,7 +153,7 @@ func writeShell(page *strings.Builder, title, escapedRefresh string) {
 	if escapedRefresh != "" {
 		page.WriteString(`<meta http-equiv="refresh" content="0;url=` + escapedRefresh + `">`)
 	}
-	page.WriteString("\n<title>" + html.EscapeString(title) + " - tnl</title>\n" + faviconLink + "\n<style>" + styles + "</style>" + shellBody)
+	page.WriteString("\n<title>" + html.EscapeString(title) + " - tnl</title>\n" + faviconLink + "\n<style>" + stylesheet + "</style>" + shellBody)
 }
 
 // urlAttribute validates the destination before escaping it for a quoted HTML

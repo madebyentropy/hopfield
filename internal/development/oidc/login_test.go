@@ -51,8 +51,8 @@ func TestLoopbackHTTPLogin(t *testing.T) {
 	}
 	if page.StatusCode != http.StatusOK || page.Header.Get("Content-Type") != "text/html; charset=utf-8" ||
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "form-action 'self' http://localhost:8445") ||
-		!strings.Contains(page.Header.Get("Content-Security-Policy"), "font-src data:") ||
-		!strings.Contains(string(body), "data:font/woff2;base64,") || !strings.Contains(string(body), "[ development only ]") {
+		strings.Contains(page.Header.Get("Content-Security-Policy"), "font-src") ||
+		strings.Contains(string(body), "data:font/") || !strings.Contains(string(body), "[ development only ]") {
 		t.Fatal("development sign-in lost its styling or exact callback policy")
 	}
 	document, err := html.Parse(strings.NewReader(string(body)))

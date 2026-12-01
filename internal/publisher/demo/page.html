@@ -172,10 +172,8 @@
         outline: 2px solid var(--primary);
         outline-offset: 4px;
       }
-      button:disabled {
-        border-color: #303030;
-        color: #a3a3a3;
-        cursor: not-allowed;
+      button[aria-busy="true"] {
+        cursor: progress;
       }
       footer {
         margin-top: auto;
@@ -211,8 +209,8 @@
         <a href="https://tnl.dev/docs">
           <span>docs</span>
           <svg
-            width="12"
-            height="12"
+            width="16"
+            height="16"
             viewBox="0 0 24 24"
             fill="currentColor"
             aria-hidden="true"
@@ -261,7 +259,7 @@
             </dl>
           </div>
         </figure>
-        <button id="ping" type="button" disabled>ping</button>
+        <button id="ping" type="button" disabled aria-busy="true">connecting...</button>
         <p id="sign-in" class="muted" hidden>
           to publish your own app, run <code>tnl auth login</code> in your terminal.
         </p>
@@ -273,6 +271,12 @@
     <script>
       const button = document.getElementById("ping");
       const pong = document.getElementById("pong");
+      let ready = false;
+      function busy(value, label) {
+        button.disabled = value;
+        button.setAttribute("aria-busy", String(value));
+        button.textContent = label;
+      }
       function show(state) {
         const url = document.getElementById("public-url");
         url.textContent = state.public_url;
@@ -285,16 +289,26 @@
         if (!response.ok) throw new Error("request failed");
         return response.json();
       }
-      request("/state")
-        .then((state) => {
+      async function connect() {
+        busy(true, "connecting...");
+        try {
+          const state = await request("/state");
           show(state);
-          button.disabled = !state.public_url;
-        })
-        .catch(() => {
-          pong.textContent = "could not reach the local demo. try refreshing.";
-        });
+          ready = Boolean(state.public_url);
+          pong.textContent = ready ? "waiting for ping" : "public URL is not ready. try again.";
+        } catch {
+          pong.textContent = "could not reach the local demo. try again.";
+        } finally {
+          busy(false, ready ? "ping" : "retry");
+        }
+      }
+      connect();
       button.addEventListener("click", async () => {
-        button.disabled = true;
+        if (!ready) {
+          await connect();
+          return;
+        }
+        busy(true, "pinging...");
         pong.textContent = "sending ping...";
         try {
           const started = performance.now();
@@ -308,7 +322,7 @@
         } catch {
           pong.textContent = "ping failed. try again.";
         } finally {
-          button.disabled = false;
+          busy(false, "ping");
         }
       });
     </script>

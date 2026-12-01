@@ -201,7 +201,7 @@ func TestWriteHTTPNegotiatesRepresentation(t *testing.T) {
 					t.Fatal("plain response has unexpected HTML headers")
 				}
 			} else {
-				if response.Header().Get("Content-Security-Policy") != "default-src 'none'; style-src 'unsafe-inline'; font-src data:; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" ||
+				if response.Header().Get("Content-Security-Policy") != "default-src 'none'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; frame-ancestors 'none'; form-action 'none'" ||
 					response.Header().Get("Referrer-Policy") != "no-referrer" {
 					t.Fatalf("HTML headers = %v", response.Header())
 				}
@@ -214,7 +214,7 @@ func TestWriteHTTPNegotiatesRepresentation(t *testing.T) {
 			if test.contentType == "text/html; charset=utf-8" && test.body {
 				body := response.Body.String()
 				if !strings.Contains(body, "<main>") || !strings.Contains(body, `<a href="https://tnl.dev/e/target">`) ||
-					!strings.Contains(body, `font-family:"JetBrains Mono"`) {
+					!strings.Contains(body, `font-family: ui-monospace`) {
 					t.Fatalf("HTML body = %q", body)
 				}
 			}

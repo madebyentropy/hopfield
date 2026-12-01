@@ -24,7 +24,7 @@ func New(body string) *Template {
 ` + faviconLink + `
 <style>{{styles}}</style>` + shellBody + `{{template "content" .Content}}` + shellEnd
 	return &Template{template.Must(template.New("page").Funcs(template.FuncMap{
-		"styles": func() template.CSS { return template.CSS(styles) },
+		"styles": func() template.CSS { return template.CSS(stylesheet) },
 	}).Parse(shell + `{{define "content"}}` + body + `{{end}}`))}
 }
 

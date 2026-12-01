@@ -1,0 +1,120 @@
+import { readFile } from "node:fs/promises";
+import { chromium, type Browser } from "playwright";
+import { afterAll, beforeAll, expect, test } from "vitest";
+
+let browser: Browser;
+beforeAll(async () => {
+  browser = await chromium.launch({ channel: "chrome" });
+});
+afterAll(async () => {
+  await browser?.close();
+});
+
+test.each([320, 390, 1440])(
+  "shows loading without greying out the ping button at %ipx",
+  async (width) => {
+    const html = await readFile(new URL("./page.html", import.meta.url), "utf8");
+    const state = Promise.withResolvers<void>();
+    const ping = Promise.withResolvers<void>();
+    const page = await browser.newPage({ viewport: { width, height: 1000 } });
+    const fontRequests: string[] = [];
+    let pingRequests = 0;
+    page.on("request", (request) => {
+      if (request.resourceType() === "font") fontRequests.push(request.url());
+    });
+    try {
+      await page.route("http://demo.test/**", async (route) => {
+        const path = new URL(route.request().url()).pathname;
+        if (path === "/") {
+          await route.fulfill({ contentType: "text/html", body: html });
+          return;
+        }
+        if (path === "/state") await state.promise;
+        if (path === "/ping") {
+          pingRequests++;
+          await ping.promise;
+        }
+        await route.fulfill({
+          json: {
+            public_url: "https://demo.example.test",
+            request_count: pingRequests,
+            generated_at: "2026-12-01T12:00:00Z",
+          },
+        });
+      });
+      await page.goto("http://demo.test/");
+      const button = page.locator("#ping");
+      expect(await button.textContent()).toBe("connecting...");
+      expect(await button.isDisabled()).toBe(true);
+      expect(await button.getAttribute("aria-busy")).toBe("true");
+      const initialStyle = await button.evaluate((node) => {
+        const style = getComputedStyle(node);
+        return [style.color, style.borderColor, style.backgroundColor];
+      });
+      expect(initialStyle).toEqual(["rgb(255, 255, 255)", "rgb(82, 82, 82)", "rgb(36, 36, 36)"]);
+      state.resolve();
+      await expect.poll(() => button.textContent()).toBe("ping");
+      await button.click();
+      await expect.poll(() => button.textContent()).toBe("pinging...");
+      expect(await button.isDisabled()).toBe(true);
+      expect(await button.getAttribute("aria-busy")).toBe("true");
+      expect(
+        await button.evaluate((node) => {
+          const style = getComputedStyle(node);
+          return [style.color, style.borderColor, style.backgroundColor];
+        }),
+      ).toEqual(initialStyle);
+      await button.evaluate((node: HTMLButtonElement) => node.click());
+      expect(pingRequests).toBe(1);
+      ping.resolve();
+      await expect.poll(() => page.getByRole("status").textContent()).toBe("pong");
+      expect(await button.textContent()).toBe("ping");
+      expect(await button.isDisabled()).toBe(false);
+      expect(await button.getAttribute("aria-busy")).toBe("false");
+      expect(
+        await page.locator("header svg").evaluate((node) => node.getBoundingClientRect().width),
+      ).toBe(16);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      expect(await page.evaluate(() => document.fonts.size)).toBe(0);
+      expect(fontRequests).toEqual([]);
+    } finally {
+      state.resolve();
+      ping.resolve();
+      await page.close();
+    }
+  },
+);
+
+test.each(["failure", "not ready"])("can retry after startup is %s", async (kind) => {
+  const html = await readFile(new URL("./page.html", import.meta.url), "utf8");
+  const page = await browser.newPage();
+  let stateRequests = 0;
+  try {
+    await page.route("http://demo.test/**", async (route) => {
+      if (new URL(route.request().url()).pathname === "/") {
+        await route.fulfill({ contentType: "text/html", body: html });
+        return;
+      }
+      stateRequests++;
+      if (kind === "failure" && stateRequests === 1) {
+        await route.fulfill({ status: 503 });
+        return;
+      }
+      await route.fulfill({
+        json: {
+          public_url: stateRequests === 1 ? "" : "https://demo.example.test",
+          request_count: 0,
+        },
+      });
+    });
+    await page.goto("http://demo.test/");
+    await page.getByRole("button", { name: "retry", exact: true }).click();
+    await expect.poll(() => page.locator("#ping").textContent()).toBe("ping");
+    expect(await page.locator("#ping").isDisabled()).toBe(false);
+    expect(stateRequests).toBe(2);
+  } finally {
+    await page.close();
+  }
+});

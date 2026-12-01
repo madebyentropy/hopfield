@@ -123,7 +123,8 @@ func TestBrowserHandoffInstallsHostBoundCookiesAndBridges(t *testing.T) {
 	bridge := serve()
 	if bridge.Code != http.StatusOK || !strings.Contains(bridge.Body.String(), `http-equiv="refresh"`) ||
 		!strings.Contains(bridge.Body.String(), next) || bridge.Header().Get("Content-Security-Policy") != browserpage.ContentSecurityPolicy ||
-		!strings.Contains(bridge.Body.String(), "data:font/woff2;base64,") {
+		!strings.Contains(bridge.Body.String(), "font-family: ui-monospace") ||
+		strings.Contains(bridge.Body.String(), "data:font/") {
 		t.Fatal("cross-host browser bridge changed", bridge.Code, bridge.Header(), bridge.Body.String())
 	}
 }

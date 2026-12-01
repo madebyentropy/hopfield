@@ -1,32 +1,29 @@
 package browserpage
 
 import (
-	"encoding/base64"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"github.com/madebyentropy/tnl/internal/browserfonts"
 	"golang.org/x/net/html"
 )
 
-func TestSharedShellAndBundledFont(t *testing.T) {
+func TestSharedShellUsesSystemFont(t *testing.T) {
 	body := MessageHTML(Message{Title: "target unavailable", Summary: "Start your app and retry."})
 	for _, fragment := range []string{
 		`<html lang="en">`, `<title>target unavailable - tnl</title>`,
 		`name="viewport"`, `name="color-scheme" content="dark"`,
 		`aria-label="tnl home"`, `--background: #0d1117`, `--foreground: #ffffff`, `--primary: #86ead4`,
-		`font-family:"JetBrains Mono"`, `@media (max-width: 480px)`,
+		`font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`, `@media (max-width: 480px)`,
 		`outline: 2px dashed`, `<h1>target unavailable</h1>`,
-		`data:font/woff2;base64,` + base64.StdEncoding.EncodeToString(browserfonts.Latin),
 		FaviconLink(),
 	} {
 		if !strings.Contains(body, fragment) {
 			t.Fatalf("shared page is missing %q", fragment[:min(len(fragment), 80)])
 		}
 	}
-	if strings.Contains(body, `/fonts/`) || strings.Contains(body, `<script`) {
+	if strings.Contains(body, `/fonts/`) || strings.Contains(body, `@font-face`) || strings.Contains(body, `data:font/`) || strings.Contains(body, `<script`) {
 		t.Fatal("standalone page requires an asset endpoint or script")
 	}
 	if strings.Contains(body, "<footer") || strings.Contains(body, "[ tnl ]") {

@@ -29,15 +29,15 @@ func TestDemoHeaderAndFont(t *testing.T) {
 		`<code>tnl publish --demo</code>`,
 		`href="https://tnl.dev/docs"`,
 		`<span>docs</span>`,
-		`width="12"`,
-		`height="12"`,
+		`width="16"`,
+		`height="16"`,
 		`viewBox="0 0 24 24"`,
 		`aria-hidden="true"`,
 		`M11 5H5v2h6V5ZM5 7H3v12h2V7Zm12 12H5v2h12v-2Zm2-6h-2v6h2v-6Zm-8 0H9v2h2v-2Zm2-2h-2v2h2v-2Zm2-2h-2v2h2V9Zm2-2h-2v2h2V7Zm2-2h-2v2h2V5Zm2-2h-2v8h2V3Z`,
 		`M21 3h-8v2h8V3Z`,
 		"align-items: baseline",
 		"min-height: 44px",
-		`<button id="ping" type="button" disabled>ping</button>`,
+		`<button id="ping" type="button" disabled aria-busy="true">connecting...</button>`,
 		"14px/1.75 ui-monospace",
 		"SFMono-Regular",
 		"Menlo",
@@ -48,7 +48,7 @@ func TestDemoHeaderAndFont(t *testing.T) {
 			t.Errorf("demo page missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"JetBrains Mono", "@font-face", "/fonts/", `class="brand"`, "<main>\n        <h1>", "[ ping ]", "[ docs ]"} {
+	for _, unwanted := range []string{"@font-face", "/fonts/", `class="brand"`, "<main>\n        <h1>", "[ ping ]", "[ docs ]", "button:disabled {"} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}
@@ -66,7 +66,8 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 		"background: #242424",
 		"button:enabled:hover",
 		"outline: 2px solid var(--primary)",
-		"cursor: not-allowed",
+		"cursor: progress",
+		`busy(true, "pinging...")`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("demo page missing %q", want)
@@ -138,7 +139,7 @@ func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 		!strings.Contains(page.Header.Get("Content-Security-Policy"), "form-action 'self'") {
 		t.Fatalf("demo page = %d, %v, %q", page.StatusCode, err, data)
 	}
-	for _, name := range []string{"jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono-symbols-wght-normal.woff2"} {
+	for _, name := range []string{"unused.woff2", "symbols.woff2"} {
 		font := get("/fonts/" + name)
 		_, err := io.Copy(io.Discard, font.Body)
 		font.Body.Close()
