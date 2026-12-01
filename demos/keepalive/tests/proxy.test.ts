@@ -5,7 +5,7 @@ import { WASM_PATH, WORKER_PATH, digest, parseRelease } from "../src/release.ts"
 import { NO_HOST_HEADER } from "../src/network.ts";
 
 const script = "export const version = 1;";
-const legacyFontPath = "/jetbrains-mono-latin-wght-normal.woff2";
+const legacyFontPath = "/unused.woff2";
 const aliases = ["a", "b", "c"].map((letter) => `https://p-${letter.repeat(26)}.${HOST_PARENT}`);
 const request = (path: string, init?: RequestInit) =>
   new Request(`https://keepthisalive.com${path}`, init);

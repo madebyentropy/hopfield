@@ -13,8 +13,6 @@ it("rejects a legacy font asset even when the release digest matches", async () 
 
   await expect(parseRelease(await manifest(assets))).resolves.toMatchObject({ assets });
   await expect(
-    parseRelease(
-      await manifest([...assets, { path: "/jetbrains-mono-latin-wght-normal.woff2", ...content }]),
-    ),
+    parseRelease(await manifest([...assets, { path: "/unused.woff2", ...content }])),
   ).rejects.toMatchObject({ issues: [{ path: ["assets", 3, "path"] }] });
 });

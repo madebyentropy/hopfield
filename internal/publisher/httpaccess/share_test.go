@@ -113,8 +113,8 @@ func TestShareHandoffBridgeResetsLongRedirectChains(t *testing.T) {
 	ShareRedirect(response, httptest.NewRequest(http.MethodGet, "https://app.example.test/", nil), redemption)
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `step=8&amp;next=9`) ||
 		!strings.Contains(response.Body.String(), "http-equiv=\"refresh\"") ||
-		!strings.Contains(response.Body.String(), "data:font/woff2;base64,") ||
-		!strings.Contains(response.Header().Get("Content-Security-Policy"), "font-src data:") ||
+		strings.Contains(response.Body.String(), "data:font/") ||
+		strings.Contains(response.Header().Get("Content-Security-Policy"), "font-src") ||
 		response.Header().Get("Referrer-Policy") != "no-referrer" || len(response.Result().Cookies()) != 2 {
 		t.Fatalf("long handoff bridge = %d, %q, %#v", response.Code, response.Body.String(), response.Header())
 	}

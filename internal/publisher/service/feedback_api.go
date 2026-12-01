@@ -14,7 +14,6 @@ import (
 
 	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
 
-	"github.com/madebyentropy/tnl/internal/browserfonts"
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 	"github.com/madebyentropy/tnl/internal/httpjson"
@@ -77,13 +76,6 @@ func (f *feedbackRuntime) handle(response http.ResponseWriter, request *http.Req
 	access, ok := f.reviewerAccess(request, authorization)
 	if !ok {
 		http.Error(response, "feedback requires a current share", http.StatusForbidden)
-		return true
-	}
-	if request.Method == http.MethodGet && request.URL.Path == "/__tnl/feedback/jetbrains-mono.woff2" {
-		// cached, immutable toolbar scripts from earlier releases still use this.
-		response.Header().Set("Content-Type", "font/woff2")
-		response.Header().Set("Cache-Control", "public, max-age=3600")
-		_, _ = response.Write(browserfonts.Latin)
 		return true
 	}
 	if request.URL.Path == f.assetPath {

@@ -37,7 +37,7 @@ tasks:
       - pnpm test:coverage
 
   test:browser:
-    desc: Test the feedback toolbar, Vite playground, and Keepalive page in installed Google Chrome
+    desc: Test the feedback toolbar, Vite playground, demo, and Keepalive page in installed Google Chrome
     cmds:
       - pnpm exec vitest run --config vitest.browser.config.ts
       - task: toolbar:test
