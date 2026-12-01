@@ -75,6 +75,7 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
       presenceFailure: false,
       failTree: false,
       failTurn: false,
+      failCertificate: false,
       corrupt: "",
       holdTurn: false,
       turnRequested: false,
@@ -147,7 +148,19 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
           startHost: "start.example.test",
         });
       } else if (url.pathname === "/__keepalive/certificate") {
-        await route.fulfill({ status: 404, headers: { "Access-Control-Allow-Origin": "*" } });
+        if (state.failCertificate)
+          await route.fulfill({ status: 403, headers: { "Access-Control-Allow-Origin": "*" } });
+        else
+          await json({
+            bundle: {
+              expiresAt: state.now + 7 * 24 * 60 * 60_000,
+              certificate: {
+                certificatePEM: "fixture certificate",
+                privateKeyPEM: "fixture key",
+              },
+            },
+            knownHosts: 1,
+          });
       } else if (url.pathname === "/__keepalive/invitation") {
         state.released++;
         await route.fulfill({ status: 204, headers: { "Access-Control-Allow-Origin": "*" } });
@@ -301,6 +314,25 @@ test("a corrupt lazy chunk in a donor copy is rejected before starting the worke
     expect(f.copied.has(f.built.tree)).toBe(true);
     expect(f.state.workers).toBe(0);
     expect(f.state.released).toBe(1);
+    expect(f.errors).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
+test("a failed certificate handoff releases the invitation without starting a publisher", async () => {
+  const f = await fixture();
+  try {
+    f.state.failCertificate = true;
+    await f.open();
+    await f.page.getByRole("button", { name: "i'll keep it alive" }).click();
+    await f.page.getByText("This tab couldn't copy the hosting certificate. Try again.").waitFor();
+    expect(f.state.workers).toBe(0);
+    expect(f.state.released).toBe(1);
+    f.state.failCertificate = false;
+    await f.page.getByRole("button", { name: "try again" }).click();
+    await f.page.getByText("This tab is hosting.", { exact: true }).waitFor();
+    expect(f.state.workers).toBe(1);
     expect(f.errors).toEqual([]);
   } finally {
     await f.close();

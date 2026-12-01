@@ -48,7 +48,17 @@ type ChallengeChangeStore interface {
 	SaveDNSChallengeChange(context.Context, string, string, [32]byte, string, time.Time) error
 }
 
-var errChallengePropagationPending = errors.New("dnscontroller: Route 53 challenge change is still propagating")
+// ErrChallengePropagationPending means a durable provider change is not ready
+// yet. callers must wait before marking cleanup complete.
+var ErrChallengePropagationPending = &ChallengePropagationPending{}
+
+type ChallengePropagationPending struct{}
+
+func (*ChallengePropagationPending) Error() string {
+	return "DNS challenge change is still propagating"
+}
+
+func (*ChallengePropagationPending) Code() string { return "dns.challenge_propagation_pending" }
 
 type ChallengeVerifier interface {
 	VerifyChallenge(context.Context, string, string, []string) (bool, error)
@@ -164,7 +174,7 @@ func reconcileChallengeChange(
 		}
 		if !checkedReady {
 			if state == "cleaning" || change.DesiredDigest != digest {
-				return false, errChallengePropagationPending
+				return false, ErrChallengePropagationPending
 			}
 			return false, nil
 		}
@@ -210,7 +220,7 @@ func reconcileChallengeChange(
 	}
 	if !checkedReady {
 		if state == "cleaning" {
-			return false, errChallengePropagationPending
+			return false, ErrChallengePropagationPending
 		}
 		return false, nil
 	}

@@ -85,3 +85,8 @@ mise exec -- task js:keepalive:restart \
 The test reopens the seed's Chrome profile and invites a fresh browser. Both
 must serve the pinned bytes with the same certificate and no new issuance
 requests. Keep the seed profile private; it holds the publisher's keys.
+
+A volunteer must copy its inviter's certificate before starting a publisher.
+If that transfer fails, the tab releases the invitation and reports a certificate
+copy failure; it does not fall back to a new issuance. Bootstrap and renewal of a
+successfully inherited certificate still use the normal certificate policy.

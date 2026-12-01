@@ -26,6 +26,15 @@ export const certificateReport = z.strictObject({
 });
 export type CertificateReport = z.infer<typeof certificateReport>;
 
+export class CertificateHandoffError extends Error {
+  readonly code = "keepalive.certificate_handoff_failed";
+
+  constructor(cause?: unknown) {
+    super("This tab couldn't copy the hosting certificate. Try again.", { cause });
+    this.name = "CertificateHandoffError";
+  }
+}
+
 export function newerCertificate(candidate: CertificateReport, current: CertificateReport) {
   return (
     candidate.expiresAt > current.expiresAt ||
@@ -39,7 +48,8 @@ export function chooseCertificate(
   now: number,
   random = Math.random,
 ): ExportedCertificate | undefined {
-  if (bootstrap || inherited === undefined) return undefined;
+  if (bootstrap) return undefined;
+  if (inherited === undefined) throw new CertificateHandoffError();
   const { bundle, knownHosts } = inherited;
   if (bundle.expiresAt - now <= turnLength(false) + STARTUP_MS + CLOCK_MARGIN_MS) return undefined;
   if (bundle.expiresAt - now <= RENEW_MS && random() < 1 / Math.max(1, knownHosts))

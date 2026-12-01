@@ -377,5 +377,5 @@ func (s SignalConfig) client() *http.Client {
 	transport.MaxConnsPerHost = 2
 	transport.MaxIdleConnsPerHost = 2
 	transport.ResponseHeaderTimeout = s.Timeout
-	return &http.Client{Timeout: s.Timeout, Transport: transport, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	return &http.Client{Timeout: s.Timeout, Transport: exportTransport{base: transport}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 }

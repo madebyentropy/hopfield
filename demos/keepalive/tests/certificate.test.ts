@@ -1,12 +1,14 @@
 import { expect, it, vi } from "vitest";
 import {
   CERTIFICATE_PATH,
+  CertificateHandoffError,
   chooseCertificate,
   describeCertificate,
 } from "../src/hosting/certificate.ts";
 import { Gossip } from "../src/peers/gossip.ts";
 import { HOST_PARENT, type Host } from "../src/peers/host.ts";
-import { peerServer } from "../src/peers/http.ts";
+import { peerServer, readInviterCertificate } from "../src/peers/http.ts";
+import { HTTPFailure } from "../src/network.ts";
 
 const minute = 60_000;
 const bundle = (expiresAt: number, leaf: string) => ({
@@ -27,6 +29,54 @@ it("reuses a certificate only when it can finish the turn", () => {
   expect(chooseCertificate(renew, false, now, () => 0.09)).toBeUndefined();
   expect(chooseCertificate(renew, false, now, () => 0.11)).toBe(renew.bundle);
   expect(chooseCertificate(later, false, now, () => 0)).toBe(later.bundle);
+  expect(chooseCertificate(undefined, true, now)).toBeUndefined();
+  expect(() => chooseCertificate(undefined, false, now)).toThrow(CertificateHandoffError);
+});
+
+it("classifies a failed certificate transfer without exposing the upstream response", async () => {
+  const secret = "private upstream details";
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(secret, { status: 403 })));
+  const error = await readInviterCertificate(
+    {
+      origin: `https://p-${"a".repeat(26)}.${HOST_PARENT}`,
+      publisherID: `pub_${"a".repeat(22)}`,
+      runID: `srun_${"a".repeat(22)}`,
+      runNumber: "1",
+    },
+    crypto.randomUUID(),
+    new AbortController().signal,
+  ).catch((error: unknown) => error);
+  expect(error).toBeInstanceOf(CertificateHandoffError);
+  if (!(error instanceof CertificateHandoffError)) throw new Error("Expected a handoff failure.");
+  expect(error.code).toBe("keepalive.certificate_handoff_failed");
+  expect(error.cause).toBeInstanceOf(HTTPFailure);
+  expect(String(error)).not.toContain(secret);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
+it("preserves caller cancellation rather than reporting a certificate failure", async () => {
+  const lifetime = new AbortController();
+  const cause = new Error("caller stopped");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockImplementation(() => {
+      lifetime.abort(cause);
+      return Promise.reject(cause);
+    }),
+  );
+  await expect(
+    readInviterCertificate(
+      {
+        origin: `https://p-${"a".repeat(26)}.${HOST_PARENT}`,
+        publisherID: `pub_${"a".repeat(22)}`,
+        runID: `srun_${"a".repeat(22)}`,
+        runNumber: "1",
+      },
+      crypto.randomUUID(),
+      lifetime.signal,
+    ),
+  ).rejects.toBe(cause);
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it("shares a newer certificate only with a peer answering at its own service run", async () => {

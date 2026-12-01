@@ -14,7 +14,9 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/certificates/acme"
 	"github.com/madebyentropy/tnl/internal/control/dns"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 	"github.com/madebyentropy/tnl/internal/workerloop"
 )
@@ -141,6 +143,12 @@ func (w *ServiceWorker) attempt(ctx context.Context, claimFinished func(bool)) (
 	if err == nil {
 		err = w.advance(ctx, client, &work, now)
 	}
+	if failure.Only(err, dns.ErrChallengePropagationPending) {
+		// propagation is ordinary pending work, not a failed certificate. keep
+		// the cleaning state and the existing five-second polling cadence.
+		work.AvailableAt = w.now().Add(5 * time.Second)
+		err = nil
+	}
 	attemptErr = err
 	completedAt := w.now()
 	if err != nil {
@@ -153,7 +161,7 @@ func (w *ServiceWorker) attempt(ctx context.Context, claimFinished func(bool)) (
 	if saveErr != nil {
 		if ctx.Err() == nil {
 			w.observeWork(ctx, "service", string(stage), "save_failed", started)
-			w.logWork(ctx, work, string(stage), "save_failed", completedAt)
+			w.logWork(ctx, work, string(stage), "save_failed", completedAt, saveErr)
 		}
 		return true, saveErr
 	}
@@ -185,7 +193,7 @@ func (w *ServiceWorker) attempt(ctx context.Context, claimFinished func(bool)) (
 	}
 	w.observeWork(ctx, "service", string(stage), outcome, started)
 	if err != nil || work.State != stage && (work.State == "waiting_for_install" || work.State == "failed") && completedAt.Sub(work.CreatedAt) >= 30*time.Second {
-		w.logWork(ctx, work, string(stage), string(outcome), completedAt)
+		w.logWork(ctx, work, string(stage), string(outcome), completedAt, err)
 	}
 	if errors.Is(err, dns.ErrChallengesNotConfigured) {
 		return true, err
@@ -199,13 +207,14 @@ func (w *ServiceWorker) observeWork(ctx context.Context, kind, stage string, out
 	}
 }
 
-func (w *ServiceWorker) logWork(ctx context.Context, work controlstate.ACMEOrderWork, stage, outcome string, now time.Time) {
+func (w *ServiceWorker) logWork(ctx context.Context, work controlstate.ACMEOrderWork, stage, outcome string, now time.Time, cause error) {
 	if w.config.Logger == nil {
 		return
 	}
 	w.config.Logger.InfoContext(ctx, "certificate work", "subject_kind", work.Subject.Kind, "subject_id", work.Subject.ID, "run_id", work.Subject.RunID, "run_number", work.Subject.RunNumber,
 		"issuance_id", work.ID, "stage", stage, "state", work.State, "outcome", outcome,
-		"attempts", work.Attempts, "age", now.Sub(work.CreatedAt).Round(time.Second), "next_available_at", work.AvailableAt)
+		"attempts", work.Attempts, "age", now.Sub(work.CreatedAt).Round(time.Second), "next_available_at", work.AvailableAt,
+		"cause_class", operatorlog.CauseClass(cause))
 }
 
 func (w *ServiceWorker) clientFor(account controlstate.ACMEAccount) (acmeAPI, error) {
