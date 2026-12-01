@@ -247,6 +247,16 @@ func restoredWorkerCollector(t *testing.T) (*clienttelemetry.Collector, func() i
 	var connections int64
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(io.LimitReader(r.Body, telemetryv1.MaximumBatchBytes+1))
+		if r.URL.Path == "/active" {
+			if err != nil || telemetryv1.ValidateActivity(data) != nil {
+				t.Error("invalid worker activity snapshot")
+			}
+			mu.Lock()
+			connections++
+			mu.Unlock()
+			w.WriteHeader(204)
+			return
+		}
 		var batch telemetryv1.Batch
 		if err != nil || telemetryv1.ValidateBatch(data) != nil || json.Unmarshal(data, &batch) != nil {
 			t.Error("collector delivered an invalid batch", err)
@@ -337,8 +347,8 @@ func TestConfiguredWorkersSelectCollectorAtRealPublicationBoundary(t *testing.T)
 	if f.Enrollments.Load() != 2 || f.Runs.Load() != 2 || f.Allocations.Load() != 0 {
 		t.Fatal("configured workers bypassed saved-service enrollment/publication")
 	}
-	if count := delivered(); count != 2 {
-		t.Fatalf("publisher transport deliveries=%d, want exactly two successful connections from the enabled sibling", count)
+	if count := delivered(); count != 1 {
+		t.Fatalf("publisher activity deliveries=%d, want one from the enabled sibling", count)
 	}
 }
 

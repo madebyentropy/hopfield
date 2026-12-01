@@ -18,6 +18,32 @@ import (
 	publisherprotocol "github.com/madebyentropy/tnl/internal/publisher/localapi/protocol"
 )
 
+func TestOwnerDiagnosticsDoesNotRetainCapturedStderr(t *testing.T) {
+	reader, writer, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	defer writer.Close()
+	if ownerDiagnostics(writer) != nil {
+		t.Fatal("background owner retained the launcher's captured stderr")
+	}
+	file, err := os.CreateTemp(t.TempDir(), "diagnostics")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if ownerDiagnostics(file) != file {
+		t.Fatal("background owner discarded file diagnostics")
+	}
+	if err := file.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if ownerDiagnostics(file) != nil {
+		t.Fatal("background owner inherited a closed stderr")
+	}
+}
+
 func TestProjectSnapshotMustMatchCurrentLocalIdentity(t *testing.T) {
 	clientstate.UseMemoryKeychainForTesting()
 	t.Setenv("TNL_SERVER", "")

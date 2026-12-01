@@ -32,7 +32,7 @@ var schemas = func() map[string]*jsonschema.Schema {
 		panic(err)
 	}
 	result := map[string]*jsonschema.Schema{}
-	for _, name := range []string{"Batch", "Event", "Client", "CollectedEvent"} {
+	for _, name := range []string{"Activity", "Batch", "Event", "Client", "CollectedEvent"} {
 		definition, err := compiler.Compile("urn:tnl:telemetry#/components/schemas/" + name)
 		if err != nil {
 			panic(err)
@@ -55,8 +55,9 @@ func validate(data []byte, name string, limit int) error {
 	return nil
 }
 
-func ValidateClient(data []byte) error { return validate(data, "Client", 512) }
-func ValidateEvent(data []byte) error  { return validate(data, "Event", MaximumEventBytes) }
+func ValidateClient(data []byte) error   { return validate(data, "Client", 512) }
+func ValidateActivity(data []byte) error { return validate(data, "Activity", 1024) }
+func ValidateEvent(data []byte) error    { return validate(data, "Event", MaximumEventBytes) }
 func ValidateCollectedEvent(data []byte) error {
 	return validate(data, "CollectedEvent", MaximumEventBytes)
 }

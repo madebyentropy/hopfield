@@ -1,10 +1,9 @@
-import { execFile } from "node:child_process";
+import { spawn } from "node:child_process";
 import { constants } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import * as http from "node:http";
 import { isIP } from "node:net";
 import * as path from "node:path";
-import { promisify } from "node:util";
 import { TnlError } from "../../errors.js";
 import { resolveNativeBinary } from "../native/launcher.js";
 import { launchEnvironment, traceHeaders, operation as traceOperation } from "../tracing.js";
@@ -168,23 +167,33 @@ export async function startRuntime(
       if (selection.invocationID !== undefined)
         args.push("--invocation-id", selection.invocationID);
       if (selection.publications) args.push("--publications");
-      const launched = promisify(execFile)(binary ?? resolveNativeBinary(), args, {
+      const child = spawn(binary ?? resolveNativeBinary(), args, {
         timeout: 30_000,
-        maxBuffer: 64 * 1024,
-        encoding: "utf8",
         env: launchEnvironment(environment),
         ...(signal === undefined ? {} : { signal }),
         killSignal: "SIGKILL",
+        stdio: ["ignore", "pipe", "inherit"],
       });
-      const exited = new Promise<void>((resolve) => {
-        launched.child.once("close", () => resolve());
+      const stdout = await new Promise<string>((resolve, reject) => {
+        const chunks: Buffer[] = [];
+        let size = 0;
+        let failure: unknown;
+        child.on("error", (error: Error) => {
+          failure = error;
+        });
+        child.stdout.on("data", (chunk: Buffer) => {
+          size += chunk.length;
+          if (size > 64 * 1024) {
+            failure = new TnlError("sdk.dev_unavailable");
+            child.kill("SIGKILL");
+          } else chunks.push(chunk);
+        });
+        child.on("close", (code) => {
+          if (failure !== undefined || code !== 0)
+            reject(failure ?? new TnlError("sdk.dev_unavailable"));
+          else resolve(Buffer.concat(chunks).toString("utf8"));
+        });
       });
-      let stdout: string;
-      try {
-        ({ stdout } = await launched);
-      } finally {
-        await exited;
-      }
       endpoint = parseEndpoint(JSON.parse(stdout), selection);
     }
     await runtimeRequest(endpoint, "health", undefined, signal);

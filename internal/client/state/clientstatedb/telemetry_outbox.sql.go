@@ -9,6 +9,55 @@ import (
 	"context"
 )
 
+const claimTelemetryActivity = `-- name: ClaimTelemetryActivity :execrows
+INSERT INTO telemetry_activity_attempts (server_kind, ci, day)
+SELECT ?1, ?2, ?3
+FROM installation_settings
+WHERE id = 1 AND telemetry_enabled = 1 AND telemetry_epoch = ?4
+ON CONFLICT (server_kind, ci) DO UPDATE SET day = excluded.day
+WHERE telemetry_activity_attempts.day < excluded.day
+`
+
+type ClaimTelemetryActivityParams struct {
+	ServerKind string
+	Ci         int64
+	Day        string
+	Epoch      int64
+}
+
+func (q *Queries) ClaimTelemetryActivity(ctx context.Context, arg ClaimTelemetryActivityParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimTelemetryActivity,
+		arg.ServerKind,
+		arg.Ci,
+		arg.Day,
+		arg.Epoch,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const claimTelemetryNotice = `-- name: ClaimTelemetryNotice :execrows
+INSERT INTO telemetry_notices (mode, version)
+VALUES (?1, ?2)
+ON CONFLICT (mode) DO UPDATE SET version = excluded.version
+WHERE telemetry_notices.version < excluded.version
+`
+
+type ClaimTelemetryNoticeParams struct {
+	Mode    string
+	Version int64
+}
+
+func (q *Queries) ClaimTelemetryNotice(ctx context.Context, arg ClaimTelemetryNoticeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimTelemetryNotice, arg.Mode, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const clearTelemetryEvents = `-- name: ClearTelemetryEvents :exec
 DELETE FROM telemetry_outbox
 `
@@ -38,8 +87,8 @@ func (q *Queries) DeleteExpiredTelemetryEvents(ctx context.Context, before int64
 }
 
 const insertTelemetryEvent = `-- name: InsertTelemetryEvent :exec
-INSERT INTO telemetry_outbox (event_id, created_at, event_json, telemetry_epoch)
-SELECT ?1, ?2, ?3, ?4
+INSERT INTO telemetry_outbox (event_id, created_at, event_json, telemetry_epoch, reporting_policy)
+SELECT ?1, ?2, ?3, ?4, 1
 FROM installation_settings WHERE id = 1 AND telemetry_enabled = 1 AND telemetry_epoch = ?4
 `
 
@@ -72,7 +121,7 @@ func (q *Queries) PruneTelemetryEventsToLimit(ctx context.Context, maxEvents int
 
 const selectPendingTelemetryEvents = `-- name: SelectPendingTelemetryEvents :many
 SELECT event_id, event_json, telemetry_epoch FROM telemetry_outbox
-WHERE telemetry_epoch = (SELECT telemetry_epoch FROM installation_settings WHERE id = 1 AND telemetry_enabled = 1)
+WHERE reporting_policy = 1 AND telemetry_epoch = (SELECT telemetry_epoch FROM installation_settings WHERE id = 1 AND telemetry_enabled = 1)
 ORDER BY created_at, event_id LIMIT ?1
 `
 

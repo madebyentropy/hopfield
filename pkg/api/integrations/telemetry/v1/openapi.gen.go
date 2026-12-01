@@ -10,6 +10,39 @@ import (
 	"github.com/oapi-codegen/runtime"
 )
 
+// Defines values for ActivitySchemaVersion.
+const (
+	ActivitySchemaVersionN1 ActivitySchemaVersion = 1
+)
+
+// Valid indicates whether the value is a known member of the ActivitySchemaVersion enum.
+func (e ActivitySchemaVersion) Valid() bool {
+	switch e {
+	case ActivitySchemaVersionN1:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActivityServerKind.
+const (
+	ActivityServerKindHosted     ActivityServerKind = "hosted"
+	ActivityServerKindSelfHosted ActivityServerKind = "self_hosted"
+)
+
+// Valid indicates whether the value is a known member of the ActivityServerKind enum.
+func (e ActivityServerKind) Valid() bool {
+	switch e {
+	case ActivityServerKindHosted:
+		return true
+	case ActivityServerKindSelfHosted:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for BatchSchemaVersion.
 const (
 	BatchSchemaVersionN1 BatchSchemaVersion = 1
@@ -661,6 +694,20 @@ func (e TransportReportRole) Valid() bool {
 	}
 }
 
+// Activity defines model for Activity.
+type Activity struct {
+	Client         Client                `json:"client"`
+	InstallationId string                `json:"installation_id"`
+	SchemaVersion  ActivitySchemaVersion `json:"schema_version"`
+	ServerKind     ActivityServerKind    `json:"server_kind"`
+}
+
+// ActivitySchemaVersion defines model for Activity.SchemaVersion.
+type ActivitySchemaVersion int
+
+// ActivityServerKind defines model for Activity.ServerKind.
+type ActivityServerKind string
+
 // Batch defines model for Batch.
 type Batch struct {
 	Events         []CollectedEvent   `json:"events"`
@@ -853,6 +900,9 @@ type TransportReportRole string
 
 // RecordTelemetryBatchJSONRequestBody defines body for RecordTelemetryBatch for application/json ContentType.
 type RecordTelemetryBatchJSONRequestBody = Batch
+
+// ReportActivityJSONRequestBody defines body for ReportActivity for application/json ContentType.
+type ReportActivityJSONRequestBody = Activity
 
 // AsCommandEvent returns the union data inside the Event as a CommandEvent
 func (t Event) AsCommandEvent() (CommandEvent, error) {

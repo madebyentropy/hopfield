@@ -4,8 +4,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/naming"
 	api "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
+
+// serverKind never sends the origin. unknown selection must not enable usage.
+func serverKind(server string) api.ActivityServerKind {
+	if server == "" {
+		return ""
+	}
+	if server == naming.DefaultControlURL {
+		return api.ActivityServerKindHosted
+	}
+	return api.ActivityServerKindSelfHosted
+}
 
 // each publication owns its scope and closes it after its transport workers.
 // only fixed-size counters are touched by transport and recovery callbacks.
@@ -17,6 +29,9 @@ type Scope struct {
 	counts       [4][3][3][4]int64
 	closed       bool
 	once         sync.Once
+	kind         api.ActivityServerKind
+	usage        bool
+	active       bool
 	ready        *api.PublicationReady
 	demo         bool
 	seenReady    bool
@@ -35,6 +50,8 @@ type scopeCollector interface {
 	enqueue(api.Event, int64)
 	removeScope(*Scope)
 	Flush()
+	scopeUsage(string) bool
+	signalActivity(api.ActivityServerKind, int64)
 }
 
 var operations = [...]api.Operation{api.RelayConnect, api.DirectConnect, api.Fallback, api.Recovery}
@@ -88,7 +105,35 @@ func (s *Scope) enabled() bool {
 		clear(s.integrations[:])
 		s.epoch = epoch
 	}
-	return !s.closed && enabled && !s.collector.scopeClosed()
+	return s.usage && !s.closed && enabled && !s.collector.scopeClosed()
+}
+
+// Bind must precede observations and use the operation's resolved control URL.
+// unknown scopes collect nothing; one app cannot enable a sibling's usage.
+func (s *Scope) Bind(server string) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.kind, s.usage = serverKind(server), s.collector.scopeUsage(server)
+}
+
+// Active records a functioning publication or connector, not visitor traffic.
+func (s *Scope) Active() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	enabled, epoch := s.collector.scopePreference()
+	if !enabled || s.closed || s.collector.scopeClosed() || s.kind == "" {
+		s.mu.Unlock()
+		return
+	}
+	s.active = true
+	kind := s.kind
+	s.mu.Unlock()
+	s.collector.signalActivity(kind, epoch)
 }
 
 func (s *Scope) Ready(payload api.PublicationReady) {
@@ -155,7 +200,7 @@ func (s *Scope) flushTo(emit func(api.Event, int64)) {
 	var events []api.Event
 	enabled, epoch := s.collector.scopePreference()
 	report := api.TransportReport{Role: s.role}
-	if enabled && epoch == s.epoch {
+	if s.usage && enabled && epoch == s.epoch {
 		for i, op := range operations {
 			for j, path := range paths {
 				for k, outcome := range outcomes {
@@ -173,7 +218,7 @@ func (s *Scope) flushTo(emit func(api.Event, int64)) {
 		}
 	}
 	s.counts = [4][3][3][4]int64{}
-	if enabled && epoch == s.epoch {
+	if s.usage && enabled && epoch == s.epoch {
 		if s.ready != nil {
 			events = append(events, Ready(*s.ready))
 		}

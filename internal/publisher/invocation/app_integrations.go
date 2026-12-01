@@ -108,6 +108,7 @@ func attachIntegrations(ctx context.Context, state *clientstate.Database, projec
 	}
 	output := &Presentation{}
 	telemetry := cfg.Telemetry.BeginScope("publisher")
+	telemetry.Bind(server)
 	shutdown := integrationShutdown{deadline: cfg.ShutdownDeadline, fence: cfg.ShutdownContext}
 	return attachIntegrationWorkers(ctx, telemetry.Close, func(ctx context.Context, add func(func() error)) error {
 		if project.Config.OAuth {

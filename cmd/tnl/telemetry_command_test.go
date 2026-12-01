@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -19,7 +20,7 @@ func TestTelemetryCommandControlsFutureCommandEvents(t *testing.T) {
 		}
 		return stdout.String()
 	}
-	if result := invoke("telemetry", "status"); result != "Usage telemetry is on.\n" {
+	if result := invoke("telemetry", "status"); !strings.HasPrefix(result, "Usage telemetry is on.\n") || !strings.Contains(result, "activity snapshots only") {
 		t.Fatalf("initial status output = %q", result)
 	}
 	if _, err := os.Stat(root); !os.IsNotExist(err) {

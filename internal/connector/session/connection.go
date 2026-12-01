@@ -55,6 +55,7 @@ func (d *Deployment) Connect(lifetime, setup context.Context, name string, confi
 		return nil, err
 	}
 	config.Control, config.ServiceID, config.Protocol = control, service.Id, string(service.Protocol)
+	config.ControlURL = d.request.ControlURL
 	config.Endpoint, config.TrustRevision = service.Endpoint, service.TrustRevision
 	config.MaxConnections = MaxStreams
 	// the retained session must outlive each stream's abort and terminal join.

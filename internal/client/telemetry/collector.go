@@ -22,12 +22,17 @@ const RequestTimeout = 500 * time.Millisecond
 const ReceiverURL = "https://tnl.dev/api/telemetry"
 
 type Config struct {
-	Root       string
-	Protection clientstate.ProtectionMode
-	Client     *http.Client
-	Metadata   *api.Client
-	Endpoint   string
-	Interval   time.Duration
+	Root             string
+	Protection       clientstate.ProtectionMode
+	Client           *http.Client
+	Metadata         *api.Client
+	Endpoint         string
+	Interval         time.Duration
+	ServerURL        string
+	MinimalOnly      bool
+	ActivityEndpoint string
+	Notice           func(string) error
+	Now              func() time.Time
 }
 
 type queuedEvent struct {
@@ -39,22 +44,31 @@ type queuedEvent struct {
 // collector owns one queue writer/sender and one preference watcher. observations
 // never wait for disk or network; close cancels and joins both workers.
 type Collector struct {
-	state        *clientstate.Database
-	client       *http.Client
-	endpoint     string
-	metadata     api.Client
-	ctx          context.Context
-	cancel       context.CancelFunc
-	preference   atomic.Pointer[clientstate.TelemetryPreference]
-	closed       atomic.Bool
-	queue        chan queuedEvent
-	flush        chan chan struct{}
-	done         chan struct{}
-	once         sync.Once
-	flightMu     sync.Mutex
-	flightCancel context.CancelFunc
-	scopesMu     sync.Mutex
-	scopes       map[*Scope]struct{}
+	state            *clientstate.Database
+	client           *http.Client
+	endpoint         string
+	metadata         api.Client
+	ctx              context.Context
+	cancel           context.CancelFunc
+	preference       atomic.Pointer[clientstate.TelemetryPreference]
+	closed           atomic.Bool
+	queue            chan queuedEvent
+	flush            chan chan struct{}
+	done             chan struct{}
+	once             sync.Once
+	flightMu         sync.Mutex
+	flightCancel     context.CancelFunc
+	scopesMu         sync.Mutex
+	scopes           map[*Scope]struct{}
+	defaultServer    string
+	minimalOnly      bool
+	activityEndpoint string
+	notice           func(string) error
+	now              func() time.Time
+	usageAllowed     atomic.Bool
+	boundKinds       atomic.Int32
+	activity         chan struct{}
+	pendingActivity  [2]*int64
 }
 
 func (c *Collector) BeginScope(role api.TransportReportRole) *Scope {
@@ -66,7 +80,7 @@ func (c *Collector) BeginScope(role api.TransportReportRole) *Scope {
 	if c.closed.Load() {
 		return nil
 	}
-	s := &Scope{collector: c, role: role, epoch: c.preference.Load().Epoch}
+	s := &Scope{collector: c, role: role, epoch: c.preference.Load().Epoch, kind: serverKind(c.defaultServer), usage: c.scopeUsage(c.defaultServer)}
 	c.scopes[s] = struct{}{}
 	return s
 }
@@ -124,9 +138,23 @@ func New(parent context.Context, cfg Config) (*Collector, error) {
 	if cfg.Interval <= 0 {
 		cfg.Interval = 5 * time.Second
 	}
+	if cfg.ActivityEndpoint == "" {
+		cfg.ActivityEndpoint = cfg.Endpoint + "/active"
+	}
+	if cfg.Now == nil {
+		cfg.Now = time.Now
+	}
+	if cfg.Notice == nil {
+		cfg.Notice = func(message string) error {
+			_, err := os.Stderr.WriteString(message + "\n")
+			return err
+		}
+	}
 	ctx, cancel := context.WithCancel(parent)
 	c := &Collector{state: state, client: cfg.Client, endpoint: cfg.Endpoint, metadata: metadata, ctx: ctx, cancel: cancel, queue: make(chan queuedEvent, 64), flush: make(chan chan struct{}, 1), done: make(chan struct{}), scopes: make(map[*Scope]struct{})}
 	c.preference.Store(&preference)
+	c.defaultServer, c.minimalOnly, c.activityEndpoint, c.notice, c.now = cfg.ServerURL, cfg.MinimalOnly, cfg.ActivityEndpoint, cfg.Notice, cfg.Now
+	c.activity = make(chan struct{}, 1)
 	var workers sync.WaitGroup
 	workers.Go(func() { c.run(cfg.Interval) })
 	workers.Go(c.watchPreference)
@@ -135,13 +163,29 @@ func New(parent context.Context, cfg Config) (*Collector, error) {
 }
 
 func (c *Collector) Report(event api.Event) {
+	c.ReportFor(c.defaultServerValue(), event)
+}
+
+func (c *Collector) defaultServerValue() string {
+	if c == nil {
+		return ""
+	}
+	return c.defaultServer
+}
+
+func (c *Collector) Enabled() bool {
+	return c != nil && c.preference.Load().Enabled
+}
+
+func (c *Collector) ReportFor(server string, event api.Event) {
 	if c == nil || c.closed.Load() {
 		return
 	}
 	p := c.preference.Load()
-	if p == nil || !p.Enabled {
+	if p == nil || !p.Enabled || !c.usageFor(server) || !onboardingEvent(event) {
 		return
 	}
+	c.usageAllowed.Store(true)
 	c.enqueue(event, p.Epoch)
 }
 
@@ -183,6 +227,24 @@ func (c *Collector) Flush() {
 	select {
 	case c.flush <- nil:
 	default:
+	}
+}
+
+// FlushContext joins one explicit delivery pass without closing the collector.
+func (c *Collector) FlushContext(ctx context.Context) {
+	if c == nil || c.closed.Load() {
+		return
+	}
+	ack := make(chan struct{})
+	select {
+	case c.flush <- ack:
+		select {
+		case <-ack:
+		case <-ctx.Done():
+		case <-c.done:
+		}
+	case <-ctx.Done():
+	case <-c.done:
 	}
 }
 
@@ -254,9 +316,12 @@ func (c *Collector) run(interval time.Duration) {
 			return
 		case event := <-c.queue:
 			c.store(event)
+		case <-c.activity:
+			c.sendActivity()
 		case ack := <-c.flush:
 			c.flushScopes()
 			c.drain()
+			c.sendActivity()
 			c.send()
 			if ack != nil {
 				close(ack)
@@ -265,6 +330,7 @@ func (c *Collector) run(interval time.Duration) {
 			c.drain()
 			c.send()
 		case <-scopeTicker.C:
+			c.observeActiveScopes()
 			c.flushScopes()
 			c.drain()
 			c.send()
@@ -308,10 +374,16 @@ func (c *Collector) store(event queuedEvent) {
 	}
 	call, stop := context.WithTimeout(c.ctx, RequestTimeout)
 	defer stop()
+	if !c.ensureNotice(call, "usage") {
+		return
+	}
 	_ = c.state.QueueTelemetryEvent(call, event.id, event.data, event.epoch)
 }
 
 func (c *Collector) send() {
+	if !c.usageAllowed.Load() || c.minimalOnly || c.metadata.Ci {
+		return
+	}
 	call, cancel := context.WithTimeout(c.ctx, RequestTimeout)
 	defer cancel()
 	p, err := c.state.TelemetryPreference(call)

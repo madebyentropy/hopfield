@@ -26,19 +26,36 @@ import (
 )
 
 type readyTelemetryCapture struct {
-	mu        sync.Mutex
-	events    []api.Event
-	wire      [][]byte
-	requests  chan api.Batch
-	active    atomic.Int32
-	before    func(api.Batch)
-	transport func(*http.Request) error
+	mu         sync.Mutex
+	events     []api.Event
+	wire       [][]byte
+	requests   chan api.Batch
+	active     atomic.Int32
+	before     func(api.Batch)
+	transport  func(*http.Request) error
+	activities []api.Activity
 }
 
 func (c *readyTelemetryCapture) send(r *http.Request) (*http.Response, error) {
 	c.active.Add(1)
 	defer c.active.Add(-1)
 	body, err := io.ReadAll(io.LimitReader(r.Body, api.MaximumBatchBytes+1))
+	if r.URL.String() == clienttelemetry.ReceiverURL+"/active" {
+		var activity api.Activity
+		if err != nil || api.ValidateActivity(body) != nil || json.Unmarshal(body, &activity) != nil {
+			return nil, errors.New("invalid activity snapshot")
+		}
+		c.mu.Lock()
+		c.wire = append(c.wire, bytes.Clone(body))
+		c.activities = append(c.activities, activity)
+		c.mu.Unlock()
+		if c.transport != nil {
+			if err := c.transport(r); err != nil {
+				return nil, err
+			}
+		}
+		return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+	}
 	if err != nil || len(body) > api.MaximumBatchBytes || api.ValidateBatch(body) != nil {
 		return nil, errors.New("ready telemetry fixture received an invalid batch")
 	}
@@ -125,7 +142,7 @@ func newReadyTelemetryCollector(t *testing.T, root string, capture *readyTelemet
 	capture.requests = make(chan api.Batch, 32)
 	metadata := api.Client{Version: "ready-restoration", Os: api.ClientOsDarwin, Arch: api.ClientArchArm64}
 	collector, err := clienttelemetry.New(context.WithoutCancel(t.Context()), clienttelemetry.Config{
-		Root: root, Protection: clientstate.ProtectionFile, Interval: time.Hour, Metadata: &metadata,
+		Root: root, Protection: clientstate.ProtectionFile, Interval: time.Hour, Metadata: &metadata, ServerURL: clientserver.DefaultURL,
 		Client: &http.Client{Transport: publicationHTTPTransport(capture.send)},
 	})
 	if err != nil {
@@ -161,7 +178,7 @@ func readyTelemetryAwait[T any](t *testing.T, event <-chan T) T {
 // callback records a publication-ready event on the real publication's behalf.
 func readyTelemetryBarrier(t *testing.T, collector *clienttelemetry.Collector, capture *readyTelemetryCapture) {
 	t.Helper()
-	marker := clienttelemetry.Command(api.CommandOutcome{Command: api.CommandOutcomeCommandStatus, Outcome: api.Succeeded})
+	marker := clienttelemetry.Command(api.CommandOutcome{Command: api.CommandOutcomeCommandPublish, Outcome: api.Succeeded})
 	command, err := marker.AsCommandEvent()
 	if err != nil {
 		t.Fatal(err)
@@ -324,7 +341,7 @@ func TestReadyTelemetryRestorationFollowsActualPublicationObservation(t *testing
 				closeReadyTelemetryCollector(t, collector, capture)
 				events := capture.ready(t)
 				want := 0
-				if succeeds {
+				if succeeds && kind == api.Hosted {
 					want = 1
 				}
 				// delivery may retry when its acknowledgement or the no-wait
@@ -336,7 +353,7 @@ func TestReadyTelemetryRestorationFollowsActualPublicationObservation(t *testing
 				if observed.Load() != 1 || len(distinct) != want {
 					t.Error("actual publication lost or duplicated its Ready event", observed.Load(), len(distinct), want, "attempts", len(events))
 				}
-				if mode == "retried" && (!retried.Load() || len(events) < 2) {
+				if mode == "retried" && kind == api.Hosted && (!retried.Load() || len(events) < 2) {
 					t.Error("fixture did not retry the retained Ready event")
 				}
 				for _, event := range events {
@@ -380,9 +397,15 @@ func TestReadyTelemetryRestorationScopeDeliversViteOnceAndJoinsCancellation(t *t
 				}
 				collector := newReadyTelemetryCollector(t, "", capture)
 				scope := collector.BeginScope("publisher")
+				if kind == api.SelfHosted {
+					scope.Bind("https://private-control.example")
+				}
 				t.Cleanup(scope.Close)
 				framework := api.PublicationReadyFrameworkVite
 				scope.Ready(api.PublicationReady{ServerKind: kind, PublishMode: api.Demo, Framework: &framework})
+				if kind == api.SelfHosted {
+					scope.Active()
+				}
 				framework = api.PublicationReadyFrameworkNext
 				scope.Ready(api.PublicationReady{ServerKind: kind, PublishMode: api.Demo, Framework: &framework})
 				readyTelemetryAwait(t, entered)
@@ -400,6 +423,12 @@ func TestReadyTelemetryRestorationScopeDeliversViteOnceAndJoinsCancellation(t *t
 					closeReadyTelemetryCollector(t, collector, capture)
 				}
 				events := capture.ready(t)
+				if kind == api.SelfHosted {
+					if len(events) != 0 || len(capture.activities) != 1 {
+						t.Fatal("self-hosted scope did not send only one activity snapshot")
+					}
+					return
+				}
 				if len(events) == 0 || !canceled && len(events) != 1 {
 					t.Fatal("scope did not retain exactly one Ready event across repeated observations", len(events))
 				}

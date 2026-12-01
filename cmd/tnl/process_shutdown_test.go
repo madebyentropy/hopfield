@@ -15,6 +15,7 @@ import (
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
 	clienttelemetry "github.com/madebyentropy/tnl/internal/client/telemetry"
 	"github.com/madebyentropy/tnl/internal/observability"
+	telemetryv1 "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 )
 
 func TestNativeProcessFinalFlushesShareCommandCleanupBudget(t *testing.T) {
@@ -204,6 +205,7 @@ func TestNativeProcessExpiredTelemetryCloseInterruptsOwnedIOAndJoins(t *testing.
 		defer close(finished)
 		done <- runNativeCommand(parent, func(ctx context.Context, factory telemetryFactory) error {
 			collector := factory(clienttelemetry.Config{Root: root, Protection: clientstate.ProtectionFile, Interval: time.Hour,
+				Metadata: &telemetryv1.Client{Version: "test", Os: "linux", Arch: "arm64"},
 				Client: &http.Client{Transport: telemetryTransport(func(request *http.Request) (*http.Response, error) {
 					close(entered)
 					<-request.Context().Done()
@@ -228,7 +230,7 @@ func TestNativeProcessExpiredTelemetryCloseInterruptsOwnedIOAndJoins(t *testing.
 				}
 				return ctx.Err()
 			}
-			collector.Report(clienttelemetry.Demo())
+			collector.ReportFor("https://control.tnl.dev", clienttelemetry.Demo())
 			collector.Flush()
 			select {
 			case <-entered:

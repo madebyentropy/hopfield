@@ -230,7 +230,7 @@ async def publisher(
         and not (isinstance(enrollment, str) and 0 < len(enrollment) <= 256)
     ):
         raise TnlError("sdk.configuration_invalid", "enrollment must be a key or callable")
-    args = [str(native_binary()), "--no-telemetry", "runtime", "publisher", "--instance", instance]
+    args = [str(native_binary()), "runtime", "publisher", "--instance", instance]
     if control_url is not None:
         args.extend(["--control-url", control_url])
     environment = dict(os.environ)
@@ -240,7 +240,7 @@ async def publisher(
             *args,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
+            stderr=None,
             limit=8192,
             env=environment,
         )

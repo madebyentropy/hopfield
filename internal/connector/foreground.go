@@ -406,7 +406,7 @@ func connectConfiguration(ctx context.Context, session *Session, job installedjo
 	if job.Endpoint != nil {
 		serviceTLS = &tls.Config{MinVersion: tls.VersionTLS12, ServerName: job.Endpoint.Hostname}
 	}
-	return connectorstream.Config{Control: control, ServiceID: job.ServiceID,
+	return connectorstream.Config{Control: control, ControlURL: session.authenticated.ServerEndpoint, ServiceID: job.ServiceID,
 		IdentityID: job.IdentityID, Protocol: string(job.Protocol), TrustRevision: job.TrustRevision, Endpoint: job.Endpoint, ServiceTLS: serviceTLS}, nil
 }
 

@@ -184,6 +184,16 @@ func restoredPublisherCollector(t *testing.T) *restoredPublisherTelemetry {
 	observed := &restoredPublisherTelemetry{barriers: map[string]bool{}}
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(io.LimitReader(r.Body, telemetryv1.MaximumBatchBytes+1))
+		if r.URL.Path == "/active" {
+			if err != nil || telemetryv1.ValidateActivity(body) != nil {
+				t.Error("invalid installed activity snapshot")
+			}
+			observed.mu.Lock()
+			observed.connections++
+			observed.mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
 		var batch telemetryv1.Batch
 		if err != nil || telemetryv1.ValidateBatch(body) != nil || json.Unmarshal(body, &batch) != nil {
 			t.Error("actual collector delivered invalid telemetry", err)
@@ -220,7 +230,7 @@ func restoredPublisherCollector(t *testing.T) *restoredPublisherTelemetry {
 		t.Fatal(err)
 	}
 	observed.collector, err = clienttelemetry.New(t.Context(), clienttelemetry.Config{Root: root, Protection: clientstate.ProtectionFile,
-		Endpoint: receiver.URL, Client: &http.Client{Timeout: clienttelemetry.RequestTimeout}, Interval: time.Hour})
+		Endpoint: receiver.URL, MinimalOnly: true, Client: &http.Client{Timeout: clienttelemetry.RequestTimeout}, Interval: time.Hour})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -241,31 +251,11 @@ func (o *restoredPublisherTelemetry) close() {
 
 func (o *restoredPublisherTelemetry) barrier(t *testing.T) {
 	t.Helper()
-	// this marked command event is only a queue/delivery barrier. publisher
-	// assertions count exclusively the real transport reports above.
-	event := clienttelemetry.Command(telemetryv1.CommandOutcome{Command: "other", Outcome: telemetryv1.Succeeded})
-	marker, err := event.AsCommandEvent()
-	if err != nil {
-		t.Fatal(err)
-	}
-	o.collector.Report(event)
-	o.collector.Flush()
-	timer := time.NewTimer(2 * time.Second)
-	defer timer.Stop()
-	tick := time.NewTicker(time.Millisecond)
-	defer tick.Stop()
-	for {
-		o.mu.Lock()
-		delivered := o.barriers[marker.EventId]
-		o.mu.Unlock()
-		if delivered {
-			return
-		}
-		select {
-		case <-timer.C:
-			t.Fatal("central collector did not complete its explicit delivery barrier")
-		case <-tick.C:
-		}
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	defer cancel()
+	o.collector.FlushContext(ctx)
+	if ctx.Err() != nil {
+		t.Fatal("collector did not join its delivery barrier")
 	}
 }
 
@@ -434,8 +424,8 @@ func TestInstalledPublishersKeepTelemetryChoiceAcrossTwoSupervisorStarts(t *test
 			t.Fatalf("boot %d disabled publisher did not reach actual Ready before the enabled preparation was released: %+v", boot+1, disabledReady)
 		}
 		telemetry.barrier(t)
-		if telemetry.count() != int64(boot*2) {
-			t.Fatal("opted-out publisher delivered transport telemetry before its enabled sibling started")
+		if telemetry.count() != int64(min(boot, 1)) {
+			t.Fatal("opted-out publisher delivered activity before its enabled sibling started")
 		}
 		allowEnabled()
 		for {
@@ -501,12 +491,12 @@ func TestInstalledPublishersKeepTelemetryChoiceAcrossTwoSupervisorStarts(t *test
 			t.Fatal(err)
 		}
 		telemetry.barrier(t)
-		if telemetry.count() != int64((boot+1)*2) {
-			t.Fatal("opted-out publisher emitted transport observations")
+		if telemetry.count() != 1 {
+			t.Fatal("installed publisher did not retain its once-daily activity limit")
 		}
 	}
 	telemetry.close()
-	if telemetry.count() != 4 || f.Enrollments.Load() != 2 || f.Runs.Load() != 4 {
+	if telemetry.count() != 1 || f.Enrollments.Load() != 2 || f.Runs.Load() != 4 {
 		t.Fatal("two starts did not preserve publisher-specific opt-out and sibling delivery", telemetry.count(), f.Enrollments.Load(), f.Runs.Load())
 	}
 }

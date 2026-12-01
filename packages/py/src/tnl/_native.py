@@ -142,7 +142,7 @@ class NativeRuntime:
                 child = await asyncio.create_subprocess_exec(
                     *args,
                     stdout=asyncio.subprocess.PIPE,
-                    stderr=asyncio.subprocess.DEVNULL,
+                    stderr=None,
                     env=environment,
                 )
                 assert child.stdout is not None

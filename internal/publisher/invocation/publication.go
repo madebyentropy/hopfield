@@ -30,6 +30,9 @@ import (
 )
 
 func PublishHTTP(ctx context.Context, flags PublicOptions, output *Presentation) (result error) {
+	if flags.TelemetryDisabled {
+		flags.Telemetry = nil
+	}
 	telemetry := flags.Telemetry.BeginScope("publisher")
 	defer telemetry.Close()
 	project := projectConfiguration{Project: flags.Project, targetResolver: flags.Resolver}
@@ -104,6 +107,7 @@ func PublishHTTP(ctx context.Context, flags PublicOptions, output *Presentation)
 	if err != nil {
 		return err
 	}
+	telemetry.Bind(server)
 	if !flags.Demo {
 		if err := auth.RequireSignInOutsideDemo(ctx, state, server, flags.AccessToken); err != nil {
 			return err

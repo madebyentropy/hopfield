@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -24,9 +25,24 @@ type sdkTelemetryTransport struct {
 	mu       sync.Mutex
 	data     [][]byte
 	received chan struct{}
+	activity [][]byte
 }
 
 func (r *sdkTelemetryTransport) RoundTrip(request *http.Request) (*http.Response, error) {
+	if request.URL.String() == clienttelemetry.ReceiverURL+"/active" {
+		data, err := io.ReadAll(request.Body)
+		if err != nil || api.ValidateActivity(data) != nil {
+			return nil, errors.New("invalid activity")
+		}
+		r.mu.Lock()
+		r.activity = append(r.activity, data)
+		r.mu.Unlock()
+		select {
+		case r.received <- struct{}{}:
+		default:
+		}
+		return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
+	}
 	if request.URL.String() != clienttelemetry.ReceiverURL {
 		return r.next.RoundTrip(request)
 	}
@@ -47,21 +63,21 @@ func (r *sdkTelemetryTransport) RoundTrip(request *http.Request) (*http.Response
 	return &http.Response{StatusCode: http.StatusNoContent, Body: http.NoBody}, nil
 }
 
-func (r *sdkTelemetryTransport) awaitConnections(t *testing.T, want int64, private ...string) {
+func (r *sdkTelemetryTransport) awaitActivity(t *testing.T, private ...string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 	defer cancel()
 	for {
-		if got := r.connections(t, private...); got >= want {
-			if got != want {
-				t.Fatalf("delivered SDK relay observations = %d, want %d", got, want)
+		if r.batches() > 0 {
+			if got := r.connections(t, private...); got != 0 {
+				t.Fatal("self-hosted SDK reported detailed transport observations", got)
 			}
 			return
 		}
 		select {
 		case <-r.received:
 		case <-ctx.Done():
-			t.Fatalf("delivered SDK relay observations = %d, want %d: %v", r.connections(t, private...), want, context.Cause(ctx))
+			t.Fatalf("SDK did not deliver immediate activity: %v", context.Cause(ctx))
 		}
 	}
 }
@@ -71,6 +87,13 @@ func (r *sdkTelemetryTransport) connections(t *testing.T, private ...string) int
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var count int64
+	for _, data := range r.activity {
+		for _, value := range private {
+			if value != "" && strings.Contains(string(data), value) {
+				t.Error("SDK activity included private publication context")
+			}
+		}
+	}
 	seen := make(map[[2]string][]byte)
 	for _, data := range r.data {
 		for _, value := range private {
@@ -112,7 +135,7 @@ func (r *sdkTelemetryTransport) connections(t *testing.T, private ...string) int
 func (r *sdkTelemetryTransport) batches() int {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return len(r.data)
+	return len(r.data) + len(r.activity)
 }
 
 func TestSDKTelemetryReceiverCountsDistinctObservations(t *testing.T) {
@@ -192,8 +215,11 @@ func TestOpenDefaultsTelemetryOnAcrossPublicationRestarts(t *testing.T) {
 		if err := tunnel.Close(); err != nil {
 			t.Fatal(err)
 		}
-		if got := recorded.connections(t, fixture.URL, fixture.OwnerToken, options.StateDir, tunnel.URL(), tunnel.Service().Id); got != int64((attempt+1)*2) {
-			t.Fatalf("default SDK publication delivered %d relay connection observations, want %d", got, (attempt+1)*2)
+		if got := recorded.connections(t, fixture.URL, fixture.OwnerToken, options.StateDir, tunnel.URL(), tunnel.Service().Id); got != 0 {
+			t.Fatalf("self-hosted SDK publication delivered %d detailed observations", got)
+		}
+		if len(recorded.activity) != 1 {
+			t.Fatal("SDK restart missed activity or repeated today's attempt", attempt)
 		}
 	}
 }
@@ -243,12 +269,16 @@ func TestOpenTelemetryOptOutNeverChangesSiblingOrSavedPreference(t *testing.T) {
 			t.Fatalf("delivered SDK relay observations = %d, want %d", got, count)
 		}
 	}
+	disabledOptions := options
+	disabledOptions.NoTelemetry = true
+	close(open(disabledOptions))
+	if recorded.batches() != 0 {
+		t.Fatal("per-publication opt-out sent the day's first activity")
+	}
 	enabled := open(options)
 	// optional telemetry drops writes when SQLite is busy. observe the enabled
 	// report before sibling publications start writing to the shared state.
-	recorded.awaitConnections(t, 2, fixture.URL, fixture.OwnerToken, options.StateDir)
-	disabledOptions := options
-	disabledOptions.NoTelemetry = true
+	recorded.awaitActivity(t, fixture.URL, fixture.OwnerToken, options.StateDir)
 	for range 2 {
 		disabled := open(disabledOptions)
 		if saved, err := clientstate.TelemetryEnabledAt(t.Context(), options.StateDir); err != nil || !saved {
@@ -257,7 +287,7 @@ func TestOpenTelemetryOptOutNeverChangesSiblingOrSavedPreference(t *testing.T) {
 		close(disabled)
 	}
 	close(enabled)
-	expect(2)
+	expect(0)
 	batches := recorded.batches()
 	close(open(disabledOptions))
 	if recorded.batches() != batches {
@@ -267,7 +297,7 @@ func TestOpenTelemetryOptOutNeverChangesSiblingOrSavedPreference(t *testing.T) {
 		t.Setenv("TNL_NO_TELEMETRY", value)
 		close(open(options))
 	}
-	expect(2)
+	expect(0)
 	if recorded.batches() != batches {
 		t.Fatal("environment opt-out delivered new SDK telemetry")
 	}
@@ -275,7 +305,7 @@ func TestOpenTelemetryOptOutNeverChangesSiblingOrSavedPreference(t *testing.T) {
 		t.Fatal(err)
 	}
 	close(open(options))
-	expect(4)
+	expect(0)
 	state, err := clientstate.OpenWithOptions(t.Context(), options.StateDir, clientstate.OpenOptions{Protection: clientstate.ProtectionFile})
 	if err != nil {
 		t.Fatal(err)
@@ -290,7 +320,7 @@ func TestOpenTelemetryOptOutNeverChangesSiblingOrSavedPreference(t *testing.T) {
 	for range 2 {
 		close(open(options))
 	}
-	expect(4)
+	expect(0)
 	if recorded.batches() != batches {
 		t.Fatal("saved opt-out delivered new SDK telemetry after restart")
 	}

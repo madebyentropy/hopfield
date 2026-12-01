@@ -84,6 +84,7 @@ func NewDeployment(request DeploymentOptions, httpClient *http.Client) (*Deploym
 		return nil, err
 	}
 	request.Credential = ""
+	request.ControlURL = credential.ControlURL
 	return &Deployment{request: request, source: source, api: api}, nil
 }
 

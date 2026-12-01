@@ -104,7 +104,7 @@ func TestTelemetryOutboxPrunesAgeAndCount(t *testing.T) {
 		if i == 0 {
 			created = now.Add(-8 * 24 * time.Hour)
 		}
-		if _, err := tx.ExecContext(t.Context(), "INSERT INTO telemetry_outbox (event_id,created_at,event_json) VALUES (?,?,'{}')", fmt.Sprintf("tev_%022d", i), created.UnixNano()); err != nil {
+		if _, err := tx.ExecContext(t.Context(), "INSERT INTO telemetry_outbox (event_id,created_at,event_json,reporting_policy) VALUES (?,?,'{}',1)", fmt.Sprintf("tev_%022d", i), created.UnixNano()); err != nil {
 			t.Fatal(err)
 		}
 	}

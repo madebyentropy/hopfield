@@ -59,6 +59,7 @@ func NewWorkloadDeployment(ctx context.Context, request DeploymentOptions, optio
 	if _, err := client.Exchange(ctx, team, project, options.SourceFingerprint, options.Name, assertion, request.Services); err != nil {
 		return nil, err
 	}
+	request.ControlURL = server
 	return &Deployment{request: request, workload: client}, nil
 }
 
