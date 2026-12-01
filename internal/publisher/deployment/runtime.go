@@ -141,6 +141,7 @@ func (r Runtime) Serve(ctx context.Context) (result error) {
 		observed, observedRevision, observedHealthy = true, revision, healthy
 		return nil
 	}
+reconcile:
 	for ctx.Err() == nil {
 		if time.Until(lease.ExpiresAt) <= 2*r.PollInterval {
 			leaseCtx, finish := observability.PublisherOperation(ctx, "deployment_lease")
@@ -157,6 +158,14 @@ func (r Runtime) Serve(ctx context.Context) (result error) {
 				return ErrAssignment
 			}
 			if err == nil && next.AccessToken != "" && next.ExpiresAt.After(time.Now()) {
+				// a late renewal authorizes new work, but cannot revive workers
+				// stopped by the previous lease or discard their cleanup results.
+				if !lease.ExpiresAt.IsZero() && !lease.ExpiresAt.After(time.Now()) {
+					stop()
+					if err := observe(revision, false); err != nil {
+						return err
+					}
+				}
 				lease = next
 				ctx = owner.ObservabilityContext(ctx, r.Member.TeamId, r.Member.DeploymentId)
 				observability.PublisherLease(ctx, lease.ExpiresAt)
@@ -184,6 +193,11 @@ func (r Runtime) Serve(ctx context.Context) (result error) {
 				return err
 			}
 			if err == nil {
+				// a successful poll can outlive the lease that authorized it.
+				// keep workers owned until the expired-lease path joins them.
+				if !lease.ExpiresAt.After(time.Now()) {
+					continue reconcile
+				}
 				currentMember := assignment.Member
 				currentMember.DeploymentName = r.Member.DeploymentName
 				if currentMember != r.Member || assignment.Revision < revision || assignment.Revision < 1 || len(assignment.ConfigurationHash) != 64 || assignment.Revision == revision && assignment.ConfigurationHash != configurationHash {
@@ -224,6 +238,9 @@ func (r Runtime) Serve(ctx context.Context) (result error) {
 						if ctx.Err() != nil {
 							return nil
 						}
+						if !lease.ExpiresAt.After(time.Now()) {
+							continue reconcile
+						}
 						w.lease.Stop()
 						w.cancel()
 						delete(workers, name)
@@ -238,6 +255,10 @@ func (r Runtime) Serve(ctx context.Context) (result error) {
 					// canceled reconciliation must not start another publication.
 					if ctx.Err() != nil {
 						return nil
+					}
+					// joining a replaced worker can consume the remaining lease.
+					if !lease.ExpiresAt.After(time.Now()) {
+						continue reconcile
 					}
 					if workers[service.Service] != nil {
 						continue
