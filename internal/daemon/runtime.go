@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/madebyentropy/tnl/internal/control/reporting"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/observability"
@@ -26,6 +27,7 @@ type daemon struct {
 	draining                 atomic.Bool
 	startedAt                time.Time
 	database                 *controlstate.Database
+	reportingQueue           *reporting.Queue
 	dnsBackend               dnsBackend
 	metricsServer            *observability.Server
 	controlServer            *http.Server

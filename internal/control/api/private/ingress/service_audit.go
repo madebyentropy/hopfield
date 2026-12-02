@@ -14,7 +14,7 @@ import (
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
-type serviceAuditStore interface {
+type ServiceAuditStore interface {
 	IngestIngressServiceObservations(context.Context, controlstate.IngressLeaseIdentity, serviceaudit.Batch, time.Time) (controlstate.ServiceObservationResult, error)
 }
 
@@ -48,5 +48,5 @@ func (s generatedServer) ReportIngressServiceObservations(w http.ResponseWriter,
 
 // IngestServiceObservations gives standalone the same lease checks as HTTP.
 func (s *service) IngestServiceObservations(ctx context.Context, lease controlstate.IngressLeaseIdentity, batch serviceaudit.Batch) (controlstate.ServiceObservationResult, error) {
-	return s.store.IngestIngressServiceObservations(ctx, lease, batch, s.now())
+	return s.audit.IngestIngressServiceObservations(ctx, lease, batch, s.now())
 }

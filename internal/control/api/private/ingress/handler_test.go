@@ -366,7 +366,7 @@ func assertIngressProblemType(t *testing.T, response *httptest.ResponseRecorder,
 
 type ingressStoreStub struct {
 	publicServiceStore
-	serviceAuditStore
+	ServiceAuditStore
 	readIngressServices func(context.Context, controlstate.IngressLeaseIdentity, time.Time) (controlstate.IngressServices, error)
 	registerIngress     func(context.Context, controlstate.IngressRegistration, time.Time, time.Duration) (controlstate.IngressLease, error)
 	renewIngress        func(context.Context, controlstate.IngressRenewal, time.Time, time.Duration) (controlstate.IngressLease, error)

@@ -35,8 +35,13 @@ func privateControlSettingsFrom(cfg daemonconfig.Config) privateControlSettings 
 }
 
 func (d *daemon) startPrivateControlAPIs(_ context.Context, settings privateControlSettings, metrics *observability.Metrics) error {
+	var audit controlingress.ServiceAuditStore = d.database
+	if d.reportingQueue != nil {
+		audit = d.reportingQueue
+	}
 	ingressHandler, err := controlingress.NewHandler(controlingress.Config{
 		Store: d.database, ClusterSecrets: d.clusterSecrets,
+		AuditStore:    audit,
 		LeaseDuration: settings.ingressLeaseDuration,
 	})
 	if err != nil {

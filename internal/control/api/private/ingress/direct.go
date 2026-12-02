@@ -4,6 +4,7 @@ import "time"
 
 type DirectConfig struct {
 	Store         Store
+	AuditStore    ServiceAuditStore
 	LeaseDuration time.Duration
 	Now           func() time.Time
 	Report        func(error)

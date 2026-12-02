@@ -43,8 +43,13 @@ var dependencyRules = []dependencyRule{
 	},
 	{
 		owner:     dependencyTree("internal/control/state"),
-		forbidden: []dependencyMatch{dependencyTree("cmd"), dependencyTree("internal/control/api"), dependencyExact("internal/control/certificates"), dependencyExact("internal/control/dns"), dependencyExact("internal/control/email"), dependencyTree("internal/ingress"), dependencyTree("internal/relay"), dependencyTree("internal/daemon")},
+		forbidden: []dependencyMatch{dependencyTree("cmd"), dependencyTree("internal/control/api"), dependencyExact("internal/control/certificates"), dependencyExact("internal/control/dns"), dependencyExact("internal/control/email"), dependencyTree("internal/control/reporting"), dependencyTree("internal/ingress"), dependencyTree("internal/relay"), dependencyTree("internal/daemon")},
 		reason:    "control state must not depend on HTTP handlers, work executors, or process owners",
+	},
+	{
+		owner:     dependencyTree("internal/control/reporting"),
+		forbidden: []dependencyMatch{dependencyTree("cmd"), dependencyTree("internal/control/api"), dependencyTree("internal/daemon"), dependencyTree("internal/ingress"), dependencyTree("internal/relay")},
+		reason:    "control reporting depends on transactional state, not HTTP adapters or daemon composition",
 	},
 	{
 		owner:     dependencyTree("internal/ingress"),
@@ -155,6 +160,9 @@ func TestPackageDependencyRules(t *testing.T) {
 		{"internal/control/state", "internal/ingress", true},
 		{"internal/control/state", "internal/relay", true},
 		{"internal/control/state", "internal/daemon", true},
+		{"internal/control/state", "internal/control/reporting", true},
+		{"internal/control/reporting", "internal/control/state", false},
+		{"internal/control/reporting", "internal/daemon", true},
 		{"internal/control/state", "internal/naming/ingresspool", false},
 		{"internal/ingress", "internal/control/state/controlstatedb", true},
 		{"internal/relay", "internal/control/api/private/relay", true},

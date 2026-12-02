@@ -124,6 +124,10 @@ func testWorkPoolIsolation(t *testing.T, controls int, ordinary, runtime bool) {
 				t.Fatal("runtime role retained private publication authority", private, err)
 			}
 			reports := []PublisherObservationReport{publisherAuditReport(t, f, now), publisherAuditReport(t, audited, now)}
+			owners, err := caller.ServiceObservationOwners(ctx, []string{f.service.ID, audited.service.ID})
+			if err != nil || len(owners) != 1 {
+				t.Fatal("runtime role could not resolve saved reporting ownership", err)
+			}
 			results, err := caller.IngestServiceRunObservationReports(ctx, reports, now)
 			if err != nil || len(results) != 2 || results[0].Accepted != 1 || results[1].Accepted != 1 {
 				t.Fatal("runtime role could not commit combined publisher reports", results, err)

@@ -164,8 +164,13 @@ func (d *daemon) startStandalone(
 			muxsession.WebSocketConfig{MaxIncomingStreams: maxStreams}, publisher.AcceptSetup)
 	})
 
+	var audit controlingress.ServiceAuditStore = d.database
+	if d.reportingQueue != nil {
+		audit = d.reportingQueue
+	}
 	ingressClient, err := controlingress.NewDirectClient(controlingress.DirectConfig{
 		Store: d.database, LeaseDuration: settings.ingressLeaseDuration,
+		AuditStore: audit,
 	})
 	if err != nil {
 		return err

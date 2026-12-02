@@ -140,10 +140,16 @@ commit from a pre-commit rejection and retains the original cause.
 Each original request context participates in the combined attempt. One
 cancellation aborts that atomic transaction; the caller may separately schedule
 unaffected reports only after a known rollback. Delivery grace is checked again
-after final publication waits, before commit. The daemon does not yet call this
-operation: single-report HTTP writes and the default configuration are unchanged.
-This step shares connection acquisition, transaction boundaries, and final
-publication, but still issues an insert and authority reads for each report.
+after final publication waits, before commit. Experimental audit reporting
+composes this operation through `control/reporting`; the default still writes
+reports directly. This step shares connection acquisition, transaction
+boundaries, and final publication, but still issues an insert and authority reads
+for each report.
+
+`IngestIngressObservationReport` keeps receipt time separate from authorization
+after a queue wait. The original ingress entrypoint supplies one instant for
+both. Ingress flushes final publications before rechecking its fixed lease
+deadline, rather than allowing a publication wait to extend that lease.
 
 ## deadlines and measurements
 

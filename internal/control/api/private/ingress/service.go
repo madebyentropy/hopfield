@@ -19,6 +19,7 @@ import (
 
 type service struct {
 	store         Store
+	audit         ServiceAuditStore
 	leaseDuration time.Duration
 	now           func() time.Time
 	report        func(error)
@@ -34,9 +35,13 @@ func newService(config DirectConfig) (*service, error) {
 	if config.Report == nil {
 		config.Report = func(err error) { operatorlog.Report("serve ingress API", failure.ServerAPIInternal, "", err) }
 	}
+	if config.AuditStore == nil {
+		config.AuditStore = config.Store
+	}
 	return &service{
 		store: config.Store, leaseDuration: config.LeaseDuration,
-		now: config.Now, report: config.Report,
+		audit: config.AuditStore,
+		now:   config.Now, report: config.Report,
 	}, nil
 }
 
@@ -158,7 +163,7 @@ func (s *service) ObserveServiceRecovery(
 }
 
 func (s *service) storeError(ctx context.Context, err error) error {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil && (failure.Only(err, context.Canceled) || failure.Only(err, context.DeadlineExceeded)) {
 		return context.Cause(ctx)
 	}
 	status, kind, detail := storeProblem(err, s.report)

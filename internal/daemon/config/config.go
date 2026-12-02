@@ -86,6 +86,7 @@ type Config struct {
 	DatabaseReportingOutstanding    int    `name:"database-reporting-outstanding" env:"TNLD_DATABASE_REPORTING_OUTSTANDING" help:"Experimental active and queued audit reports per control process."`
 	DatabaseFinalizationConnections int32  `name:"database-finalization-connections" env:"TNLD_DATABASE_FINALIZATION_CONNECTIONS" help:"Experimental closure/revocation concurrency, and reserved connections in reserved mode; counts within pool_max_conns."`
 	DatabaseFinalizationOutstanding int    `name:"database-finalization-outstanding" env:"TNLD_DATABASE_FINALIZATION_OUTSTANDING" help:"Experimental active and queued closure/revocation calls per control process."`
+	ExperimentalAuditReporting      bool   `name:"experimental-audit-reporting" env:"TNLD_EXPERIMENTAL_AUDIT_REPORTING" help:"Experimental bounded control reporting queue with committed acknowledgements; requires shared or reserved database work pools."`
 
 	ProjectPublisherLimits map[string]int `name:"project-publisher-limit" env:"TNLD_PROJECT_PUBLISHER_LIMITS" help:"Set a publisher identity quota for a project (TEAM_ID/PROJECT_KEY=LIMIT). Omit to use no project quota."`
 

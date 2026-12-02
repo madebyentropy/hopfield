@@ -98,10 +98,12 @@ type Metrics struct {
 	routingHistoryFloor         atomic.Uint64
 	routingHistoryRows          *counter
 	routingHistorySkipped       *counter
+	reportingSource             atomic.Pointer[controlReportingSource]
 }
 
 func (metrics *Metrics) initInstruments(role Role) {
 	m := metrics.meter
+	metrics.initControlReporting()
 	metrics.clientOperations = newHistogram(m, "tnl_client_operation_duration_seconds", "Finite native CLI and private IPC operations; excludes process lifetime and application work.", DurationBucketsSeconds(), Operation, OutcomeKey)
 	metrics.clientLifecycle = newCounter(m, "tnl_client_lifecycle_events_total", "Native app registration and publication-ready transitions, emitted once by the lifecycle owner; reads do not emit transitions.", Event)
 	metrics.initPublisherReadiness()

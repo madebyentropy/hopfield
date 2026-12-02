@@ -74,6 +74,9 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 			}
 		}
 	}
+	if d.reportingQueue != nil {
+		result = errors.Join(result, shutdownStep("control_service_audit", func() error { return d.reportingQueue.Close(drainCtx) }))
+	}
 	// only cancel component contexts after the bounded drain has finished.
 	if d.cancel != nil {
 		d.cancel()

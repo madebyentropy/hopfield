@@ -84,9 +84,11 @@ func newPublicAPIHandler(
 		controlConfig.IngressReadiness = func() error { return d.readyIngress(time.Now()) }
 		controlConfig.RelayReadiness = func() error { return d.readyRelays(cfg.Role, time.Now()) }
 	}
-	mux, err := controlpublic.NewHandler(
-		controlConfig, controlpublic.DatabaseStores(database), database, database.Readiness,
-	)
+	stores := controlpublic.DatabaseStores(database)
+	if d.reportingQueue != nil {
+		stores.ServiceObservations = d.reportingQueue
+	}
+	mux, err := controlpublic.NewHandler(controlConfig, stores, database, database.Readiness)
 	if err != nil {
 		return nil, err
 	}

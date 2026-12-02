@@ -365,11 +365,20 @@ func observationEvent(o serviceaudit.Observation) serviceaudit.Event {
 }
 
 func (d *Database) IngestIngressServiceObservations(ctx context.Context, lease IngressLeaseIdentity, batch serviceaudit.Batch, now time.Time) (result ServiceObservationResult, retErr error) {
+	return d.IngestIngressObservationReport(ctx, lease, batch, now, now)
+}
+
+// keep receipt time distinct from the write-attempt clock after queue waits.
+// original callers pass the same instant for both.
+func (d *Database) IngestIngressObservationReport(ctx context.Context, lease IngressLeaseIdentity, batch serviceaudit.Batch, receipt, now time.Time) (result ServiceObservationResult, retErr error) {
 	clock := newAuthorizationClock(now)
+	if receipt.IsZero() || receipt.After(now) {
+		return result, serviceaudit.ErrInvalid
+	}
 	if err := validateIngressLeaseIdentity(lease); err != nil {
 		return result, err
 	}
-	if err := validateObservationBatch(batch, now); err != nil {
+	if err := validateObservationBatch(batch, receipt); err != nil {
 		return result, err
 	}
 	if d.work.admission[reportingDatabaseWork] != nil {
@@ -479,8 +488,11 @@ func (d *Database) IngestIngressServiceObservations(ctx context.Context, lease I
 	if err != nil {
 		return result, err
 	}
-	result, err = d.insertServiceObservationBatch(ctx, tx, events, now)
+	result, err = d.insertServiceObservationBatch(ctx, tx, events, receipt)
 	if err != nil {
+		return ServiceObservationResult{}, err
+	}
+	if err := q.FlushChangePublications(ctx); err != nil {
 		return ServiceObservationResult{}, err
 	}
 	if !current.LeaseExpiresAt.Time.After(clock.current()) {

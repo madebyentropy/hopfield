@@ -16,6 +16,7 @@ import (
 
 	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
 	"github.com/madebyentropy/tnl/internal/control/maintenance"
+	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
 	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
@@ -52,7 +53,26 @@ func (c auditServiceHTTPControl) ReportServiceRunObservations(ctx context.Contex
 }
 
 func TestIntegrationServiceAuditRuntimePublic(t *testing.T) {
+	testServiceAuditRuntimePublic(t, false)
+}
+
+func TestIntegrationServiceAuditRuntimeQueuedPublic(t *testing.T) {
+	testServiceAuditRuntimePublic(t, true)
+}
+
+func testServiceAuditRuntimePublic(t *testing.T, queued bool) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
+	configure := func(cfg *daemonconfig.Config) {
+		if !queued || !cfg.Role.RunsControl() {
+			return
+		}
+		cfg.ExperimentalAuditReporting = true
+		cfg.ExperimentalDatabaseWorkPools = "shared"
+		cfg.DatabasePublicationActive, cfg.DatabasePublicationOutstanding = 6, 512
+		cfg.DatabaseServingConnections, cfg.DatabaseServingOutstanding = 2, 512
+		cfg.DatabaseReportingConnections, cfg.DatabaseReportingOutstanding = 2, 512
+		cfg.DatabaseFinalizationConnections, cfg.DatabaseFinalizationOutstanding = 1, 512
+	}
 	for _, standalone := range []bool{false, true} {
 		t.Run(fmt.Sprintf("standalone=%t", standalone), func(t *testing.T) {
 			var fixture auditProjectRuntimeFixture
@@ -63,11 +83,11 @@ func TestIntegrationServiceAuditRuntimePublic(t *testing.T) {
 			var identity *integrationPublishingIdentity
 			var pebbleLog string
 			if standalone {
-				f := newStandalonePublishFixture(t, "audit-public")
+				f := newStandalonePublishFixtureConfigured(t, "audit-public", configure)
 				fixture, inspect, visitor, process, owner = f, f.inspect, f.visitor, f.process, f.owner
 				identity, pebbleLog = f.identity, f.pebble.logPath
 			} else {
-				f := newSplitPublishFixture(t, "audit-public")
+				f := newSplitPublishFixtureWithOptions(t, "audit-public", splitPublishOptions{configureProcess: configure})
 				fixture, inspect, visitor, process, owner = f, f.inspect, f.visitor, f.ingress, f.owner
 				identity, pebbleLog = f.identity, f.pebble.logPath
 			}

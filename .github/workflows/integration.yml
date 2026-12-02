@@ -79,6 +79,8 @@ jobs:
             shard: 1/1
           - suite: runtime:leases
             shard: 1/1
+          - suite: runtime:reporting:pooler
+            shard: 1/1
           - suite: runtime:workload
             shard: 1/1
           - suite: runtime:workload:closure

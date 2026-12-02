@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/reporting"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
@@ -15,7 +17,7 @@ import (
 type Store interface {
 	portInventoryStore
 	publicServiceStore
-	serviceAuditStore
+	ServiceAuditStore
 	RegisterIngress(context.Context, controlstate.IngressRegistration, time.Time, time.Duration) (controlstate.IngressLease, error)
 	RenewIngress(context.Context, controlstate.IngressRenewal, time.Time, time.Duration) (controlstate.IngressLease, error)
 	BeginIngressDrain(context.Context, controlstate.IngressLeaseIdentity, time.Time, time.Time) (controlstate.IngressLease, error)
@@ -24,6 +26,7 @@ type Store interface {
 
 type Config struct {
 	Store          Store
+	AuditStore     ServiceAuditStore
 	ClusterSecrets serverhttp.BearerSecrets
 	LeaseDuration  time.Duration
 	Now            func() time.Time
@@ -46,7 +49,8 @@ func NewHandler(config Config) (*handler, error) {
 	}
 	service, err := newService(DirectConfig{
 		Store: config.Store, LeaseDuration: config.LeaseDuration,
-		Now: config.Now, Report: config.Report,
+		AuditStore: config.AuditStore,
+		Now:        config.Now, Report: config.Report,
 	})
 	if err != nil {
 		return nil, err
@@ -149,14 +153,22 @@ func (h *handler) writeServiceError(response http.ResponseWriter, request *http.
 // storeProblem is shared by HTTP and standalone adapters. role controllers see
 // API problems, never controlstate error identities.
 func storeProblem(err error, report func(error)) (status int, kind, detail string) {
+	var rollback *controlstate.RollbackFailure
+	var commit *controlstate.PublisherObservationCommitError
+	if errors.As(err, &rollback) || errors.As(err, &commit) {
+		report(err)
+		return http.StatusInternalServerError, "internal", "The ingress service request failed"
+	}
 	switch {
+	case failure.Only(err, reporting.ErrFull) || failure.Only(err, reporting.ErrClosed):
+		return http.StatusServiceUnavailable, "unavailable", "control reporting capacity is unavailable"
 	case errors.Is(err, controlstate.ErrIngressPoolInvalid):
 		return http.StatusNotFound, "not_found", "Ingress pool does not exist"
 	case errors.Is(err, controlstate.ErrIngressPoolUnavailable):
 		return http.StatusServiceUnavailable, "internal", "Ingress pool port policy is not initialized"
 	case errors.Is(err, controlstate.ErrIngressAlreadyRunning):
 		return http.StatusConflict, "ingress_already_running", "Another process run holds the ingress lease"
-	case errors.Is(err, controlstate.ErrIngressLeaseStale):
+	case failure.Only(err, controlstate.ErrIngressLeaseStale):
 		return http.StatusConflict, "ingress_lease_stale", "The ingress lease is no longer current"
 	case errors.Is(err, controlstate.ErrServiceRecoveryEpisodeStale):
 		return http.StatusConflict, "recovery_episode_stale", "The service recovery episode is no longer current"

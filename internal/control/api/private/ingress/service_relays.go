@@ -2,11 +2,11 @@ package ingress
 
 import (
 	"context"
-	"errors"
 	"net/http"
 	"net/netip"
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
@@ -16,7 +16,7 @@ func (s *service) privateStateError(ctx context.Context, err error) error {
 	if err == nil {
 		return nil
 	}
-	if errors.Is(err, controlstate.ErrServiceAccess) {
+	if failure.Only(err, controlstate.ErrServiceAccess) {
 		return serverhttp.NewProblemError(http.StatusForbidden, "forbidden", "direct visitor authorization is not current")
 	}
 	return s.storeError(ctx, err)

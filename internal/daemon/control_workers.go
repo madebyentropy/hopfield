@@ -14,6 +14,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/dns"
 	"github.com/madebyentropy/tnl/internal/control/email"
 	"github.com/madebyentropy/tnl/internal/control/maintenance"
+	"github.com/madebyentropy/tnl/internal/control/reporting"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/failure"
@@ -50,6 +51,20 @@ func (d *daemon) startControlWorkers(
 		return err
 	}
 	d.database = database
+	if cfg.ExperimentalAuditReporting {
+		queue, err := reporting.New(database, reporting.TrialConfig())
+		if err != nil {
+			return err
+		}
+		d.reportingQueue = queue
+		metrics.RegisterControlReporting(queue.Snapshot)
+		d.start("write service observations", func() error { return queue.Run(lifetime) })
+		select {
+		case <-queue.Started():
+		case <-ctx.Done():
+			return context.Cause(ctx)
+		}
+	}
 	if domain := cfg.EffectiveNameserverDomain(); domain != "" {
 		if err := database.ReserveOperatorNameservers(ctx, domain, cfg.Route53DelegationSetID); err != nil {
 			return fmt.Errorf("reserve branded nameservers: %w", err)

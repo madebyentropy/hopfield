@@ -296,6 +296,7 @@ func TestPublisherCORSRunOperationsNeverUseAmbientCookies(t *testing.T) {
 		ShareAccess:         struct{ ShareAccessStore }{},
 		VisitorPolicy:       struct{ publisherVisitorPolicyStore }{},
 		ServiceAudit:        struct{ ServiceAuditStore }{},
+		ServiceObservations: struct{ PublisherObservationStore }{},
 	}
 	h := testHandler(t, Config{ControlURL: "https://control.example.test"}, nil, nil, nil, stores)
 	for _, operation := range []struct{ method, path, body string }{

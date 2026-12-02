@@ -126,6 +126,17 @@ one/two-control and prepared/ordinary matrix:
 mise exec -- task go:test:integration:state:pooler
 ```
 
+For queue-backed HTTP audit acknowledgements, including one/two controls,
+prepared/ordinary statements, and shared/reserved pools:
+
+```sh
+mise exec -- task go:test:integration:runtime:reporting:pooler
+```
+
+The runtime shards also run this matrix directly against PostgreSQL. These
+checks retain original report deadlines and verify durable fresh/replay counts;
+their small diagnostic timings do not select serving capacity.
+
 ## edit generated sources
 
 Edit the source, then regenerate and format:

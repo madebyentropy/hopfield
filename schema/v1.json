@@ -3013,6 +3013,10 @@
           "type": "integer",
           "description": "Experimental active and queued closure/revocation calls per control process."
         },
+        "experimental_audit_reporting": {
+          "type": "boolean",
+          "description": "Experimental bounded control reporting queue with committed acknowledgements; requires shared or reserved database work pools."
+        },
         "project_publisher_limit": {
           "additionalProperties": {
             "type": "integer"

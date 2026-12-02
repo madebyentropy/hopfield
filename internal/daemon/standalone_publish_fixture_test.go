@@ -36,6 +36,11 @@ type standalonePublishFixture struct {
 
 func newStandalonePublishFixture(t *testing.T, hostnameLabel string, beforeStart ...func(daemonconfig.Config)) *standalonePublishFixture {
 	t.Helper()
+	return newStandalonePublishFixtureConfigured(t, hostnameLabel, nil, beforeStart...)
+}
+
+func newStandalonePublishFixtureConfigured(t *testing.T, hostnameLabel string, configure func(*daemonconfig.Config), beforeStart ...func(daemonconfig.Config)) *standalonePublishFixture {
+	t.Helper()
 	databaseURL, inspect := standaloneTestDatabase(t)
 	owner := newRuntimeTopology(t)
 	publicListener := serviceRuntimeListener(t, owner)
@@ -60,6 +65,9 @@ func newStandalonePublishFixture(t *testing.T, hostnameLabel string, beforeStart
 	}
 	controlProxy := serviceRuntimeListener(t, owner)
 	publicControl := controlProxy.Addr().String()
+	if configure != nil {
+		configure(&cfg)
+	}
 	if err := cfg.Validate(); err != nil {
 		t.Fatal(err)
 	}

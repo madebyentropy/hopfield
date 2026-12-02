@@ -10,6 +10,7 @@ import (
 // the daemon uses this to preserve legacy offline inspection when absent.
 func (c Config) DatabaseWorkConfigured() bool {
 	return c.ExperimentalDatabaseWorkPools != "" && c.ExperimentalDatabaseWorkPools != "off" ||
+		c.ExperimentalAuditReporting ||
 		c.DatabasePublicationActive != 0 || c.DatabasePublicationOutstanding != 0 ||
 		c.databaseClassLimitsConfigured()
 }
@@ -29,6 +30,9 @@ func (c Config) ValidateDatabaseWork() error {
 	}
 	if c.DatabaseWorkConfigured() && !c.Role.RunsControl() {
 		return invalid("database work settings are valid only for control and standalone")
+	}
+	if c.ExperimentalAuditReporting && c.ExperimentalDatabaseWorkPools != "shared" && c.ExperimentalDatabaseWorkPools != "reserved" {
+		return invalid("experimental audit reporting requires shared or reserved database work pools")
 	}
 	switch c.ExperimentalDatabaseWorkPools {
 	case "", "off":

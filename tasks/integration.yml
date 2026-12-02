@@ -86,6 +86,11 @@ tasks:
     cmds:
       - go -C tools/testharness run . postgres -- go test -race -v ./internal/daemon -run='^TestIntegrationPrivateDefaultLeaseCycles$' -count=1 -timeout=5m -args -tnl-test-tier=integration
 
+  runtime:reporting:pooler:
+    desc: Check bounded reporting HTTP acknowledgements through disposable transaction-pooled PostgreSQL
+    cmds:
+      - go -C tools/testharness run . postgres-pooler -- go test -race -v ./internal/daemon -run='^TestIntegrationControlReportingHTTP$' -count=1 -timeout=8m -args -tnl-test-tier=integration -tnl-reporting-pooler=true
+
   runtime:workload:
     desc: Retain capped and uncapped workload streams across real lease, proof, and hard deadlines
     cmds:

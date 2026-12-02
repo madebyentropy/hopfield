@@ -1,11 +1,13 @@
 package state
 
 import (
+	"context"
 	"errors"
 	"net/netip"
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -66,6 +68,60 @@ func TestIntegrationIngressSelectionDenialAuditRequiresItsAdmissionReceipt(t *te
 	if err != nil || result.Accepted != 1 || result.Duplicates != 1 {
 		t.Fatal("closed selection receipt did not authorize one deduplicated denial", result, err)
 	}
+	t.Run("queued receipt and publication expiry", func(t *testing.T) {
+		event := observation
+		event.EventID = serviceaudit.NewID()
+		receipt := now.Add(10 * time.Millisecond)
+		if result, err := d.IngestIngressObservationReport(t.Context(), ingress.IngressLeaseIdentity,
+			serviceaudit.Batch{Events: []serviceaudit.Observation{event}}, receipt, now.Add(100*time.Millisecond)); err != nil || result.Accepted != 1 {
+			t.Fatal("queued ingress report lost its original receipt", result, err)
+		}
+		var retained bool
+		if err := d.pool.QueryRow(t.Context(), `SELECT received_at=$2 FROM control.service_audit_events WHERE id=$1`,
+			event.EventID, receipt).Scan(&retained); err != nil || !retained {
+			t.Fatal("ingress replaced receipt time with its write clock", err)
+		}
+		wait, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		gate, err := d.pool.Begin(wait)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rollbackTestTransaction(t, gate)
+		if err := controlstatedb.New(gate).LockServiceAuditClock(wait,
+			controlstatedb.LockServiceAuditClockParams{TeamID: text(service.TeamID)}); err != nil {
+			t.Fatal(err)
+		}
+		event.EventID = serviceaudit.NewID()
+		write := ingress.LeaseExpiresAt.Add(-2 * time.Second)
+		expired := time.NewTimer(2 * time.Second)
+		defer expired.Stop()
+		done := make(chan error, 1)
+		workers := newIntegrationWorkers(t, cancel)
+		defer workers.stop()
+		workers.Go(func() {
+			result, err := d.IngestIngressObservationReport(wait, ingress.IngressLeaseIdentity,
+				serviceaudit.Batch{Events: []serviceaudit.Observation{event}}, receipt, write)
+			if result != (ServiceObservationResult{}) {
+				done <- errors.New("expired ingress report returned counts")
+				return
+			}
+			done <- err
+		})
+		waitForPostgresBlock(t, wait, d, int32(gate.Conn().PgConn().PID()), done)
+		<-expired.C
+		if err := gate.Rollback(wait); err != nil {
+			t.Fatal(err)
+		}
+		if err := awaitIntegrationResult(t, wait, done); !errors.Is(err, ErrIngressLeaseStale) {
+			t.Fatal("publication wait extended an ingress lease", err)
+		}
+		var count int
+		if err := d.pool.QueryRow(wait, `SELECT count(*) FROM control.service_audit_events WHERE id=$1`,
+			event.EventID).Scan(&count); err != nil || count != 0 {
+			t.Fatal("expired ingress report committed during final publication", count, err)
+		}
+	})
 	page, err := d.ListServiceAudit(ctx, request.TeamID, request.ActorID, ServiceAuditFilter{ServiceID: service.ID}, now)
 	if err != nil {
 		t.Fatal(err)

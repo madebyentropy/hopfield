@@ -40,6 +40,7 @@ type Stores struct {
 	ServiceClientCertificates ServiceClientCertificateStore
 	ServiceHTTP               ServiceHTTPStore
 	ServiceAudit              ServiceAuditStore
+	ServiceObservations       PublisherObservationStore
 	ConnectorPeerPairs        ConnectorPeerPairStore
 	VisitorPolicy             publisherVisitorPolicyStore
 	VisitorTokens             visitorTokenIssuer
@@ -92,6 +93,9 @@ type ServiceHTTPStore interface {
 
 type ServiceAuditStore interface {
 	serviceAuditStore
+}
+
+type PublisherObservationStore interface {
 	IngestServiceRunObservations(context.Context, string, string, string, int64, serviceaudit.Batch, time.Time) (controlstate.ServiceObservationResult, error)
 }
 
@@ -126,7 +130,7 @@ func DatabaseStores(database *controlstate.Database) Stores {
 		PublisherRuntime: database, ProjectConfiguration: database, ProjectServices: database, Deployments: database, DeploymentPublishers: database, DeploymentCredentials: database, DeploymentConnect: database, DeploymentPublication: database,
 		LocalProjects: database, Services: database, ServiceRuns: database,
 		ServiceCertificates: database, ServiceClientCertificates: database, ServiceHTTP: database,
-		ServiceAudit: database, ConnectorPeerPairs: database, VisitorPolicy: database,
+		ServiceAudit: database, ServiceObservations: database, ConnectorPeerPairs: database, VisitorPolicy: database,
 		VisitorTokens: database, CompanyBrowser: database, BrowserSessions: database, Workloads: database,
 	}
 }

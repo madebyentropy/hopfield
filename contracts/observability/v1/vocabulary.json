@@ -1326,6 +1326,174 @@
       ]
     },
     {
+      "name": "tnl_control_reporting_batch_splits_total",
+      "semantics": "One-time splits of known rejected or rolled-back reporting batches; excludes uncertain commits and cleanup failures.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_limit_bytes",
+      "semantics": "Process-local reporting admission-byte limit, not a database or RSS limit.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_limit_events",
+      "semantics": "Process-local outstanding reporting-event limit.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_limit_requests",
+      "semantics": "Process-local outstanding reporting-request limit.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_limit_writers",
+      "semantics": "Process-local reporting writer limit, independent of connection capacity.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_oldest_wait_seconds",
+      "semantics": "Age of the oldest queued reporting request; excludes active writes.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_owner_cache_hits_total",
+      "semantics": "Immutable owner grouping lookups reused from the bounded cache; not authorization or write success.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_owner_lookups_total",
+      "semantics": "Immutable ownership lookups before queue insertion; includes cold-cache work and excludes sender authorization.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_active",
+      "semantics": "Reporting requests in active writer batches, not completed application requests.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_admitted_total",
+      "semantics": "Reporting requests admitted to bounded memory; not an authorization or commit result.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_canceled_total",
+      "semantics": "Reporting requests canceled by their caller or queue shutdown, including races with independent failures.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_committed_total",
+      "semantics": "Reporting requests acknowledged after a committed write or verified duplicates; not application success.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_failed_total",
+      "semantics": "Reporting requests with non-cancellation failures; includes independent failures joined with cancellation.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_outstanding",
+      "semantics": "Reporting requests reserved across resolving, queued, and active work.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_pending",
+      "semantics": "Reporting requests waiting without a database connection.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_rejected_total",
+      "semantics": "Reporting requests rejected by process or saved-owner capacity.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_requests_resolving",
+      "semantics": "Bounded reporting requests resolving immutable ownership before queuing.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_reserved_bytes",
+      "semantics": "Reporting admission bytes reserved for resolving, queued, and active work, including transaction scratch; not RSS.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_reserved_events",
+      "semantics": "Reporting events reserved across resolving, queued, and active work.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_write_attempts_total",
+      "semantics": "Reporting write attempts, including bounded split attempts; excludes owner lookups.",
+      "kind": "counter",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
+      "name": "tnl_control_reporting_writers_active",
+      "semantics": "Active reporting flushes, with at most one per saved owner.",
+      "kind": "gauge",
+      "dimensions": [
+        "otel.metric.overflow"
+      ]
+    },
+    {
       "name": "tnl_control_routing_history_cleanup_rows_total",
       "semantics": "Committed routing-history cleanup rows by action.",
       "kind": "counter",
