@@ -1,7 +1,7 @@
 import { request as httpRequest } from "node:http";
 import { connect } from "node:net";
 import { expect, test } from "vitest";
-import { createFetchServer } from "../../src/internal/publisher/fetch.js";
+import { createFetchServer, joinFetchServer } from "../../src/internal/publisher/fetch.js";
 import { closeServer } from "../../src/internal/publisher/register.js";
 
 function portOf(server: Awaited<ReturnType<typeof createFetchServer>>): number {
@@ -9,6 +9,70 @@ function portOf(server: Awaited<ReturnType<typeof createFetchServer>>): number {
   if (address === null || typeof address === "string") throw new Error("missing listener address");
   return address.port;
 }
+
+test("owned Fetch listener drains an accepted partial response before joining shutdown", async () => {
+  const first = Promise.withResolvers<void>();
+  const finish = Promise.withResolvers<void>();
+  let requestSignal: AbortSignal | undefined;
+  const server = await createFetchServer((request) => {
+    requestSignal = request.signal;
+    let sent = false;
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        async pull(controller) {
+          if (!sent) {
+            sent = true;
+            controller.enqueue(new TextEncoder().encode("first:"));
+            return;
+          }
+          await finish.promise;
+          controller.enqueue(new TextEncoder().encode("last"));
+          controller.close();
+        },
+      }),
+    );
+  });
+  const stopped = new AbortController();
+  const body = new Promise<string>((resolve, reject) => {
+    const request = httpRequest(
+      { host: "127.0.0.1", port: portOf(server), headers: { Host: "app.example.test" } },
+      (response) => {
+        const chunks: Buffer[] = [];
+        response.on("data", (chunk: Buffer) => {
+          chunks.push(chunk);
+          first.resolve();
+        });
+        response.on("error", reject);
+        response.on("end", () => resolve(Buffer.concat(chunks).toString()));
+      },
+    );
+    request.on("error", reject);
+    request.end();
+  });
+  void body.catch(() => {});
+  let closing: Promise<void> | undefined;
+  try {
+    await first.promise;
+    let joined = false;
+    closing = closeServer(server, stopped.signal).then(() => {
+      joined = true;
+    });
+    expect(server.listening).toBe(false);
+    expect(joined).toBe(false);
+    expect(requestSignal?.aborted).toBe(false);
+    finish.resolve();
+    expect(await body).toBe("first:last");
+    await closing;
+    await joinFetchServer(server);
+    expect(joined).toBe(true);
+  } finally {
+    finish.resolve();
+    stopped.abort();
+    await closing?.catch(() => {});
+    await closeServer(server);
+    await joinFetchServer(server);
+  }
+});
 
 test("inline Fetch handlers receive a public origin and can stream request and response bodies", async () => {
   let requestURL = "";

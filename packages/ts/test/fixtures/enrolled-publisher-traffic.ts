@@ -21,7 +21,23 @@ const owner = await sdk.publisher({
     return key.value;
   },
 });
-const handler = () => new Response(`${instance}:${key.value ? "initial" : "reopened"}`);
+let releaseStream: (() => void) | undefined;
+const handler = (request: Request) => {
+  if (new URL(request.url).pathname === "/drain")
+    return new Response(
+      new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode("first\n"));
+          releaseStream = () => {
+            releaseStream = undefined;
+            controller.enqueue(new TextEncoder().encode("last\n"));
+            controller.close();
+          };
+        },
+      }),
+    );
+  return new Response(`${instance}:${key.value ? "initial" : "reopened"}`);
+};
 // the first Bun publication uses the SDK's Fetch adapter; reopening also
 // exercises its native Bun.serve listener overload with the same identity.
 const server =
@@ -45,8 +61,17 @@ try {
       certificate_sha256: leaf.fingerprint256.replaceAll(":", "").toLowerCase(),
     }),
   );
-  await lines.next();
-  await publication.close();
+  let closing: Promise<void> | undefined;
+  for await (const command of lines) {
+    if (command === "drain") {
+      closing ??= publication.close();
+      void closing.catch(() => {});
+    } else if (command === "release") {
+      releaseStream?.();
+    } else throw new Error("unknown fixture command");
+  }
+  releaseStream?.();
+  await (closing ?? publication.close());
   await assert.rejects(publication.exportCertificate(), { code: "sdk.certificate_unavailable" });
 } finally {
   input.close();

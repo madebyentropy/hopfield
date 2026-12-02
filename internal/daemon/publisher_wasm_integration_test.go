@@ -297,7 +297,7 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 			w.WriteHeader(http.StatusNoContent)
 			return
 		}
-		if r.Method != http.MethodPost || r.URL.Path != "/observe" && r.URL.Path != "/exercise" && r.URL.Path != "/unavailable" && r.URL.Path != "/state" && r.URL.Path != "/await-restartable" {
+		if r.Method != http.MethodPost || r.URL.Path != "/observe" && r.URL.Path != "/exercise" && r.URL.Path != "/drain" && r.URL.Path != "/unavailable" && r.URL.Path != "/state" && r.URL.Path != "/await-restartable" {
 			http.NotFound(w, r)
 			return
 		}
@@ -363,7 +363,7 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 				}
 			}
 		}
-		if r.URL.Path == "/observe" || r.URL.Path == "/exercise" || r.URL.Path == "/unavailable" {
+		if r.URL.Path == "/observe" || r.URL.Path == "/exercise" || r.URL.Path == "/drain" || r.URL.Path == "/unavailable" {
 			if r.URL.Path == "/unavailable" {
 				readyAt = time.Now()
 			}
@@ -410,6 +410,27 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 					http.Error(w, err.Error(), http.StatusBadGateway)
 					return
 				}
+			}
+			if r.URL.Path == "/drain" {
+				// the workerd runner stops the publication and releases this
+				// accepted response through a separate administrative request.
+				request, err := http.NewRequestWithContext(ctx, http.MethodGet, body.URL+"/stream", nil)
+				if err != nil {
+					http.Error(w, "build public drain request", http.StatusInternalServerError)
+					return
+				}
+				stream, err := visitor.Do(request)
+				if err != nil {
+					http.Error(w, "open public drain response", http.StatusBadGateway)
+					return
+				}
+				content, readErr := io.ReadAll(io.LimitReader(stream.Body, 32))
+				closeErr := stream.Body.Close()
+				if stream.StatusCode != http.StatusOK || readErr != nil || closeErr != nil || string(content) != "first\nlast\n" {
+					http.Error(w, "planned drain truncated the public response", http.StatusBadGateway)
+					return
+				}
+				result.Body = string(content)
 			}
 		}
 		w.Header().Set("Content-Type", "application/json")

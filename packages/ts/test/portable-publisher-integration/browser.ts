@@ -183,6 +183,64 @@ export async function smoke(input: unknown) {
     );
     const privateState = await fixtureCall(fixture, "/state", `https://${fixture.private_host}`);
     check(privateState.active_runs === 1, "private publication did not keep a ready service run");
+    step("planned-drain");
+    const draining = await privateConnection.fetch("/stream");
+    check(draining.body !== null, "drain response has no body");
+    const held = draining.body.getReader();
+    check(
+      new TextDecoder().decode((await held.read()).value) === "first\n",
+      "drain response was not delivered before publication stop",
+    );
+    const uploadBody = new TransformStream<Uint8Array, Uint8Array>();
+    const uploading = uploadBody.writable.getWriter();
+    const uploaded = privateConnection.fetch("/upload-drain", {
+      method: "POST",
+      body: uploadBody.readable,
+    });
+    void uploaded.catch(() => {});
+    await uploading.write(new TextEncoder().encode("upload:"));
+    await handler.uploadEntered;
+    let joined = false;
+    const stopped = privatePublication.close().then(() => {
+      joined = true;
+    });
+    // observe the real admission fence, not a guessed delay after close().
+    const stopDeadline = AbortSignal.timeout(5_000);
+    let refused = false;
+    try {
+      while (!refused) {
+        stopDeadline.throwIfAborted();
+        try {
+          const late = await privateConnection.fetch("/probe", { signal: stopDeadline });
+          refused = late.status !== 200;
+          await late.body?.cancel();
+        } catch {
+          stopDeadline.throwIfAborted();
+          refused = true;
+        }
+      }
+      check(!joined, "publication closed before its admitted response completed");
+      await uploading.write(new TextEncoder().encode("complete"));
+      await uploading.close();
+      const uploadResponse = await uploaded;
+      check(
+        uploadResponse.status === 200 && (await uploadResponse.text()) === "upload:complete",
+        "planned drain truncated the admitted upload",
+      );
+      handler.releaseStream();
+      check(
+        new TextDecoder().decode((await held.read()).value) === "last\n" &&
+          (await held.read()).done,
+        "planned drain truncated the admitted response",
+      );
+      held.releaseLock();
+      await stopped;
+    } finally {
+      handler.releaseStream();
+      await uploading.abort().catch(() => {});
+      await held.cancel().catch(() => {});
+      await Promise.allSettled([uploaded, stopped]);
+    }
     // join the connector's own stream and pair retirement before taking down
     // its peer. relay loss and retained-session shutdown are tested separately.
     step("connector-close");
@@ -279,6 +337,8 @@ export async function smoke(input: unknown) {
       temporary: true,
       streamedResponse: true,
       streamedRequest: true,
+      plannedDrain: true,
+      uploadDrain: true,
       publicStreamAndCancel: true,
       canceled: true,
       restrictedDeniedBeforeHandler: true,

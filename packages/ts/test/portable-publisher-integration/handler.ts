@@ -7,6 +7,7 @@ export function publisherHandler(runtime: string) {
   let canceled = false;
   let requestAborted = false;
   let calls = 0;
+  const uploadEntered = Promise.withResolvers<void>();
   const encoder = new TextEncoder();
   const handle = async (request: Request): Promise<Response> => {
     calls++;
@@ -22,6 +23,22 @@ export function publisherHandler(runtime: string) {
       return new Response(request.body, {
         headers: { "Content-Type": "application/octet-stream" },
       });
+    if (path === "/upload-drain") {
+      check(request.body !== null, "drain upload has no body");
+      const reader = request.body.getReader();
+      const chunks: Uint8Array[] = [];
+      try {
+        for (;;) {
+          const next = await reader.read();
+          if (next.done) break;
+          chunks.push(next.value);
+          uploadEntered.resolve();
+        }
+      } finally {
+        reader.releaseLock();
+      }
+      return new Response(new Blob(chunks));
+    }
     if (path === "/stream") {
       const body = new ReadableStream<Uint8Array>({
         start(controller) {
@@ -58,5 +75,17 @@ export function publisherHandler(runtime: string) {
     }
     return new Response("portable-publisher", { headers: { "X-Publisher-Runtime": runtime } });
   };
-  return { handle, calls: () => calls };
+  return {
+    handle,
+    calls: () => calls,
+    uploadEntered: uploadEntered.promise,
+    get streaming() {
+      return release !== undefined;
+    },
+    releaseStream() {
+      const finish = release;
+      release = undefined;
+      finish?.();
+    },
+  };
 }

@@ -90,14 +90,53 @@ func (d *publisherDeferred) finish(err error) {
 }
 
 type publisherOwner struct {
-	cancel  context.CancelFunc
-	done    chan struct{}
-	err     error
-	methods methodSet
+	cancel   context.CancelFunc
+	done     chan struct{}
+	err      error
+	methods  methodSet
+	mu       sync.Mutex
+	until    time.Time
+	limit    time.Time
+	joinStop func()
+}
+
+func newPublisherOwner(ctx context.Context, cancel context.CancelFunc) *publisherOwner {
+	p := &publisherOwner{cancel: cancel, done: make(chan struct{})}
+	p.limit, _ = ctx.Deadline()
+	captured := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(captured)
+		p.deadline()
+	})
+	p.joinStop = sync.OnceFunc(func() {
+		if !stop() {
+			<-captured
+		}
+	})
+	return p
+}
+
+// the first stop fixes one budget for drain, exact-run closure, and allocation
+// cleanup. a deployment credential's original expiry can only shorten it.
+func (p *publisherOwner) deadline() time.Time {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.until.IsZero() {
+		p.until = time.Now().Add(10 * time.Second)
+		if !p.limit.IsZero() && p.limit.Before(p.until) {
+			p.until = p.limit
+		}
+	}
+	return p.until
+}
+
+func (p *publisherOwner) stop() {
+	p.deadline()
+	p.cancel()
 }
 
 func (p *publisherOwner) close() error {
-	p.cancel()
+	p.stop()
 	<-p.done
 	return p.err
 }
@@ -163,22 +202,24 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 	} else {
 		ctx, cancel = context.WithCancel(enrolled.ctx)
 	}
-	stopHandler := context.AfterFunc(ctx, handler.stop)
+	owner := newPublisherOwner(ctx, cancel)
+	stopHandler := handler.bindStop(ctx)
 	unwatch := func() {}
 	defer func() {
 		if !transferred {
-			cancel()
+			owner.stop()
 			unwatch()
 			stopHandler()
 			result = errors.Join(result, handler.Close())
 			result = operationError(ctx, result)
+			owner.joinStop()
 		}
 	}()
 	storage, err := newPublisherHostStore(publisherGet(host, "storage"), server)
 	if err != nil {
 		return js.Undefined(), err
 	}
-	watch, err := publisherSignal(publisherGet(host, "signal"), cancel)
+	watch, err := publisherSignal(publisherGet(host, "signal"), owner.stop)
 	if err != nil {
 		return js.Undefined(), err
 	}
@@ -221,24 +262,24 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 	}
 	if err != nil {
 		if prepared != nil {
-			err = errors.Join(err, publisherCleanup(ctx, prepared))
+			err = errors.Join(err, publisherCleanup(ctx, prepared, owner.deadline()))
 		}
 		return js.Undefined(), err
 	}
 	if err := context.Cause(ctx); err != nil {
-		return js.Undefined(), errors.Join(err, publisherCleanup(ctx, prepared))
+		return js.Undefined(), errors.Join(err, publisherCleanup(ctx, prepared, owner.deadline()))
 	}
-	owner := &publisherOwner{cancel: cancel, done: make(chan struct{})}
 	runtimeMu.Lock()
 	if runtimeClosed || len(runtimeResources) >= 32 {
 		runtimeMu.Unlock()
-		return js.Undefined(), errors.Join(errCapacity, publisherCleanup(ctx, prepared))
+		return js.Undefined(), errors.Join(errCapacity, publisherCleanup(ctx, prepared, owner.deadline()))
 	}
 	runtimeResources[owner] = struct{}{}
 	runtimeWork.Add(1)
 	runtimeMu.Unlock()
 	ready, closed := newPublisherDeferred(), newPublisherDeferred()
 	prepared.Config.CertificateStore = storage
+	prepared.Config.ShutdownDeadline = owner.deadline
 	prepared.Config.Resources = resources
 	prepared.Config.SuppliedCertificate = certificateSource
 	certificateExport := new(publisherservice.CertificateExport)
@@ -303,12 +344,13 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 		// service.Publish owns and joins its run, including visitor handlers.
 		// the host adapter independently fences any late handler invocation.
 		handlerErr := handler.Close()
-		allocationErr := publisherCleanup(ctx, prepared)
+		allocationErr := publisherCleanup(ctx, prepared, owner.deadline())
 		reportFixturePublisherExit(prepared.Service.Endpoint.Public, ctx.Err() != nil, err, handlerErr, allocationErr)
 		err = errors.Join(err, handlerErr, allocationErr)
 		unwatch()
 		stopHandler()
-		cancel()
+		owner.stop()
+		owner.joinStop()
 		owner.err = err
 		owner.methods.retire()
 		runtimeMu.Lock()
@@ -321,8 +363,8 @@ func startPublisherUsing(encoded string, host js.Value, enrolled *enrolledPublis
 	return handle, nil
 }
 
-func publisherCleanup(ctx context.Context, prepared *publisherdeployment.PreparedHandler) error {
-	cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+func publisherCleanup(ctx context.Context, prepared *publisherdeployment.PreparedHandler, until time.Time) error {
+	cleanup, cancel := context.WithDeadline(context.WithoutCancel(ctx), until)
 	defer cancel()
 	return prepared.Cleanup(cleanup)
 }
