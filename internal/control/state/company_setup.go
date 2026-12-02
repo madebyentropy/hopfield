@@ -19,13 +19,14 @@ type CompanyConnections struct {
 }
 
 func (d *Database) ReadCompanyConnections(ctx context.Context, p ControlPrincipal, team string, now time.Time) (result CompanyConnections, retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "read company connections", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, _, err = lockCompanyOwner(ctx, tx, q, p, team, now); err != nil {
+	if _, _, err = observeCompanyOwner(ctx, tx, q, p, team, clock.current()); err != nil {
 		return result, err
 	}
 	rows, err := tx.Query(ctx, `SELECT id FROM control.identity_connections WHERE team_id=$1 AND (state='active' OR state='pending' AND setup_expires_at>$2) ORDER BY id`, team, now)
@@ -58,7 +59,7 @@ func (d *Database) ReadCompanyConnections(ctx context.Context, p ControlPrincipa
 			result.Active = &view
 		}
 	}
-	return result, tx.Commit(ctx)
+	return result, commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }
 
 func (d *Database) ActivateIdentityConnection(ctx context.Context, p ControlPrincipal, team, id, setupToken string, revision int64, source OIDCIdentity, now time.Time, provisioningToken string) (result IdentityConnectionSecret, retErr error) {

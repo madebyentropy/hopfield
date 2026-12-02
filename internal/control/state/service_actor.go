@@ -91,18 +91,18 @@ func consumeServiceActor(ctx context.Context, q *controlstatedb.Queries, actor s
 func serviceMembershipForActor(ctx context.Context, tx pgx.Tx, team, actor string, now time.Time) (member serviceMembership, err error) {
 	clock := newAuthorizationClock(now)
 	if _, signed := serviceActor(ctx); signed {
-		if _, err = controlstatedb.New(tx).LockLocalTeamForMutation(ctx, team); err != nil {
+		if _, err = controlstatedb.New(tx).LockLocalTeamForSession(ctx, team); err != nil {
 			return member, publisherLookupError(err, ErrServiceManagerRequired)
 		}
 	}
-	return checkedActorMembership(ctx, tx, team, actor, clock, true)
+	return checkedActorMembership(ctx, tx, team, actor, clock)
 }
 
 func serviceMembershipUnderTeamGuard(ctx context.Context, tx pgx.Tx, team, actor string, clock authorizationClock) (serviceMembership, error) {
-	return checkedActorMembership(ctx, tx, team, actor, clock, false)
+	return checkedActorMembership(ctx, tx, team, actor, clock)
 }
 
-func checkedActorMembership(ctx context.Context, tx pgx.Tx, team, actor string, clock authorizationClock, mutation bool) (serviceMembership, error) {
+func checkedActorMembership(ctx context.Context, tx pgx.Tx, team, actor string, clock authorizationClock) (serviceMembership, error) {
 	var identity *OIDCIdentity
 	if _, signed := serviceActor(ctx); signed {
 		consumed, err := consumeServiceActor(ctx, controlstatedb.New(tx), actor, clock.current())
@@ -111,7 +111,7 @@ func checkedActorMembership(ctx context.Context, tx pgx.Tx, team, actor string, 
 		}
 		identity = &consumed
 	}
-	return currentServiceMembership(ctx, tx, team, actor, identity, clock.current(), mutation)
+	return currentServiceMembership(ctx, tx, team, actor, identity, clock.current())
 }
 
 // the request already consumed any signed assertion. recheck its deadline and
@@ -124,7 +124,7 @@ func recheckServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string
 		}
 		identity = &proof.identity
 	}
-	current, err := currentServiceMembership(ctx, tx, team, actor, identity, clock.current(), false)
+	current, err := currentServiceMembership(ctx, tx, team, actor, identity, clock.current())
 	if err != nil {
 		return err
 	}
@@ -136,7 +136,7 @@ func recheckServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string
 
 // currentServiceMembership repeats the defining permission checks without
 // consuming a signed assertion again. callers retain the operation's team guard.
-func currentServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string, identity *OIDCIdentity, now time.Time, mutation bool) (member serviceMembership, err error) {
+func currentServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string, identity *OIDCIdentity, now time.Time) (member serviceMembership, err error) {
 	q := controlstatedb.New(tx)
 	signed := identity != nil
 	denied := ErrServiceAccess
@@ -149,9 +149,7 @@ func currentServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string
 		JOIN control.identities person ON person.id=m.identity_id AND person.disabled_at IS NULL
 		WHERE t.id=$1 AND m.identity_id=$2 AND t.deleted_at IS NULL
 		AND m.removed_at IS NULL AND m.manual_suspended_at IS NULL`
-	if signed && mutation {
-		query += ` FOR UPDATE OF t,m`
-	} else if signed {
+	if signed {
 		query += ` FOR SHARE OF t,m`
 	}
 	err = tx.QueryRow(ctx, query, team, actor, now).Scan(&member.id, &member.role, &required, &exception, &active)
@@ -193,6 +191,18 @@ func currentServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string
 	}
 	member.teamID = team
 	return member, nil
+}
+
+// finish membership-authorized work only after all deferred database waits.
+// the caller retains shared authority and the exact resources it changed.
+func commitServiceMembership(ctx context.Context, tx pgx.Tx, team, actor string, member serviceMembership, clock authorizationClock) error {
+	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if err := recheckServiceMembership(ctx, tx, team, actor, member, clock); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func serviceReadOptions(ctx context.Context) pgx.TxOptions {

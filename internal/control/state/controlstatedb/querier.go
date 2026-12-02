@@ -137,6 +137,7 @@ type Querier interface {
 	EnsureVisitorTokenIssuer(ctx context.Context, issuer string) error
 	ExpireConnectorPeerRebind(ctx context.Context, pairID string) (int64, error)
 	ExpireServiceConnectionSlot(ctx context.Context, arg ExpireServiceConnectionSlotParams) (int64, error)
+	// invitation rows precede their slug reservations, in stable invitation order.
 	ExpireTeamInvitations(ctx context.Context, arg ExpireTeamInvitationsParams) ([]string, error)
 	FeedbackRunScope(ctx context.Context, arg FeedbackRunScopeParams) (FeedbackRunScopeRow, error)
 	FeedbackServiceScope(ctx context.Context, arg FeedbackServiceScopeParams) (FeedbackServiceScopeRow, error)
@@ -426,6 +427,7 @@ type Querier interface {
 	// guest first readiness retains DNS publication through the clock transition.
 	LockServiceRunFirstReadyEndpoint(ctx context.Context, arg LockServiceRunFirstReadyEndpointParams) (string, error)
 	LockServiceRunsForClose(ctx context.Context, serviceID string) ([]ControlServiceRun, error)
+	LockShareRequest(ctx context.Context, arg LockShareRequestParams) error
 	LockTeamActorContext(ctx context.Context, arg LockTeamActorContextParams) (LockTeamActorContextRow, error)
 	LockTeamDomain(ctx context.Context, arg LockTeamDomainParams) (LockTeamDomainRow, error)
 	LockTeamForInvitationAcceptance(ctx context.Context, teamID string) (string, error)

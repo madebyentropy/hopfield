@@ -40,7 +40,7 @@ func (r *watchAuthorizationReader) QueryRow(ctx context.Context, sql string, arg
 	}
 	r.pending = false
 	batch := new(pgx.Batch)
-	batch.Queue(lockServiceOwnerSQL, r.serviceID, false)
+	batch.Queue(lockServiceOwnerSQL, r.serviceID)
 	batch.Queue(lockServiceRunAuthoritySQL, r.serviceID)
 	batch.Queue(sql, args...)
 	// pgx batches have no individual query callbacks. the observed run-read

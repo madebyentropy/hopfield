@@ -92,7 +92,7 @@ func managedServiceAuthority(ctx context.Context, tx pgx.Tx, serviceID, actorID 
 		return controlstatedb.ControlService{}, err
 	}
 	clock := newAuthorizationClock(time.Now())
-	member, err := checkedActorMembership(ctx, tx, teamID, actorID, clock, !observe)
+	member, err := checkedActorMembership(ctx, tx, teamID, actorID, clock)
 	if err != nil {
 		return controlstatedb.ControlService{}, err
 	}

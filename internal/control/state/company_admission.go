@@ -140,13 +140,14 @@ type CompanyAdmissionPage struct {
 }
 
 func (d *Database) ListCompanyAdmissions(ctx context.Context, p ControlPrincipal, team, after string, now time.Time) (result CompanyAdmissionPage, retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "list company admissions", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, _, err = lockCompanyOwner(ctx, tx, q, p, team, now); err != nil {
+	if _, _, err = observeCompanyOwner(ctx, tx, q, p, team, clock.current()); err != nil {
 		return result, err
 	}
 	var afterTime *time.Time
@@ -185,7 +186,7 @@ func (d *Database) ListCompanyAdmissions(ctx context.Context, p ControlPrincipal
 	if err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }
 
 func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipal, team, request string, revision int64, decision string, now time.Time) (retErr error) {

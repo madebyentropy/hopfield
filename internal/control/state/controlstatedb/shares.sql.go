@@ -425,6 +425,21 @@ func (q *Queries) ListTeamShares(ctx context.Context, arg ListTeamSharesParams) 
 	return items, nil
 }
 
+const lockShareRequest = `-- name: LockShareRequest :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'tnl:share-request:'||jsonb_build_array($1::text,$2::text)::text,0))
+`
+
+type LockShareRequestParams struct {
+	CreatedByIdentityID string
+	IdempotencyKey      string
+}
+
+func (q *Queries) LockShareRequest(ctx context.Context, arg LockShareRequestParams) error {
+	_, err := q.db.Exec(ctx, lockShareRequest, arg.CreatedByIdentityID, arg.IdempotencyKey)
+	return err
+}
+
 const revokeGuestShare = `-- name: RevokeGuestShare :one
 UPDATE control.shares SET revoked_at=COALESCE(revoked_at,$1::timestamptz),
     revoked_by_guest_id=COALESCE(revoked_by_guest_id,guest_id)

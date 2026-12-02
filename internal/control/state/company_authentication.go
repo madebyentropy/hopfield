@@ -64,9 +64,23 @@ func WithCompanyActorProof(ctx context.Context, identity OIDCIdentity, expectedN
 }
 
 func lockCompanyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, p ControlPrincipal, team string, now time.Time) (controlstatedb.LockTeamActorContextRow, string, error) {
+	return companyOwner(ctx, tx, q, p, team, now, true, true)
+}
+
+func observeCompanyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, p ControlPrincipal, team string, now time.Time) (controlstatedb.LockTeamActorContextRow, string, error) {
+	return companyOwner(ctx, tx, q, p, team, now, false, true)
+}
+
+// choose the authority mode before locking children. a read consumes its proof
+// once, then rechecks it without consumption after any deferred waits.
+func companyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, p ControlPrincipal, team string, now time.Time, mutation, consume bool) (controlstatedb.LockTeamActorContextRow, string, error) {
 	proof, website := ctx.Value(companyActorKey{}).(companyActorProof)
 	if !website {
-		a, err := lockTeamActor(ctx, q, p.IdentityID, team)
+		check := observeTeamActor
+		if mutation {
+			check = lockTeamActor
+		}
+		a, err := check(ctx, q, p.IdentityID, team)
 		if err != nil {
 			return a, "", err
 		}
@@ -84,7 +98,11 @@ func lockCompanyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries,
 	if err := q.LockOIDCIdentity(ctx, controlstatedb.LockOIDCIdentityParams{Issuer: proof.identity.Issuer, Subject: proof.identity.Subject}); err != nil {
 		return controlstatedb.LockTeamActorContextRow{}, "", err
 	}
-	if _, err := q.LockLocalTeamForMutation(ctx, team); err != nil {
+	guard := q.LockLocalTeamForSession
+	if mutation {
+		guard = q.LockLocalTeamForMutation
+	}
+	if _, err := guard(ctx, team); err != nil {
 		return controlstatedb.LockTeamActorContextRow{}, "", publisherLookupError(err, ErrAuthorityAccess)
 	}
 	i, err := q.FindOIDCIdentity(ctx, controlstatedb.FindOIDCIdentityParams{Issuer: text(proof.identity.Issuer), Subject: text(proof.identity.Subject)})
@@ -93,7 +111,13 @@ func lockCompanyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries,
 	}
 	var a controlstatedb.LockTeamActorContextRow
 	var required, exception bool
-	err = tx.QueryRow(ctx, `SELECT t.id,t.kind,t.policy_revision,m.id,m.role,t.company_sign_in_required,m.personal_account_exception FROM control.teams t JOIN control.team_memberships m ON m.team_id=t.id JOIN control.identities i ON i.id=m.identity_id WHERE t.id=$1 AND i.id=$2 AND i.disabled_at IS NULL AND t.deleted_at IS NULL AND m.removed_at IS NULL AND m.manual_suspended_at IS NULL AND m.role='owner' AND t.kind='organization' FOR UPDATE OF t,m`, team, i.ID).Scan(&a.ID, &a.Kind, &a.PolicyRevision, &a.ActorMembershipID, &a.ActorRole, &required, &exception)
+	query := `SELECT t.id,t.kind,t.policy_revision,m.id,m.role,t.company_sign_in_required,m.personal_account_exception FROM control.teams t JOIN control.team_memberships m ON m.team_id=t.id JOIN control.identities i ON i.id=m.identity_id WHERE t.id=$1 AND i.id=$2 AND i.disabled_at IS NULL AND t.deleted_at IS NULL AND m.removed_at IS NULL AND m.manual_suspended_at IS NULL AND m.role='owner' AND t.kind='organization'`
+	if mutation {
+		query += ` FOR UPDATE OF t,m`
+	} else {
+		query += ` FOR SHARE OF t,m`
+	}
+	err = tx.QueryRow(ctx, query, team, i.ID).Scan(&a.ID, &a.Kind, &a.PolicyRevision, &a.ActorMembershipID, &a.ActorRole, &required, &exception)
 	if err != nil {
 		return a, "", publisherLookupError(err, ErrAuthorityAccess)
 	}
@@ -128,10 +152,28 @@ func lockCompanyOwner(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries,
 			}
 		}
 	}
-	if err = consumeCompanyAssertion(ctx, q, proof.identity, now); err != nil {
-		return a, "", err
+	if consume {
+		if err = consumeCompanyAssertion(ctx, q, proof.identity, now); err != nil {
+			return a, "", err
+		}
 	}
 	return a, i.ID, nil
+}
+
+func commitCompanyOwnerRead(ctx context.Context, tx pgx.Tx, p ControlPrincipal, team string, clock authorizationClock) error {
+	q := controlstatedb.New(tx)
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if _, _, err := companyOwner(ctx, tx, q, p, team, clock.current(), false, false); err != nil {
+		return err
+	}
+	if _, website := ctx.Value(companyActorKey{}).(companyActorProof); !website {
+		if err := requireTeamSession(WithControlPrincipal(ctx, p), q, team, p.IdentityID, clock.current()); err != nil {
+			return err
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func consumeCompanyAssertion(ctx context.Context, q *controlstatedb.Queries, identity OIDCIdentity, now time.Time) error {

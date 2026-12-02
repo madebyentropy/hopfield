@@ -485,6 +485,24 @@ func (d *Database) getMembership(ctx context.Context, teamID, membershipID strin
 	), nil
 }
 
+// authority writers retain the team queue and actor row. ordinary operations
+// share the queue; removing an invitation cannot alter a live membership.
+func observeTeamActor(ctx context.Context, queries *controlstatedb.Queries, identityID, teamID string) (controlstatedb.LockTeamActorContextRow, error) {
+	if _, err := queries.LockLocalTeamForSession(ctx, teamID); err != nil {
+		return controlstatedb.LockTeamActorContextRow{}, publisherLookupError(err, ErrTeamNotFound)
+	}
+	row, err := queries.GetTeamActorContext(ctx, controlstatedb.GetTeamActorContextParams{
+		IdentityID: identityID, TeamID: teamID,
+	})
+	if err != nil {
+		return controlstatedb.LockTeamActorContextRow{}, publisherLookupError(err, ErrTeamNotFound)
+	}
+	if err := requireTeamSession(ctx, queries, teamID, identityID, time.Now()); err != nil {
+		return controlstatedb.LockTeamActorContextRow{}, err
+	}
+	return controlstatedb.LockTeamActorContextRow(row), nil
+}
+
 func lockTeamActor(
 	ctx context.Context,
 	queries *controlstatedb.Queries,
