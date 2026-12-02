@@ -5049,7 +5049,7 @@ type ListServiceAuditParams struct {
 	ServiceId *string `form:"service_id,omitempty" json:"service_id,omitempty"`
 	Service   *string `form:"service,omitempty" json:"service,omitempty"`
 
-	// After Copy next_cursor verbatim from the previous page.
+	// After Copy next_cursor verbatim from the previous page. Late commits may require a fresh query.
 	After *string    `form:"after,omitempty" json:"after,omitempty"`
 	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
 	Limit *int       `form:"limit,omitempty" json:"limit,omitempty"`
@@ -7069,7 +7069,7 @@ type ClientInterface interface {
 
 	// ListServiceAudit Read a team's service audit history
 	//
-	// Read a bounded page of service access and lifecycle events using the team's current management permission. Filter by exact service identity or time, and resume with the returned cursor; audit records do not grant visitor access.
+	// Read a bounded page of committed service access and lifecycle events using the team's current management permission. Filter by exact service identity or time and continue with the returned insertion bookmark. Concurrent transactions may commit earlier bookmarks after a page is read; start a fresh query to include them. Pagination is not a gap-free incremental event feed. Audit records do not grant visitor access.
 	//
 	// Corresponds with GET /v1/teams/{team_id}/service-audit (the `ListServiceAudit` operationId).
 	ListServiceAudit(ctx context.Context, teamId string, params *ListServiceAuditParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -10466,7 +10466,7 @@ func (c *Client) RevokeShare(ctx context.Context, shareId ShareID, reqEditors ..
 
 // ListServiceAudit Read a team's service audit history
 //
-// Read a bounded page of service access and lifecycle events using the team's current management permission. Filter by exact service identity or time, and resume with the returned cursor; audit records do not grant visitor access.
+// Read a bounded page of committed service access and lifecycle events using the team's current management permission. Filter by exact service identity or time and continue with the returned insertion bookmark. Concurrent transactions may commit earlier bookmarks after a page is read; start a fresh query to include them. Pagination is not a gap-free incremental event feed. Audit records do not grant visitor access.
 //
 // Corresponds with GET /v1/teams/{team_id}/service-audit (the `ListServiceAudit` operationId).
 func (c *Client) ListServiceAudit(ctx context.Context, teamId string, params *ListServiceAuditParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -18914,7 +18914,7 @@ type ClientWithResponsesInterface interface {
 
 	// ListServiceAuditWithResponse Read a team's service audit history
 	//
-	// Read a bounded page of service access and lifecycle events using the team's current management permission. Filter by exact service identity or time, and resume with the returned cursor; audit records do not grant visitor access.
+	// Read a bounded page of committed service access and lifecycle events using the team's current management permission. Filter by exact service identity or time and continue with the returned insertion bookmark. Concurrent transactions may commit earlier bookmarks after a page is read; start a fresh query to include them. Pagination is not a gap-free incremental event feed. Audit records do not grant visitor access.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -27679,7 +27679,7 @@ func (c *ClientWithResponses) RevokeShareWithResponse(ctx context.Context, share
 
 // ListServiceAuditWithResponse Read a team's service audit history
 //
-// Read a bounded page of service access and lifecycle events using the team's current management permission. Filter by exact service identity or time, and resume with the returned cursor; audit records do not grant visitor access.
+// Read a bounded page of committed service access and lifecycle events using the team's current management permission. Filter by exact service identity or time and continue with the returned insertion bookmark. Concurrent transactions may commit earlier bookmarks after a page is read; start a fresh query to include them. Pagination is not a gap-free incremental event feed. Audit records do not grant visitor access.
 //
 // Returns a wrapper object for the known response body format(s).
 //

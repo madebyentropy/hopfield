@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/testutil"
@@ -107,7 +106,7 @@ func TestIntegrationPublisherObservationReportsCancelBeforeCommit(t *testing.T) 
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err := controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	sender, stopSender := context.WithCancel(t.Context())
@@ -170,7 +169,7 @@ func TestIntegrationPublisherObservationReportsRecheckDeliveryGraceAfterPublicat
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err := controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	var until time.Time

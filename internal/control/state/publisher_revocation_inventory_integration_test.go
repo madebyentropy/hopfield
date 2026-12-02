@@ -45,8 +45,8 @@ func TestIntegrationPublisherRevocationRechecksPublicationInventory(t *testing.T
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)

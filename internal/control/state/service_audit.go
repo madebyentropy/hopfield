@@ -204,7 +204,6 @@ func insertServiceAuditReportBatches(ctx context.Context, tx pgx.Tx, reports [][
 	teams := make(map[string]pgtype.Text, len(owners))
 	// retain owner/service order within each report. combined publisher reports
 	// already share one saved owner, so their outer arrival order stays first.
-	// final publication still acquires all owner clocks in sorted order.
 	order := make(map[string]int, len(owners))
 	for i, owner := range owners {
 		order[owner.ID] = i

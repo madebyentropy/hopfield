@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/failure"
 )
 
@@ -34,8 +33,8 @@ func TestIntegrationDeploymentPublisherRevocationRechecksPublicationInventory(t 
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(f.scope.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(f.scope.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)

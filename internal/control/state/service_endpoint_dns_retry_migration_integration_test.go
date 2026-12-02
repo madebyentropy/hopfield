@@ -121,7 +121,6 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		}
 		return value
 	}
-	before := snapshot()
 	runtimeURL := rollingMigrationRuntimeURL(t, sqlDB, url, cfg.Database+"_read_runtime")
 	// some installations grant writes to future tables by default. the runtime
 	// needs the same read-only change records in both configurations.
@@ -166,6 +165,20 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		}
 	}
 	oldRead(runtime)
+	const savedAuditID = "before-migration-audit-0123456789abcdef"
+	if _, err := runtime.Exec(ctx, `SELECT control.append_service_audit($1,'team',$2,'apply',now())`, savedAuditID, serviceID); err != nil {
+		t.Fatal("previous runtime cannot save audit history before migration", err)
+	}
+	readAuditCursor := func() int64 {
+		t.Helper()
+		var cursor int64
+		if err := runtime.QueryRow(ctx, `SELECT cursor FROM control.service_audit_events WHERE id=$1`, savedAuditID).Scan(&cursor); err != nil {
+			t.Fatal(err)
+		}
+		return cursor
+	}
+	savedCursor := readAuditCursor()
+	before := snapshot()
 	oldConnections := runtime.Stat().NewConnsCount()
 	var functionIdentity string
 	var publicationFunctions string
@@ -223,6 +236,9 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	}
 	defer d.Close()
 	oldRead(runtime)
+	if readAuditCursor() != savedCursor {
+		t.Fatal("migration changed the saved audit bookmark")
+	}
 	if runtime.Stat().NewConnsCount() != oldConnections {
 		t.Fatal("previous endpoint read did not survive on its open connection")
 	}

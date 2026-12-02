@@ -12,7 +12,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
-// a report waiting for its final cursor must not exclude current policy reads.
+// a report waiting for persistence must not exclude current policy reads.
 // the combined case takes the distinct-run pipeline, not the singleton shortcut.
 func TestIntegrationPublisherAuditAllowsRunObservations(t *testing.T) {
 	for _, mode := range []string{"direct", "replay", "combined"} {
@@ -49,8 +49,8 @@ func TestIntegrationPublisherAuditAllowsRunObservations(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)

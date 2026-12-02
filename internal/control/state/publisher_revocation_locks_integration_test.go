@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 func TestIntegrationPublisherRevocationSharesAuditOnlyServiceParents(t *testing.T) {
@@ -36,8 +35,8 @@ func TestIntegrationPublisherRevocationSharesAuditOnlyServiceParents(t *testing.
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)
@@ -101,8 +100,8 @@ func TestIntegrationPublisherRevocationAllowsSiblingRunProgress(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(reporting.service.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(reporting.service.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)
@@ -171,7 +170,7 @@ func TestIntegrationPublisherRevocationAllowsSiblingRunProgress(t *testing.T) {
 }
 
 // the old path queues at the reporting transaction's shared team guard. a
-// narrowed path can reach the audit clock directly. exclude the known report
+// narrowed path can reach the audit write wait directly. exclude the known report
 // itself, and accept either demonstrated dependency without a scheduling sleep.
 func waitForSiblingRevocationBlock(t *testing.T, ctx context.Context, d *Database, clock, audit int32, done <-chan error) int32 {
 	t.Helper()

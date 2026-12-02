@@ -96,8 +96,8 @@ func TestIntegrationDeploymentPublisherRevocationAllowsSiblingRunProgress(t *tes
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(project.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(project.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)

@@ -79,7 +79,7 @@ func testPublisherAuditDeliveryExpiryAfterWait(t *testing.T, stage string, repla
 				ID: report.RunID, ServiceID: report.ServiceID,
 			})
 		} else {
-			err = controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)})
+			err = holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(f.service.TeamID)})
 		}
 		if err != nil {
 			t.Fatal(err)
@@ -168,8 +168,8 @@ func TestIntegrationPublisherAuditDuplicateRetryKeepsDeliveryClock(t *testing.T)
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, publicationGate)
-	if err := controlstatedb.New(publicationGate).LockServiceAuditClock(ctx,
-		controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, publicationGate,
+		auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	waited := time.NewTimer(time.Hour)

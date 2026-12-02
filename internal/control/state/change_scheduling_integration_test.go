@@ -56,29 +56,29 @@ func TestIntegrationChangePublicationSchedulesBatchesOnce(t *testing.T) {
 			t.Fatal("publication did per-event callback work", function, got, want, err)
 		}
 	}
-	calls("queue_service_audit_cursor", 1)
-	assertScheduledChanges(t, ctx, tx, 256, 1)
+	calls("queue_service_audit_cursor", 0)
+	assertScheduledChanges(t, ctx, tx, 0, 0)
 	calls("publish_pending_changes", 0)
 	for range 2 {
 		if _, err := tx.Exec(ctx, `SELECT control.queue_change_publication('read_dependency',ARRAY['ingress','-1'])`); err != nil {
 			t.Fatal("repeated invalidation failed", err)
 		}
 	}
-	assertScheduledChanges(t, ctx, tx, 256, 1)
+	assertScheduledChanges(t, ctx, tx, 0, 1)
 	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
 		t.Fatal(err)
 	}
 	assertScheduledChanges(t, ctx, tx, 0, 0)
 	calls("publish_pending_changes", 1)
-	// constraints remain immediate. the next batch must publish once too,
-	// without omitting its later events or recursively publishing invalidations.
+	// constraints remain immediate. audit batches need no publication work;
+	// registered-key changes must still publish their recursive invalidations.
 	ids = append(ids, insert(3)...)
 	assertScheduledChanges(t, ctx, tx, 0, 0)
-	calls("publish_pending_changes", 2)
+	calls("publish_pending_changes", 1)
 	if _, err := tx.Exec(ctx, `SELECT control.queue_change_publication('registered_key',ARRAY[$1,'',''])`, f.service.TeamID); err != nil {
 		t.Fatal(err)
 	}
-	calls("publish_pending_changes", 3)
+	calls("publish_pending_changes", 2)
 	assertScheduledChanges(t, ctx, tx, 0, 0)
 	// a no-op statement must not recurse while trying to schedule an empty batch.
 	if _, err := tx.Exec(ctx, `INSERT INTO control.service_audit_events
@@ -86,12 +86,12 @@ func TestIntegrationChangePublicationSchedulesBatchesOnce(t *testing.T) {
 		SELECT id,team_id,service_id,event_type,occurred_at FROM control.service_audit_events WHERE false`); err != nil {
 		t.Fatal(err)
 	}
-	calls("publish_pending_changes", 3)
+	calls("publish_pending_changes", 2)
 	if _, err := tx.Exec(ctx, `SET CONSTRAINTS ALL DEFERRED`); err != nil {
 		t.Fatal(err)
 	}
 	ids = append(ids, insert(2)...)
-	assertScheduledChanges(t, ctx, tx, 2, 1)
+	assertScheduledChanges(t, ctx, tx, 0, 0)
 	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +122,9 @@ func TestIntegrationChangePublicationSavepoints(t *testing.T) {
 						ServiceID: f.service.ID, ServiceKind: "service", EventType: "apply", OccurredAt: f.now}, f.now); err != nil {
 						t.Fatal(err)
 					}
+					if _, err := target.Exec(ctx, `SELECT control.queue_change_publication('read_dependency',ARRAY['watch','0'])`); err != nil {
+						t.Fatal(err)
+					}
 					return id
 				}
 				var want []string
@@ -142,7 +145,7 @@ func TestIntegrationChangePublicationSavepoints(t *testing.T) {
 					t.Fatal(err)
 				}
 				if parentFirst {
-					assertScheduledChanges(t, ctx, tx, 1, 1)
+					assertScheduledChanges(t, ctx, tx, 0, 1)
 				} else {
 					assertScheduledChanges(t, ctx, tx, 0, 0)
 				}

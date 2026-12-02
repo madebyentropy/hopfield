@@ -81,7 +81,7 @@ func TestIntegrationDeploymentEnrollmentRechecksCredentialAfterAuditWait(t *test
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(setup.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(setup.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			workers := newIntegrationWorkers(t, cancel)

@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"testing"
 	"time"
@@ -14,6 +15,15 @@ import (
 )
 
 func TestIntegrationChangePublicationMigrationWaitIsBounded(t *testing.T) {
+	for _, prior := range []int64{9, 11} {
+		t.Run(fmt.Sprintf("from-v%d", prior), func(t *testing.T) {
+			checkChangePublicationMigrationWait(t, prior)
+		})
+	}
+}
+
+func checkChangePublicationMigrationWait(t *testing.T, prior int64) {
+	t.Helper()
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	directURL := newDisposableControlStateDatabaseURL(t, "publication_migration_wait")
@@ -35,7 +45,7 @@ func TestIntegrationChangePublicationMigrationWaitIsBounded(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(ctx, 9); err != nil {
+	if _, err := provider.UpTo(ctx, prior); err != nil {
 		t.Fatal(err)
 	}
 	previous, err := pgx.Connect(ctx, directURL)
@@ -56,6 +66,11 @@ func TestIntegrationChangePublicationMigrationWaitIsBounded(t *testing.T) {
 	if _, err := tx.Exec(ctx, `SELECT control.queue_change_publication('read_dependency',ARRAY['ingress','-1'])`); err != nil {
 		t.Fatal(err)
 	}
+	if prior == 11 {
+		if _, err := tx.Exec(ctx, `LOCK TABLE control.service_audit_events IN ROW EXCLUSIVE MODE`); err != nil {
+			t.Fatal(err)
+		}
+	}
 	// an old writer holds the table while its deferred work is still pending.
 	// migration must fail at its lock bound without disturbing that writer.
 	err = Migrate(ctx, directURL)
@@ -63,7 +78,7 @@ func TestIntegrationChangePublicationMigrationWaitIsBounded(t *testing.T) {
 	if !errors.As(err, &blocked) || blocked.Code != "55P03" {
 		t.Fatal("migration did not retain its bounded DDL lock wait", err)
 	}
-	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 9 {
+	if version, err := readSchemaVersion(ctx, previous); err != nil || version != prior {
 		t.Fatal("failed migration changed the published schema version", version, err)
 	}
 	if err := tx.Commit(ctx); err != nil {

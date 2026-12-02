@@ -4,8 +4,6 @@ import (
 	"context"
 	"testing"
 	"time"
-
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
 type deploymentRevocationRunFixture struct {
@@ -114,8 +112,8 @@ func TestIntegrationDeploymentPublisherRevocationCancellationDuringPublication(t
 					t.Fatal(err)
 				}
 				defer rollbackTestTransaction(t, gate)
-				if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-					controlstatedb.LockServiceAuditClockParams{TeamID: text(f.scope.TeamID)}); err != nil {
+				if err := holdAuditWrites(ctx, gate,
+					auditWriteOwner{TeamID: text(f.scope.TeamID)}); err != nil {
 					t.Fatal(err)
 				}
 				call, stop := context.WithCancel(ctx)

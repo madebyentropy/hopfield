@@ -24,7 +24,7 @@ import (
 
 const (
 	// serving roles require the latest embedded migration or a newer schema.
-	minimumSchemaVersion int64 = 11
+	minimumSchemaVersion int64 = 12
 	// previous migrators know only the transactional prefix through v10.
 	// v11 and later also share a session guard, without retaining an old snapshot.
 	firstSessionLockedMigration int64 = 11

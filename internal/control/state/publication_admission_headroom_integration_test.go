@@ -172,8 +172,8 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, blocker)
-	if err := controlstatedb.New(blocker).LockServiceAuditClock(ctx,
-		controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, blocker,
+		auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)

@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/security/publisherproof"
@@ -34,8 +33,8 @@ func TestIntegrationDeploymentPublisherRevocationFencesManagerCredentialWriters(
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, gate)
-			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
-				controlstatedb.LockServiceAuditClockParams{TeamID: text(scope.TeamID)}); err != nil {
+			if err := holdAuditWrites(ctx, gate,
+				auditWriteOwner{TeamID: text(scope.TeamID)}); err != nil {
 				t.Fatal(err)
 			}
 			caller, _ := openAuditAuthorityReader(t, servicePublicationFixture{database: d})

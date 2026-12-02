@@ -265,8 +265,8 @@ type Querier interface {
 	InsertPublisherKey(ctx context.Context, arg InsertPublisherKeyParams) error
 	InsertRelayCertificateOrder(ctx context.Context, arg InsertRelayCertificateOrderParams) (ControlRelayCertificateOrder, error)
 	InsertService(ctx context.Context, arg InsertServiceParams) (ControlService, error)
-	// callers order owners before insertion. the deferred trigger publishes each
-	// cursor at commit, so slow operations do not hold other services' audit clocks.
+	// cursors retain insertion order within this batch. they are pagination
+	// bookmarks; concurrent transactions may commit in a different order.
 	InsertServiceAuditEvents(ctx context.Context, arg InsertServiceAuditEventsParams) ([]string, error)
 	InsertServiceCertificateOrder(ctx context.Context, arg InsertServiceCertificateOrderParams) (ControlAcmeOrder, error)
 	InsertServiceCertificateRequest(ctx context.Context, arg InsertServiceCertificateRequestParams) error
@@ -411,7 +411,6 @@ type Querier interface {
 	LockRelayServiceForCertificate(ctx context.Context, relayServiceID string) (string, error)
 	LockRelayServicesForPlacement(ctx context.Context, ids []string) ([]string, error)
 	LockService(ctx context.Context, id string) (ControlService, error)
-	LockServiceAuditClock(ctx context.Context, arg LockServiceAuditClockParams) error
 	// run closure holds its parent first. lock shared orders in stable order before
 	// taking a fresh consumer snapshot, so concurrent final closes cannot miss both.
 	LockServiceCertificateOrdersForConsumer(ctx context.Context, serviceRunID string) ([]string, error)

@@ -11,7 +11,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/jackc/pgx/v5/stdlib"
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
@@ -163,7 +162,7 @@ func testWorkPoolIsolation(t *testing.T, controls int, ordinary, runtime bool) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err := controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)
@@ -191,7 +190,7 @@ func testWorkPoolIsolation(t *testing.T, controls int, ordinary, runtime bool) {
 				done <- err
 			})
 			// later controls may wait for a report's run lock rather than the
-			// cursor clock. either is an observed, held reporting connection.
+			// audit write wait. either is an observed, held reporting connection.
 			waitForAcquisitionCount(t, ctx, caller.poolFor(reportingDatabaseWork), before+1, done)
 		}
 	}

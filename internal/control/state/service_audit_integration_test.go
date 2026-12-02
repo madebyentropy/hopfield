@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
@@ -311,7 +310,7 @@ func TestIntegrationServiceAuditPrivateSourceScope(t *testing.T) {
 	}
 }
 
-func TestIntegrationServiceAuditCursorFollowsCommitOrder(t *testing.T) {
+func TestIntegrationServiceAuditCursorAllowsLateCommits(t *testing.T) {
 	d, now := newControlStateIntegrationDatabase(t, "service-audit-order")
 	session := newOIDCSession(t, d, now)
 	teamID := session.Identity.Memberships[0].TeamID
@@ -341,7 +340,7 @@ func TestIntegrationServiceAuditCursorFollowsCommitOrder(t *testing.T) {
 	if err = RecordServiceAudit(ctx, first, e, "first"); err != nil {
 		t.Fatal(err)
 	}
-	// publication holds the cursor guard only after the operation has finished.
+	// flushing unrelated projections must not serialize audit commits.
 	if _, err = first.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		t.Fatal(err)
 	}
@@ -357,20 +356,25 @@ func TestIntegrationServiceAuditCursorFollowsCommitOrder(t *testing.T) {
 		}
 		result <- err
 	})
-	waitForPostgresBlock(t, ctx, d, int32(first.Conn().PgConn().PID()), result)
-	page, err := d.ListServiceAudit(ctx, teamID, actorID, ServiceAuditFilter{ServiceID: service.ID, After: after}, now)
-	if err != nil || len(page.Events) != 0 {
-		t.Fatalf("uncommitted audit visible: %+v %v", page, err)
+	if err = awaitIntegrationResult(t, ctx, result); err != nil {
+		t.Fatal("an uncommitted event blocked another audit writer", err)
 	}
+	page, err := d.ListServiceAudit(ctx, teamID, actorID, ServiceAuditFilter{ServiceID: service.ID, After: after}, now)
+	if err != nil || len(page.Events) != 1 || page.Events[0].EventType != "deployment.update" {
+		t.Fatalf("committed event missing or uncommitted event visible: %+v %v", page, err)
+	}
+	bookmark := page.Events[0].Cursor
 	if err = first.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err = awaitIntegrationResult(t, ctx, result); err != nil {
-		t.Fatal(err)
+	page, err = d.ListServiceAudit(ctx, teamID, actorID, ServiceAuditFilter{ServiceID: service.ID, After: bookmark}, now)
+	if err != nil || len(page.Events) != 0 {
+		t.Fatalf("late commit moved past an insertion bookmark: %+v %v", page, err)
 	}
+	// a fresh query includes both saved events in insertion order.
 	page, err = d.ListServiceAudit(ctx, teamID, actorID, ServiceAuditFilter{ServiceID: service.ID, After: after, Limit: 1}, now)
 	if err != nil || len(page.Events) != 1 || page.Events[0].EventType != "apply" || page.NextCursor == "" {
-		t.Fatalf("slow commit skipped: %+v %v", page, err)
+		t.Fatalf("fresh query lost the late commit: %+v %v", page, err)
 	}
 	page, err = d.ListServiceAudit(ctx, teamID, actorID, ServiceAuditFilter{ServiceID: service.ID, After: page.NextCursor}, now)
 	if err != nil || len(page.Events) != 1 || page.Events[0].EventType != "deployment.update" {
@@ -486,7 +490,7 @@ func TestIntegrationServiceAuditCrossTeamClockOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err = controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(teams[0])}); err != nil {
+	if err = holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(teams[0])}); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)
@@ -520,8 +524,8 @@ func TestIntegrationServiceAuditCrossTeamClockOrder(t *testing.T) {
 	firstPID := waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), first)
 	workers.Go(func() { ingest(1, second) })
 	waitForPostgresBlock(t, ctx, d, firstPID, second)
-	// both reporters must wait for the first team without owning the second
-	// team's clock, even when their input batches have opposite team order.
+	// neither reporter acquires the former ordering clocks, even when their
+	// input batches have opposite team order.
 	var free bool
 	if err = gate.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1,0))`, teams[1]).Scan(&free); err != nil || !free {
 		t.Fatalf("reporter held a later team's clock: %t %v", free, err)

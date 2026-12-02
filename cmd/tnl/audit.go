@@ -27,7 +27,7 @@ type auditListCommand struct {
 	Service         string           `name:"service" help:"Service name, immutable service ID, hostname, host:port, or service URL."`
 	Selector        string           `arg:"" name:"service-or-address" optional:"" help:"Service name, immutable service ID, hostname, host:port, or service URL."`
 	Since           string           `name:"since" default:"24h" help:"Read events since a positive duration such as 24h, or an RFC3339 timestamp."`
-	After           string           `name:"after" help:"Resume after the cursor returned by a previous audit list."`
+	After           string           `name:"after" help:"Continue after a previous audit page; start a fresh query to include late commits."`
 	Limit           int              `name:"limit" default:"100" help:"Maximum events to return, from 1 to 10000."`
 	Output          statusOutputMode `name:"output" enum:"human,json" default:"human" help:"Output format: ${enum}."`
 }
