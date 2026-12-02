@@ -1,0 +1,84 @@
+package state
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/stdlib"
+	"github.com/pressly/goose/v3"
+)
+
+func TestIntegrationChangePublicationMigrationWaitIsBounded(t *testing.T) {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	directURL := newDisposableControlStateDatabaseURL(t, "publication_migration_wait")
+	config, err := parseDirectConfig(directURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := stdlib.OpenDB(*config)
+	defer owner.Close()
+	if err := ensureMigrationLock(ctx, owner); err != nil {
+		t.Fatal(err)
+	}
+	files, err := fs.Sub(migrationFiles, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider, err := goose.NewProvider(goose.DialectPostgres, owner, files,
+		goose.WithTableName(versionTable), goose.WithDisableGlobalRegistry(true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := provider.UpTo(ctx, 9); err != nil {
+		t.Fatal(err)
+	}
+	previous, err := pgx.Connect(ctx, directURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer previous.Close(ctx)
+	var initial int64
+	if err := previous.QueryRow(ctx, `SELECT COALESCE((SELECT revision FROM control.read_dependency_versions
+		WHERE topic=$1 AND bucket=-1),0)`, "ingress").Scan(&initial); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := previous.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackTestTransaction(t, tx)
+	if _, err := tx.Exec(ctx, `SELECT control.queue_change_publication('read_dependency',ARRAY['ingress','-1'])`); err != nil {
+		t.Fatal(err)
+	}
+	// an old writer holds the table while its deferred work is still pending.
+	// migration must fail at its lock bound without disturbing that writer.
+	err = Migrate(ctx, directURL)
+	var blocked *pgconn.PgError
+	if !errors.As(err, &blocked) || blocked.Code != "55P03" {
+		t.Fatal("migration did not retain its bounded DDL lock wait", err)
+	}
+	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 9 {
+		t.Fatal("failed migration changed the published schema version", version, err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal("failed migration broke the waiting old writer", err)
+	}
+	var revision int64
+	if err := previous.QueryRow(ctx, `SELECT revision FROM control.read_dependency_versions
+		WHERE topic=$1 AND bucket=-1`, "ingress").Scan(&revision); err != nil || revision != initial+1 {
+		t.Fatal("old writer lost or repeated its publication", revision, err)
+	}
+	if err := Migrate(ctx, directURL); err != nil {
+		t.Fatal("migration did not recover after the old transaction completed", err)
+	}
+	if err := previous.QueryRow(ctx, `SELECT revision FROM control.read_dependency_versions
+		WHERE topic=$1 AND bucket=-1`, "ingress").Scan(&revision); err != nil || revision != initial+1 {
+		t.Fatal("old prepared read changed across the successful migration", revision, err)
+	}
+}

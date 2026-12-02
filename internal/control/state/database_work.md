@@ -64,8 +64,15 @@ at final publication. Recheck authorization and fixed deadlines after waits.
 Older writers can still take exclusive parents; readers join the same queue.
 
 An insert is not its complete database cost. Audit foreign keys protect service
-and identity parents. Deferred publication acquires owner ordering locks,
-assigns cursors, and changes watch/routing counters in the same transaction.
+and identity parents. Each audit statement queues its inserted events together.
+A private transaction marker schedules one deferred publication callback. The
+flush removes that marker; later writes can schedule another flush, including
+after `SET CONSTRAINTS ALL IMMEDIATE` or a rolled-back savepoint.
+
+Publication acquires owner ordering locks, assigns cursors, and changes
+watch/routing counters in the same transaction. Cursor reassignment still uses
+an ordered `SET cursor=DEFAULT` for each event; batching the queue does not
+change the identity column or its allocation order.
 `FlushChangePublications` also runs pending constraints before the final
 permission check. Cancellation must roll back unpublished state and its audit.
 

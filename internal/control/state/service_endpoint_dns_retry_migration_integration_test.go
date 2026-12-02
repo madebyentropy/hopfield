@@ -168,9 +168,18 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	oldRead(runtime)
 	oldConnections := runtime.Stat().NewConnsCount()
 	var functionIdentity string
+	var publicationFunctions string
 	if priorVersion >= 4 {
 		if err := pool.QueryRow(ctx, `SELECT oid::text||'/'||proowner::text||'/'||COALESCE(proacl::text,'') FROM pg_proc
 			WHERE oid='control.publisher_alias_dns_until(control.service_endpoints,timestamptz)'::regprocedure`).Scan(&functionIdentity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if priorVersion >= 6 {
+		if err := pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl) ORDER BY proname)::text
+			FROM pg_proc WHERE oid=ANY(ARRAY[
+				'control.publish_pending_changes()'::regprocedure,
+				'control.queue_service_audit_cursor()'::regprocedure])`).Scan(&publicationFunctions); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -224,6 +233,15 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 			t.Fatal("migration changed the existing function identity, owner, or grants", err)
 		}
 	}
+	if priorVersion >= 6 {
+		var after string
+		if err := pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl) ORDER BY proname)::text
+			FROM pg_proc WHERE oid=ANY(ARRAY[
+				'control.publish_pending_changes()'::regprocedure,
+				'control.queue_service_audit_cursor()'::regprocedure])`).Scan(&after); err != nil || after != publicationFunctions {
+			t.Fatal("migration changed the publication function identities, owners, or grants", err)
+		}
+	}
 	if _, err := runtime.Exec(ctx, `SELECT control.touch_visitor_policy_watch($1)`, serviceID); err != nil {
 		t.Fatal("old write after migration", err)
 	}
@@ -236,6 +254,11 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	}
 	if _, err := runtime.Exec(ctx, `SELECT * FROM control.pending_change_publications`); err == nil {
 		t.Fatal("runtime can access the migration-owned publication queue")
+	}
+	var schedulingPermission bool
+	if err := runtime.QueryRow(ctx, `SELECT has_function_privilege(current_user,
+		'control.schedule_change_publication()','EXECUTE')`).Scan(&schedulingPermission); err != nil || schedulingPermission {
+		t.Fatal("runtime can execute the private publication scheduler", schedulingPermission, err)
 	}
 	if _, err := runtime.Exec(ctx, `SELECT control.append_service_audit('migration-audit-0123456789abcdef','team',$1,'apply',now())`, serviceID); err != nil {
 		t.Fatal("previous runtime cannot publish an audit event", err)
