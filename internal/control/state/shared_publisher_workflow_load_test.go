@@ -24,38 +24,139 @@ import (
 func TestIntegrationSharedPublisherCompleteWorkflow(t *testing.T) {
 	for _, controls := range []int{1, 2} {
 		t.Run(fmt.Sprintf("controls=%d", controls), func(t *testing.T) {
-			runSharedPublisherWorkflow(t, 8, 8, controls, 8, 0, controls == 2)
+			runSharedPublisherWorkflow(t, 8, 8, controls, 8, 0, controls == 2, mixedWorkflowOptions{})
 		})
 	}
 }
 
+func TestIntegrationSharedPublisherReportingWorkflow(t *testing.T) {
+	runSharedPublisherReportingWorkflow(t, 1, false)
+}
+
+func TestIntegrationSharedPublisherReportingWorkflowOrdinary(t *testing.T) {
+	runSharedPublisherReportingWorkflow(t, 1, true)
+}
+
+func TestIntegrationSharedPublisherReportingWorkflowTwoControls(t *testing.T) {
+	runSharedPublisherReportingWorkflow(t, 2, false)
+}
+
+func TestIntegrationSharedPublisherReportingWorkflowTwoControlsOrdinary(t *testing.T) {
+	runSharedPublisherReportingWorkflow(t, 2, true)
+}
+
+func runSharedPublisherReportingWorkflow(t *testing.T, controls int, ordinary bool) {
+	t.Helper()
+	runSharedPublisherWorkflow(t, 4, 4, controls, 8, 0, true, mixedWorkflowOptions{
+		enrollEach: true, reportEvents: 16, history: 2, ordinary: ordinary, pooled: *workflowPooler,
+	})
+}
+
 func TestLoadSharedPublisherCompleteWorkflow(t *testing.T) {
+	runLoadSharedPublisherWorkflow(t, mixedWorkflowOptions{})
+}
+
+func TestLoadSharedPublisherReportingWorkflow(t *testing.T) {
+	runLoadSharedPublisherWorkflow(t, mixedWorkflowOptions{
+		enrollEach: true, reportEvents: *loadAuditEvents, history: *loadRetiredPublishers, ordinary: *loadOrdinary, pooled: *workflowPooler,
+	})
+}
+
+type mixedWorkflowOptions struct {
+	enrollEach   bool
+	reportEvents int
+	history      int
+	ordinary     bool
+	pooled       bool
+}
+
+func runLoadSharedPublisherWorkflow(t *testing.T, options mixedWorkflowOptions) {
+	t.Helper()
 	testutil.RequireTestTier(t, testutil.TestTierDatabaseLoad)
 	if *loadWorkflows < 2 || *loadWorkflows > 10000 || *loadStarts < 1 || *loadStarts > 10000 ||
 		*loadControls < 1 || *loadControls > 2 || (*loadPoolConns != 8 && *loadPoolConns != 16 && *loadPoolConns != 32) ||
 		*loadDelay < 0 || *loadDelay > 50*time.Millisecond {
 		t.Fatal("mixed workflow requires 2..10000 publishers, 1..10000 concurrent starts, 1..2 controls, 8/16/32 connections and 0..50ms command delay")
 	}
+	if options.enrollEach && (options.reportEvents < 1 || options.reportEvents > 256 || options.history < 0 || options.history > 100000) {
+		t.Fatal("reporting workflow requires 1..256 audit events per report and 0..100000 retired publishers")
+	}
 	for _, cohorts := range []bool{false, true} {
 		t.Run(fmt.Sprintf("cohorts=%t", cohorts), func(t *testing.T) {
-			runSharedPublisherWorkflow(t, *loadWorkflows, *loadStarts, *loadControls, *loadPoolConns, *loadDelay, cohorts)
+			runSharedPublisherWorkflow(t, *loadWorkflows, *loadStarts, *loadControls, *loadPoolConns, *loadDelay, cohorts, options)
 		})
 	}
 }
 
 type mixedObservationTraceKey struct{}
 
+type mixedQueryTraceKey struct{}
+
+type mixedQueryTrace struct {
+	statements, exchanges, acquisitions atomic.Int64
+	acquireTime, heldTime               atomic.Int64
+}
+
 type mixedWorkflowTracer struct {
 	*queryDelayTracer
 	conflicts, observations atomic.Int64
+	mu                      sync.Mutex
+	held                    map[*pgx.Conn]mixedHeldConnection
+}
+
+type mixedHeldConnection struct {
+	started time.Time
+	stats   *mixedQueryTrace
 }
 
 func (r *mixedWorkflowTracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if stats, ok := ctx.Value(mixedQueryTraceKey{}).(*mixedQueryTrace); ok {
+		stats.statements.Add(1)
+		stats.exchanges.Add(1)
+	}
 	if observations, ok := ctx.Value(mixedObservationTraceKey{}).(*atomic.Int64); ok && diagnosticQueryName(data.SQL) == "ObserveServiceRun" {
 		r.observations.Add(1)
 		observations.Add(1)
 	}
 	return r.queryDelayTracer.TraceQueryStart(ctx, conn, data)
+}
+
+func (r *mixedWorkflowTracer) TraceBatchStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceBatchStartData) context.Context {
+	if stats, ok := ctx.Value(mixedQueryTraceKey{}).(*mixedQueryTrace); ok {
+		stats.statements.Add(int64(data.Batch.Len()))
+		stats.exchanges.Add(1)
+	}
+	return r.queryDelayTracer.TraceBatchStart(ctx, conn, data)
+}
+
+func (r *mixedWorkflowTracer) TraceAcquireEnd(ctx context.Context, pool *pgxpool.Pool, data pgxpool.TraceAcquireEndData) {
+	r.connectionTracer.TraceAcquireEnd(ctx, pool, data)
+	stats, ok := ctx.Value(mixedQueryTraceKey{}).(*mixedQueryTrace)
+	if !ok {
+		return
+	}
+	if started, ok := ctx.Value(acquireStartedKey{}).(time.Time); ok {
+		stats.acquireTime.Add(int64(time.Since(started)))
+	}
+	if data.Err != nil {
+		return
+	}
+	stats.acquisitions.Add(1)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.held == nil {
+		r.held = make(map[*pgx.Conn]mixedHeldConnection)
+	}
+	r.held[data.Conn] = mixedHeldConnection{started: time.Now(), stats: stats}
+}
+
+func (r *mixedWorkflowTracer) TraceRelease(_ *pgxpool.Pool, data pgxpool.TraceReleaseData) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if held, ok := r.held[data.Conn]; ok {
+		held.stats.heldTime.Add(int64(time.Since(held.started)))
+		delete(r.held, data.Conn)
+	}
 }
 
 func (r *mixedWorkflowTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryEndData) {
@@ -70,7 +171,7 @@ func (r *mixedWorkflowTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn,
 // paired publishers keep a ready sibling live across revocation.
 // only certificate signing is local fixture work; installation uses real state
 // authority. this proves database coordination, not public DNS or transport.
-func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount, poolConns int, delay time.Duration, cohorts bool) {
+func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount, poolConns int, delay time.Duration, cohorts bool, options mixedWorkflowOptions) {
 	t.Helper()
 	f := newServicePublicationFixture(t)
 	d, now := f.database, time.Now()
@@ -97,20 +198,30 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		t.Fatal("fixture did not create exactly one shared service")
 	}
 	serviceID := applied.Services[0].ServiceID
-	enrollment, err := testDeploymentPublisherEnrollment(d, t.Context(), request.TeamID, request.ProjectKey,
-		request.Deployment, request.ActorID, publishers, time.Hour, now)
-	if err != nil {
-		t.Fatal(err)
+	scope := DeploymentScope{TeamID: request.TeamID, ProjectKey: request.ProjectKey, ActorID: request.ActorID}
+	var sharedEnrollment DeploymentPublisherEnrollment
+	if !options.enrollEach {
+		sharedEnrollment, err = testDeploymentPublisherEnrollment(d, t.Context(), request.TeamID, request.ProjectKey,
+			request.Deployment, request.ActorID, publishers, time.Hour, now)
+		if err != nil {
+			t.Fatal(err)
+		}
 	}
+	seedMixedPublisherHistory(t, d, scope, request.Deployment, serviceID, options.history)
 	if err := d.PrepareVisitorSigningKeys(t.Context(), testVisitorIssuer, now); err != nil {
 		t.Fatal(err)
 	}
 	issuer := certificatetest.New(t, now)
 	certificate := issuer.Issue(t, []string{"*." + parent}, now.Add(-time.Minute), now.Add(time.Hour), nil)
+	servingURL := d.pool.Config().ConnString()
+	if options.pooled {
+		servingURL = testutil.PooledPostgresDatabaseURL(t, servingURL)
+	}
 	controls := make([]*Database, controlCount)
 	traces := make([]*mixedWorkflowTracer, controlCount)
 	for index := range controls {
-		control, err := Open(t.Context(), d.pool.Config().ConnString(), testStorageKey, "", d.managedURLMode)
+		control, err := (PoolConfig{URL: servingURL, DisablePreparedStatements: options.ordinary}).
+			Open(t.Context(), testStorageKey, "", d.managedURLMode)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -138,6 +249,15 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		control.pool.Close()
 		control.pool = pool
 		controls[index], traces[index] = control, trace
+		if options.pooled {
+			settings := control.poolerDiagnostics(t.Context())
+			if settings.Error != "" || settings.Settings["pool_mode"] != "transaction" ||
+				settings.Settings["default_pool_size"] != "45" || settings.Settings["max_db_connections"] != "45" ||
+				settings.Settings["reserve_pool_size"] != "0" {
+				t.Fatal("transaction pooler did not expose the required shared 45-backend budget", settings)
+			}
+			t.Logf("control=%d pooler_mode=transaction pooler_default_pool_size=45 pooler_max_db_connections=45 pooler_reserve_pool_size=0", index)
+		}
 	}
 	keys := make([]ed25519.PrivateKey, publishers)
 	for index := range keys {
@@ -157,6 +277,9 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		gates[index] = interleaving{make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{}), make(chan struct{})}
 	}
 	names := []string{"enroll", "runtime-start", "assignments", "access"}
+	if options.enrollEach {
+		names = append([]string{"enrollment-create"}, names...)
+	}
 	for _, prefix := range []string{"initial", "recovery"} {
 		for _, stage := range []string{"prepare", "start", "policy", "alias-policy", "certificate", "claim-0", "ready-0", "claim-1", "ready-1", "heartbeat", "watch"} {
 			if prefix == "recovery" && stage == "heartbeat" {
@@ -164,17 +287,24 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 			}
 			names = append(names, prefix+"-"+stage)
 		}
+		if options.reportEvents > 0 {
+			names = append(names, prefix+"-audit-initial")
+		}
 		names = append(names, prefix+"-live")
 		if prefix == "initial" {
 			names = append(names, "sibling-initial")
 			if cohorts {
 				names = append(names, "sibling-recovery")
 			}
+		}
+		if options.reportEvents > 0 {
+			names = append(names, prefix+"-audit-replay")
+		}
+		if prefix == "initial" {
 			names = append(names, "close", "closed-policy")
 		}
 	}
 	names = append(names, "runtime-renew", "runtime-stop", "revoke", "revoked-policy")
-	scope := DeploymentScope{TeamID: request.TeamID, ProjectKey: request.ProjectKey, ActorID: request.ActorID}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Minute)
 	defer cancel()
 	watches := make([]*mixedPublisherWatches, controlCount)
@@ -219,6 +349,7 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 					}
 				}()
 				member := &members[index]
+				enrollment := sharedEnrollment
 				defer func() {
 					for _, activity := range activities[index] {
 						activity.join()
@@ -294,6 +425,19 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 				}()
 				if err := acquireStart(ctx); err != nil {
 					result.stopErr, result.stopped = err, true
+					return
+				}
+				if options.enrollEach && !step("enrollment-create", func(call context.Context) error {
+					var err error
+					enrollment, err = control.CreateDeploymentPublisherEnrollment(call, CreateDeploymentPublisherEnrollmentRequest{
+						DeploymentScope: scope, Selector: request.Deployment, Services: []string{"web"},
+						IdempotencyKey: fmt.Sprintf("workflow-%d", index), MaxMembers: 1, Lifetime: time.Hour, Now: time.Now(),
+					})
+					if err == nil && (enrollment.MaxMembers != 1 || len(enrollment.Services) != 1 || enrollment.Services["web"] != "http") {
+						err = errors.New("new enrollment lost its exact single-publisher service scope")
+					}
+					return err
+				}) {
 					return
 				}
 				if !step("enroll", func(call context.Context) error {
@@ -477,6 +621,12 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 						return
 					}
 					activity.renew(ctx, other, run, ready)
+					if options.reportEvents > 0 {
+						activity.report(ctx, other, run, options.reportEvents)
+						if !step(prefix+"-audit-initial", activity.awaitReport) {
+							return
+						}
+					}
 					if prefix == "initial" {
 						readiness[index].stages = map[string]mixedStageResult{"offered-to-ready": {
 							attempted: true, elapsed: time.Since(offered),
@@ -505,9 +655,21 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 							return
 						}
 						activity.join()
+						if options.reportEvents > 0 && !step(prefix+"-audit-replay", func(call context.Context) error {
+							return activity.replayReport(call, other, run)
+						}) {
+							return
+						}
 						if !step("close", func(call context.Context) error {
 							return other.CloseServiceRun(call, run.ServiceID, run.RunID, run.Token, time.Now())
 						}) || !step("closed-policy", func(call context.Context) error { return policy(call, run.RunHostname, true) }) {
+							return
+						}
+					} else if options.reportEvents > 0 {
+						activity.join()
+						if !step(prefix+"-audit-replay", func(call context.Context) error {
+							return activity.replayReport(call, other, run)
+						}) {
 							return
 						}
 					}
@@ -542,6 +704,9 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	logMixedStage(t, "workflow", summarizeMixedWorkflow(results, names))
 	logMixedStage(t, "offered-to-ready", summarizeMixedStage(readiness, "offered-to-ready"))
 	reportMixedActivities(t, activities, results)
+	if options.reportEvents > 0 {
+		reportMixedAudits(t, d, activities, results, members, request.TeamID)
+	}
 	reportMixedWatchComparisons(t, watches)
 	for _, name := range names {
 		totals := summarizeMixedStage(results, name)
@@ -610,19 +775,25 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	}
 	var totalRuns int
 	if err := d.pool.QueryRow(check, `SELECT count(*) FROM control.service_runs WHERE service_id=$1`, serviceID).
-		Scan(&totalRuns); err != nil || totalRuns != 2*publishers {
-		t.Errorf("durable workflow runs=%d want=%d error=%v", totalRuns, 2*publishers, err)
+		Scan(&totalRuns); err != nil || totalRuns != 2*publishers+options.history {
+		t.Errorf("durable workflow runs=%d want=%d error=%v", totalRuns, 2*publishers+options.history, err)
 	}
 	var conflicts, observations int64
 	for index, trace := range traces {
 		conflicts += trace.conflicts.Load()
 		observations += trace.observations.Load()
+		trace.mu.Lock()
+		if len(trace.held) != 0 {
+			t.Errorf("control=%d instrumentation retained %d borrowed connections after worker cleanup", index, len(trace.held))
+		}
+		trace.mu.Unlock()
 		stats := controls[index].pool.Stat()
 		t.Logf("control=%d pool_max=%d waited_acquires=%d canceled_acquires=%d acquire_time=%s",
 			index, stats.MaxConns(), stats.EmptyAcquireCount(), stats.CanceledAcquireCount(), stats.AcquireDuration())
 	}
-	t.Logf("publishers_offered=%d start_parallel=%d peak_starts=%d controls=%d pool_connections=%d admission_active=6 cohorts=%t authority_pairs=%d policy_deadline=2s watch_deadline=3s comparison_deadline=1s command_delay=%s caller_retries=0 SQLSTATE_40001=%d run_observation_attempts=%d",
-		publishers, min(parallel, publishers), peakStarts.Load(), controlCount, poolConns, cohorts, publishers/2, delay, conflicts, observations)
+	t.Logf("publishers_offered=%d start_parallel=%d peak_starts=%d controls=%d pool_connections=%d admission_active=6 cohorts=%t authority_pairs=%d policy_deadline=2s watch_deadline=3s comparison_deadline=1s command_delay=%s caller_retries=0 SQLSTATE_40001=%d run_observation_attempts=%d enrollment_per_publisher=%t audit_events_per_report=%d retired_publishers=%d ordinary_execution=%t transaction_pooler=%t",
+		publishers, min(parallel, publishers), peakStarts.Load(), controlCount, poolConns, cohorts, publishers/2, delay, conflicts, observations,
+		options.enrollEach, options.reportEvents, options.history, options.ordinary, options.pooled)
 	t.Log("workflow latency spans first through last attempted stage, including authority barriers; queue time, fixture setup and independent cleanup are excluded")
 }
 
@@ -632,7 +803,8 @@ func logMixedStage(t *testing.T, name string, totals mixedStageTotals) {
 	if n := len(totals.latencies); n != 0 {
 		p50, p95, maximum = totals.latencies[(n-1)/2], totals.latencies[(n-1)*95/100], totals.latencies[n-1]
 	}
-	t.Logf("stage=%s offered=%d attempted=%d completed=%d failed=%d canceled=%d unattempted=%d observation_attempts=%d observation_retries=%d latency_samples=%d p50=%s p95=%s max=%s",
+	t.Logf("stage=%s offered=%d attempted=%d completed=%d failed=%d canceled=%d unattempted=%d observation_attempts=%d observation_retries=%d client_statements=%d client_exchanges=%d acquisitions=%d acquire_time=%s connection_held_time=%s latency_samples=%d p50=%s p95=%s max=%s",
 		name, totals.offered, totals.attempted, totals.completed, totals.failed, totals.canceled, totals.unattempted,
-		totals.observations, totals.retries, len(totals.latencies), p50, p95, maximum)
+		totals.observations, totals.retries, totals.statements, totals.exchanges, totals.acquisitions, totals.acquireTime, totals.heldTime,
+		len(totals.latencies), p50, p95, maximum)
 }

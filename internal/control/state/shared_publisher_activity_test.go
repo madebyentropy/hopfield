@@ -19,6 +19,9 @@ type mixedPublisherActivity struct {
 	watched  chan error
 	renewed  chan error
 	margins  []time.Duration
+	audits   []mixedWorkflowResult
+	reports  []mixedAuditReport
+	reported chan error
 }
 
 // comparisons belong to a control, not to each publisher. share its one-second

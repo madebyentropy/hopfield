@@ -18,15 +18,19 @@ import (
 )
 
 var (
-	loadDelay      = flag.Duration("tnl-load-delay", 0, "delay after successful database commands")
-	loadPublicURLs = flag.Int("tnl-load-public-urls", 1000, "number of public HTTP services in the database load test")
-	loadHistory    = flag.Int("tnl-load-history", 1, "warmup heartbeats per ready service")
-	loadDuration   = flag.Duration("tnl-load-duration", 0, "paced database load duration")
-	loadRetention  = flag.Duration("tnl-load-retention", 0, "service cleanup observation window")
-	loadWorkflows  = flag.Int("tnl-load-workflows", 32, "number of complete shared-service publisher workflows")
-	loadStarts     = flag.Int("tnl-load-start-parallel", 32, "maximum concurrent shared-service publisher startups")
-	loadControls   = flag.Int("tnl-load-controls", 2, "serving controls in the complete publisher workflow")
-	loadPoolConns  = flag.Int("tnl-load-pool-conns", 8, "connections per complete-workflow control; admission remains six")
+	loadDelay             = flag.Duration("tnl-load-delay", 0, "delay after successful database commands")
+	loadPublicURLs        = flag.Int("tnl-load-public-urls", 1000, "number of public HTTP services in the database load test")
+	loadHistory           = flag.Int("tnl-load-history", 1, "warmup heartbeats per ready service")
+	loadDuration          = flag.Duration("tnl-load-duration", 0, "paced database load duration")
+	loadRetention         = flag.Duration("tnl-load-retention", 0, "service cleanup observation window")
+	loadWorkflows         = flag.Int("tnl-load-workflows", 32, "number of complete shared-service publisher workflows")
+	loadStarts            = flag.Int("tnl-load-start-parallel", 32, "maximum concurrent shared-service publisher startups")
+	loadControls          = flag.Int("tnl-load-controls", 2, "serving controls in the complete publisher workflow")
+	loadPoolConns         = flag.Int("tnl-load-pool-conns", 8, "connections per complete-workflow control; admission remains six")
+	loadAuditEvents       = flag.Int("tnl-load-audit-events", 16, "events per report in the reporting publisher workflow")
+	loadRetiredPublishers = flag.Int("tnl-load-retired-publishers", 0, "retired publishers populated before the reporting workflow")
+	loadOrdinary          = flag.Bool("tnl-load-ordinary", false, "disable prepared statements in the reporting workflow")
+	workflowPooler        = flag.Bool("tnl-workflow-pooler", false, "run publisher workflow serving pools through the disposable transaction pooler")
 )
 
 type controlLoadFixture struct {
