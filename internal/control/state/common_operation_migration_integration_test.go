@@ -34,6 +34,15 @@ const commonPreviousEndpointInsert = `INSERT INTO control.service_endpoints
 const commonPreviousServiceRead = `SELECT name,request_digest FROM control.services WHERE id=$1`
 
 func TestIntegrationCommonOperationMigrationRuntimeOverlap(t *testing.T) {
+	for _, prior := range []int64{9, 10, 11} {
+		t.Run(fmt.Sprintf("from-v%d", prior), func(t *testing.T) {
+			checkCommonOperationMigrationRuntimeOverlap(t, prior)
+		})
+	}
+}
+
+func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
+	t.Helper()
 	directURL := newDisposableControlStateDatabaseURL(t, "common_operation_migration")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
@@ -58,7 +67,7 @@ func TestIntegrationCommonOperationMigrationRuntimeOverlap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := provider.UpTo(ctx, 11); err != nil {
+	if _, err := provider.UpTo(ctx, prior); err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now().UTC().Truncate(time.Second)
@@ -110,8 +119,8 @@ func TestIntegrationCommonOperationMigrationRuntimeOverlap(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCommonPreviousServiceRead(t, ctx, previous, seed.services[0])
-	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 11 {
-		t.Fatal("old prepared fixture is not populated schema 11", version, err)
+	if version, err := readSchemaVersion(ctx, previous); err != nil || version != prior {
+		t.Fatal("old prepared fixture has the wrong populated schema", version, err)
 	}
 	var layout bool
 	if err := previous.QueryRow(ctx, schemaLayoutQuery).Scan(&layout); err != nil || !layout {
@@ -121,13 +130,13 @@ func TestIntegrationCommonOperationMigrationRuntimeOverlap(t *testing.T) {
 	if rejected != nil {
 		rejected.Close()
 	}
-	if err == nil || !strings.Contains(err.Error(), "incompatible database schema version 11") {
+	if err == nil || !strings.Contains(err.Error(), fmt.Sprintf("incompatible database schema version %d", prior)) {
 		t.Fatal("new serving process accepted the unmigrated database", err)
 	}
 	before := commonOperationMigrationSnapshot(t, ctx, previous, seed)
-	const priorHistoryQuery = `SELECT jsonb_agg(v ORDER BY id)::text FROM control.goose_db_version v WHERE version_id<=11`
+	const priorHistoryQuery = `SELECT jsonb_agg(v ORDER BY id)::text FROM control.goose_db_version v WHERE version_id<=$1`
 	var priorHistory string
-	if err := previous.QueryRow(ctx, priorHistoryQuery).Scan(&priorHistory); err != nil {
+	if err := previous.QueryRow(ctx, priorHistoryQuery, prior).Scan(&priorHistory); err != nil {
 		t.Fatal(err)
 	}
 	connections := previous.Stat().NewConnsCount()
@@ -141,8 +150,8 @@ func TestIntegrationCommonOperationMigrationRuntimeOverlap(t *testing.T) {
 		t.Fatal("migration changed populated service, namespace, endpoint, or credential data")
 	}
 	var retainedHistory string
-	if err := previous.QueryRow(ctx, priorHistoryQuery).Scan(&retainedHistory); err != nil || retainedHistory != priorHistory {
-		t.Fatal("migration changed the populated schema-11 history", err)
+	if err := previous.QueryRow(ctx, priorHistoryQuery, prior).Scan(&retainedHistory); err != nil || retainedHistory != priorHistory {
+		t.Fatal("migration changed the populated previous schema history", err)
 	}
 	if err := previous.QueryRow(ctx, schemaLayoutQuery).Scan(&layout); err != nil || !layout {
 		t.Fatal("migration broke the previous pool's serving baseline", layout, err)
@@ -321,7 +330,7 @@ func seedCommonOperationMigration(t *testing.T, ctx context.Context, owner *sql.
 			[]any{seed.publisher.GrantID, seed.publisher.ID, seed.team, seed.actor, seed.domain, seed.membership, now, now.Add(time.Hour)}},
 	} {
 		if _, err := owner.ExecContext(ctx, statement.sql, statement.args...); err != nil {
-			t.Fatal("populate schema 11", err)
+			t.Fatal("populate previous schema", err)
 		}
 	}
 	return seed

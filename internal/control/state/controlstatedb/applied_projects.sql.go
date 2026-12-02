@@ -611,6 +611,8 @@ type LockAppliedProjectParams struct {
 	ProjectKey string
 }
 
+// creators first reserve the project/source key, including absent rows. this
+// row then excludes declaration and deployment mutations for the saved project.
 func (q *Queries) LockAppliedProject(ctx context.Context, arg LockAppliedProjectParams) (ControlAppliedProject, error) {
 	row := q.db.QueryRow(ctx, lockAppliedProject, arg.TeamID, arg.ProjectKey)
 	var i ControlAppliedProject

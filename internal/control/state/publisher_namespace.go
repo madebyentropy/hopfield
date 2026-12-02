@@ -72,6 +72,7 @@ func normalizeServiceAllocation(r AllocateServiceRequest) (ProjectServiceConfigu
 // allocation credentials must use the current key. they do not inherit exact
 // service enrollment's retired-key recovery allowance.
 func (d *Database) currentServiceAllocator(ctx context.Context, q *controlstatedb.Queries, p PublisherIdentity, now time.Time, lock bool) (PublisherIdentity, error) {
+	clock := newAuthorizationClock(now)
 	identity, err := q.ReadPublisherIdentity(ctx, p.ID)
 	if err == nil && lock {
 		identity, err = q.LockPublisherIdentity(ctx, p.ID)
@@ -80,10 +81,13 @@ func (d *Database) currentServiceAllocator(ctx context.Context, q *controlstated
 		return PublisherIdentity{}, publisherLookupError(err, ErrPublisherIdentity)
 	}
 	grant, err := q.ReadPublisherGrant(ctx, controlstatedb.ReadPublisherGrantParams{ID: p.GrantID, PublisherIdentityID: p.ID})
+	if err == nil && lock {
+		grant, err = q.GetPublisherGrant(ctx, controlstatedb.GetPublisherGrantParams{ID: p.GrantID, PublisherIdentityID: p.ID})
+	}
 	if err != nil {
 		return PublisherIdentity{}, publisherLookupError(err, ErrPublisherIdentity)
 	}
-	current, err := d.currentPublisher(ctx, q, identity, grant, "", now)
+	current, err := d.currentPublisher(ctx, q, identity, grant, "", clock.current())
 	if err != nil {
 		return current, err
 	}
@@ -291,6 +295,9 @@ func (d *Database) DeletePublisherService(ctx context.Context, p PublisherIdenti
 	}
 	if allocation.PublisherIdentityID != p.ID || allocation.PublisherGrantID != p.GrantID {
 		return ErrServiceAccess
+	}
+	if err := lockCommonOperation(ctx, tx, "service-allocation", p.ID, p.GrantID, allocation.InvocationID); err != nil {
+		return err
 	}
 	service, err := q.LockService(ctx, id)
 	if err != nil {

@@ -26,7 +26,7 @@ func lockAppliedProjectPublications(ctx context.Context, tx pgx.Tx, team, projec
 			UNION SELECT allocation.service_id FROM control.publisher_namespace_allocations allocation
 			  JOIN control.deployments deployment ON deployment.id=allocation.deployment_id
 			  WHERE deployment.team_id=$1 AND deployment.project_key=$2)
-		ORDER BY service.id FOR UPDATE OF service`, team, project)
+		ORDER BY service.id COLLATE "C" FOR UPDATE OF service`, team, project)
 	return err
 }
 

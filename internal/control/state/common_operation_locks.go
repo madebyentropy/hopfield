@@ -35,7 +35,7 @@ func lockDeploymentPublications(ctx context.Context, tx pgx.Tx, deployment strin
 	      SELECT service_id FROM control.applied_project_services WHERE deployment_id=$1
 	        AND ($2::text[] IS NULL OR service=ANY($2::text[]))
 	      UNION SELECT service_id FROM control.publisher_namespace_allocations WHERE deployment_id=$1 AND $2::text[] IS NULL)
-	    ORDER BY service.id FOR UPDATE OF service`, deployment, names)
+	    ORDER BY service.id COLLATE "C" FOR UPDATE OF service`, deployment, names)
 	return err
 }
 

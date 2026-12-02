@@ -196,8 +196,16 @@ func NormalizeProjectConfiguration(input ProjectConfiguration) (ProjectConfigura
 
 func appliedProjectContext(team, key string) string { return "applied-project/" + team + "/" + key }
 
-func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProjectConfigurationRequest) (result AppliedProjectConfiguration, retErr error) {
+func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProjectConfigurationRequest) (AppliedProjectConfiguration, error) {
 	clock := newAuthorizationClock(r.Now)
+	return retryWorkloadPolicyApply(ctx, func() (AppliedProjectConfiguration, error) {
+		return d.applyProjectConfigurationAttempt(ctx, r, clock)
+	})
+}
+
+// each attempt normalizes a fresh copy of caller intent. resolved domain defaults,
+// signed assertion consumption, and mutation times never leak across rollbacks.
+func (d *Database) applyProjectConfigurationAttempt(ctx context.Context, r ApplyProjectConfigurationRequest, clock authorizationClock) (result AppliedProjectConfiguration, retErr error) {
 	if r.Source != nil {
 		identity, err := r.Source.Identity()
 		if err != nil {
@@ -430,6 +438,10 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 			}
 		}
 	}
+	workloadSessions, err := lockWorkloadPolicySessions(ctx, tx, r.TeamID, r.ProjectKey)
+	if err != nil {
+		return result, err
+	}
 	for _, name := range sortedProjectKeys(r.ServiceDeclarations) {
 		var conflict bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.project_services declaration
@@ -611,7 +623,7 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 	if err != nil {
 		return result, err
 	}
-	if err = reconcileWorkloadPolicies(ctx, tx, r, ProjectConfiguration{Workloads: policies}); err != nil {
+	if err = reconcileWorkloadPolicies(ctx, tx, r, ProjectConfiguration{Workloads: policies}, workloadSessions); err != nil {
 		return result, err
 	}
 	data, err := json.Marshal(record)

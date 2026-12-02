@@ -85,10 +85,12 @@ func (d *Database) ExchangeWorkload(ctx context.Context, r ExchangeWorkloadReque
 	}
 	defer rollback(ctx, tx, "exchange workload", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, r.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, r.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrWorkloadDenied)
 	}
-	project, err := q.LockAppliedProject(ctx, controlstatedb.LockAppliedProjectParams{TeamID: r.TeamID, ProjectKey: r.ProjectKey})
+	// share policy authority with other exchanges, excluding apply's project
+	// writer. missing projects cannot authorize exchange.
+	project, err := q.ObserveAppliedProject(ctx, controlstatedb.ObserveAppliedProjectParams{TeamID: r.TeamID, ProjectKey: r.ProjectKey})
 	if err != nil {
 		return result, publisherLookupError(err, ErrWorkloadDenied)
 	}
@@ -127,6 +129,28 @@ func (d *Database) ExchangeWorkload(ctx context.Context, r ExchangeWorkloadReque
 	if c.GitHub != nil {
 		g := c.GitHub
 		repository, run, attempt, check = g.RepositoryID, g.RunID, g.RunAttempt, g.CheckRunID
+	}
+	for _, reservation := range workloadExchangeReservations(r) {
+		if _, err = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, reservation); err != nil {
+			return result, err
+		}
+	}
+	// policy can name several services. lock the complete selected parent set
+	// before any existing session; a retry must not invert apply's lock order.
+	rows, err := tx.Query(ctx, `SELECT service.id FROM control.applied_project_services applied
+		JOIN control.services service ON service.id=applied.service_id AND service.enabled AND service.deleted_at IS NULL
+		JOIN control.deployments deployment ON deployment.id=applied.deployment_id AND deployment.deleted_at IS NULL
+		WHERE applied.team_id=$1 AND applied.project_key=$2 AND applied.service=ANY($3::text[]) AND deployment.name=$4
+		ORDER BY service.id COLLATE "C" FOR KEY SHARE OF service`, r.TeamID, r.ProjectKey, services, p.Deployment)
+	if err != nil {
+		return result, err
+	}
+	parents, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return result, err
+	}
+	if len(parents) != len(services) {
+		return result, ErrWorkloadDenied
 	}
 	err = tx.QueryRow(ctx, `SELECT id,public_key,request_digest FROM control.workload_sessions WHERE team_id=$1 AND project_key=$2 AND (session_nonce=$3 OR (provider='github' AND repository_id=$4 AND run_id=$5 AND run_attempt=$6 AND check_run_id=$7)) FOR UPDATE`, r.TeamID, r.ProjectKey, r.Nonce, repository, run, attempt, check).Scan(&id, &public, &previous)
 	if err == nil {
@@ -190,11 +214,39 @@ func (d *Database) ExchangeWorkload(ctx context.Context, r ExchangeWorkloadReque
 			return result, err
 		}
 	}
+	if err = q.FlushChangePublications(ctx); err != nil {
+		return result, err
+	}
+	if _, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return result, err
+	}
+	if c.Validate(clock.current()) != nil {
+		return result, ErrWorkloadDenied
+	}
 	result, err = d.workloadSession(ctx, tx, id, clock.current())
 	if err != nil {
 		return result, err
 	}
+	if c.Validate(clock.current()) != nil || !result.LeaseExpiresAt.After(clock.current()) {
+		return WorkloadSession{}, ErrWorkloadDenied
+	}
 	return result, tx.Commit(ctx)
+}
+
+// both uniqueness domains can be absent. reserve them in a fixed order so
+// different nonces for one GitHub execution converge on its committed session,
+// while unrelated jobs in the same project keep progressing.
+func workloadExchangeReservations(r ExchangeWorkloadRequest) []string {
+	key := func(kind string, values ...string) string {
+		encoded, _ := json.Marshal(append([]string{r.TeamID, r.ProjectKey}, values...))
+		return "tnl:workload-exchange:" + kind + ":" + string(encoded)
+	}
+	keys := []string{key("nonce", r.Nonce)}
+	if g := r.Execution.GitHub; g != nil {
+		keys = append(keys, key("github", g.RepositoryID, g.RunID, g.RunAttempt, g.CheckRunID))
+	}
+	slices.Sort(keys)
+	return keys
 }
 
 func workloadAudit(ctx context.Context, tx pgx.Tx, id, event, service string, now time.Time) error {

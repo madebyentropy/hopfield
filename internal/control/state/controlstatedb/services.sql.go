@@ -1278,7 +1278,7 @@ type ListServiceReservationCandidatesParams struct {
 	Hostname  string
 }
 
-// current exact namespace authority is checked under the team guard before this
+// shared team authority and the exact service-name reservation precede this
 // bounded point selection; it is never an administrator inventory fallback.
 func (q *Queries) ListServiceReservationCandidates(ctx context.Context, arg ListServiceReservationCandidatesParams) ([]ControlService, error) {
 	rows, err := q.db.Query(ctx, listServiceReservationCandidates,
