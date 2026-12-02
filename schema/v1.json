@@ -2975,6 +2975,44 @@
           "description": "Private Prometheus listen address; empty disables metrics.",
           "default": "127.0.0.1:9090"
         },
+        "experimental_database_work_pools": {
+          "type": "string",
+          "enum": ["off", "shared", "reserved"],
+          "description": "Experimental database work layout: ${enum}. Shared keeps separate work limits in one pool; reserved splits the existing total.",
+          "default": "off"
+        },
+        "database_publication_active": {
+          "type": "integer",
+          "description": "Active selected publication calls per control process; general publication work in experimental modes. Omit with outstanding to keep pool-derived defaults."
+        },
+        "database_publication_outstanding": {
+          "type": "integer",
+          "description": "Active and queued general publication calls per control process; requires an explicit active limit."
+        },
+        "database_serving_connections": {
+          "type": "integer",
+          "description": "Experimental service-run renewal concurrency, and reserved serving connections in reserved mode; counts within pool_max_conns."
+        },
+        "database_serving_outstanding": {
+          "type": "integer",
+          "description": "Experimental active and queued serving publication calls per control process."
+        },
+        "database_reporting_connections": {
+          "type": "integer",
+          "description": "Experimental concurrent reporting writers, and reserved connections in reserved mode; counts within pool_max_conns."
+        },
+        "database_reporting_outstanding": {
+          "type": "integer",
+          "description": "Experimental active and queued audit reports per control process."
+        },
+        "database_finalization_connections": {
+          "type": "integer",
+          "description": "Experimental closure/revocation concurrency, and reserved connections in reserved mode; counts within pool_max_conns."
+        },
+        "database_finalization_outstanding": {
+          "type": "integer",
+          "description": "Experimental active and queued closure/revocation calls per control process."
+        },
         "project_publisher_limit": {
           "additionalProperties": {
             "type": "integer"

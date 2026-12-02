@@ -77,6 +77,16 @@ type Config struct {
 	DisablePreparedStatements bool   `name:"disable-prepared-statements" env:"TNLD_DISABLE_PREPARED_STATEMENTS" help:"Use ordinary SQL execution on the control database pool. Set for transaction poolers without prepared-statement support."`
 	MetricsListen             string `name:"metrics-listen" env:"TNLD_METRICS_LISTEN" default:"127.0.0.1:9090" help:"Private Prometheus listen address; empty disables metrics."`
 
+	ExperimentalDatabaseWorkPools   string `name:"experimental-database-work-pools" env:"TNLD_EXPERIMENTAL_DATABASE_WORK_POOLS" default:"off" enum:"off,shared,reserved" help:"Experimental database work layout: ${enum}. Shared keeps separate work limits in one pool; reserved splits the existing total."`
+	DatabasePublicationActive       int    `name:"database-publication-active" env:"TNLD_DATABASE_PUBLICATION_ACTIVE" help:"Active selected publication calls per control process; general publication work in experimental modes. Omit with outstanding to keep pool-derived defaults."`
+	DatabasePublicationOutstanding  int    `name:"database-publication-outstanding" env:"TNLD_DATABASE_PUBLICATION_OUTSTANDING" help:"Active and queued general publication calls per control process; requires an explicit active limit."`
+	DatabaseServingConnections      int32  `name:"database-serving-connections" env:"TNLD_DATABASE_SERVING_CONNECTIONS" help:"Experimental service-run renewal concurrency, and reserved serving connections in reserved mode; counts within pool_max_conns."`
+	DatabaseServingOutstanding      int    `name:"database-serving-outstanding" env:"TNLD_DATABASE_SERVING_OUTSTANDING" help:"Experimental active and queued serving publication calls per control process."`
+	DatabaseReportingConnections    int32  `name:"database-reporting-connections" env:"TNLD_DATABASE_REPORTING_CONNECTIONS" help:"Experimental concurrent reporting writers, and reserved connections in reserved mode; counts within pool_max_conns."`
+	DatabaseReportingOutstanding    int    `name:"database-reporting-outstanding" env:"TNLD_DATABASE_REPORTING_OUTSTANDING" help:"Experimental active and queued audit reports per control process."`
+	DatabaseFinalizationConnections int32  `name:"database-finalization-connections" env:"TNLD_DATABASE_FINALIZATION_CONNECTIONS" help:"Experimental closure/revocation concurrency, and reserved connections in reserved mode; counts within pool_max_conns."`
+	DatabaseFinalizationOutstanding int    `name:"database-finalization-outstanding" env:"TNLD_DATABASE_FINALIZATION_OUTSTANDING" help:"Experimental active and queued closure/revocation calls per control process."`
+
 	ProjectPublisherLimits map[string]int `name:"project-publisher-limit" env:"TNLD_PROJECT_PUBLISHER_LIMITS" help:"Set a publisher identity quota for a project (TEAM_ID/PROJECT_KEY=LIMIT). Omit to use no project quota."`
 
 	ControlListen         string                `name:"control-listen" env:"TNLD_CONTROL_LISTEN" help:"Private HTTP backend for the deployment's control HTTPS proxy."`
@@ -275,6 +285,10 @@ func (c Config) Validate() (retErr error) {
 		}
 		if c.DatabaseURL != "" {
 			return errors.New("ingress and relay roles cannot receive a database URL")
+		}
+		if c.DatabaseWorkConfigured() {
+			return failure.WrapSetting("configure database work", failure.ServerConfigInvalid, failure.SettingDatabaseWork,
+				errors.New("database work settings are valid only for control and standalone"))
 		}
 		if c.OIDCIssuer != "" || c.OIDCClientID != "" || c.OIDCClientSecret != "" || c.OIDCAdmissionFile != "" || len(c.InitialAdministrators) > 0 || len(c.InitialTeamOwners) > 0 || c.DefaultTeam != "" || len(c.DefaultTeamMembers) > 0 || c.ControlTLSCertificateFile != "" || c.ControlTLSPrivateKeyFile != "" {
 			return errors.New("ingress and relay roles cannot receive control authentication or TLS configuration")

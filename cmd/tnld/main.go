@@ -153,7 +153,7 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		if flags.Show.ConfigPath != "" {
 			cfg, err = resolveConfigWithSources(flags.Show.ConfigPath, base, sources)
 		} else {
-			cfg, err = daemonconfig.ResolveExplicit(base, suppliedSettings(sources))
+			cfg, err = daemon.ResolveConfig(base, suppliedSettings(sources))
 		}
 		if err != nil {
 			return err
@@ -197,7 +197,7 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 func resolveServeCommand(path string, base daemonconfig.Config, cmd *cobra.Command) (daemonconfig.Config, error) {
 	sources := explicitSources(cmd)
 	if path == "" {
-		return daemonconfig.ResolveExplicit(base, suppliedSettings(sources))
+		return daemon.ResolveConfig(base, suppliedSettings(sources))
 	}
 	return resolveConfigWithSources(path, base, sources)
 }
@@ -252,7 +252,7 @@ func resolveConfigWithSources(path string, base daemonconfig.Config, sources map
 			*target = filepath.Join(directory, *target)
 		}
 	}
-	return daemonconfig.ResolveExplicit(base, suppliedSettings(sources))
+	return daemon.ResolveConfig(base, suppliedSettings(sources))
 }
 
 func parseDefaultsAndEnvironment() (daemonconfig.Config, error) {

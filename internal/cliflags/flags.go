@@ -274,7 +274,7 @@ func (s *setting) Set(raw string) error {
 			return err
 		}
 		v.SetBool(x)
-	case reflect.Int, reflect.Int64:
+	case reflect.Int, reflect.Int32, reflect.Int64:
 		x, err := strconv.ParseInt(raw, 0, v.Type().Bits())
 		if err != nil {
 			return err

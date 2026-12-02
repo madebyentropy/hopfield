@@ -57,7 +57,11 @@ physical pool. This permits matched comparisons without changing reporting
 writer concurrency or admission bounds. Omitting the entire configuration retains
 the existing single pool and shared publication admission.
 
-This state-layer option has no daemon setting or selected production default yet.
+Daemon configuration exposes this option through
+`experimental-database-work-pools=shared|reserved`, with explicit class limits
+and publication admission. The default is `off`; no partition is selected as a
+production default. Configuration inspection validates the same state-owned
+limits without opening connections and redacts the database URL.
 The load workload's trial layout uses two serving connections, two reporting
 connections and one finalization connection; the general pool gets the remainder.
 The reporting limit is two active writes in both `shared` and `reserved` modes.

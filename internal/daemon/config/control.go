@@ -50,6 +50,9 @@ func (c Config) validateControl() error {
 	if err := validatePostgresURL(c.DatabaseURL); err != nil {
 		return failure.WrapSetting("validate pooled database URL", failure.ServerDatabaseURLInvalid, failure.SettingDatabaseURL, err)
 	}
+	if err := c.ValidateDatabaseWork(); err != nil {
+		return err
+	}
 	if c.ControlListen == "" {
 		return failure.WrapSetting("validate control listen address", failure.ServerListenAddressInvalid,
 			failure.SettingControlListen, errors.New("control listen address is required"))

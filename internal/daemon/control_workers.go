@@ -29,7 +29,10 @@ type dnsBackend interface {
 }
 
 func openControlState(ctx context.Context, cfg daemonconfig.Config) (*controlstate.Database, error) {
-	pool := controlstate.PoolConfig{URL: cfg.DatabaseURL, DisablePreparedStatements: cfg.DisablePreparedStatements}
+	pool, err := DatabasePoolConfig(cfg)
+	if err != nil {
+		return nil, err
+	}
 	return pool.Open(ctx, cfg.StorageKey, cfg.StorageKeyPrevious, cfg.ManagedURLMode)
 }
 

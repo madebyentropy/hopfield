@@ -169,6 +169,8 @@ Some boundaries worth knowing:
 
 - `control/state` owns transactional permission checks and updates; it never
   imports HTTP handlers. Ingress and relay use control API clients, not state.
+- `daemon/config` resolves server settings. Daemon composition maps them to
+  state-owned database budgets and opens and closes the configured pools.
 - `publisher/local` composes `app`, `localapi`, and `invocation`; the API does
   not call back into the process owner.
 - `publisher/service` composes `httpaccess`, `requestlimit`, and `service/stream`

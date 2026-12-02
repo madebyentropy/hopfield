@@ -21,6 +21,7 @@ type Setting string
 const (
 	SettingDatabaseURL            Setting = "TNLD_DATABASE_URL"
 	SettingDatabaseDirectURL      Setting = "TNLD_DATABASE_DIRECT_URL"
+	SettingDatabaseWork           Setting = "TNLD_EXPERIMENTAL_DATABASE_WORK_POOLS"
 	SettingStorageKey             Setting = "TNLD_STORAGE_KEY"
 	SettingMetricsListen          Setting = "TNLD_METRICS_LISTEN"
 	SettingControlListen          Setting = "TNLD_CONTROL_LISTEN"
@@ -60,7 +61,7 @@ func (setting Setting) valid() bool {
 		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT",
 		"OTEL_EXPORTER_OTLP_TRACES_INSECURE", "OTEL_EXPORTER_OTLP_TRACES_COMPRESSION", "OTEL_EXPORTER_OTLP_TRACES_CERTIFICATE", "OTEL_EXPORTER_OTLP_TRACES_CLIENT_CERTIFICATE", "OTEL_EXPORTER_OTLP_TRACES_CLIENT_KEY":
 		return true
-	case SettingDatabaseURL, SettingDatabaseDirectURL, SettingStorageKey,
+	case SettingDatabaseURL, SettingDatabaseDirectURL, SettingDatabaseWork, SettingStorageKey,
 		SettingMetricsListen, SettingControlListen, SettingPrivateControlListen, SettingIngressListen,
 		SettingPrivateControlCert, SettingPrivateControlKey,
 		SettingRelayTCPListen, SettingRelayUDPListen, SettingRelayQUICProfile, SettingInternalRelayListen, SettingDNSServer,
