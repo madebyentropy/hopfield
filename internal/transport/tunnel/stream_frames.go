@@ -15,13 +15,14 @@ import (
 type returnStream struct {
 	muxsession.Stream
 	readMu    sync.Mutex
+	decoder   tunnelv1.ReturnFrameDecoder
 	accepted  bool
 	remaining []byte
 	terminal  error
 }
 
 func (s *returnStream) accept() error {
-	frame, err := tunnelv1.ReadReturnFrame(s.Stream)
+	frame, err := s.decoder.Read(s.Stream)
 	if err != nil {
 		if err == io.EOF {
 			err = io.ErrUnexpectedEOF
@@ -45,7 +46,7 @@ func (s *returnStream) Read(p []byte) (int, error) {
 	s.readMu.Lock()
 	defer s.readMu.Unlock()
 	for len(s.remaining) == 0 && s.terminal == nil {
-		frame, err := tunnelv1.ReadReturnFrame(s.Stream)
+		frame, err := s.decoder.Read(s.Stream)
 		if err != nil {
 			// only an explicit end frame is a clean half-close.
 			if err == io.EOF {
@@ -100,6 +101,7 @@ type replyStream struct {
 	sent       bool
 	ended      bool
 	writeErr   error
+	encoder    tunnelv1.ReturnFrameEncoder
 }
 
 func newReplyStream(stream muxsession.Stream) *replyStream {
@@ -168,7 +170,7 @@ func (s *replyStream) respond(ctx context.Context, response tunnelv1.StreamRespo
 func (s *replyStream) respondLocked(response tunnelv1.StreamResponse) error {
 	if response.Type == tunnelv1.StreamRejected {
 		s.ended = true
-		return errors.Join(tunnelv1.WriteReturnFrame(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnRejected, Code: response.Code}), s.Stream.Close())
+		return errors.Join(s.encoder.Write(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnRejected, Code: response.Code}), s.Stream.Close())
 	}
 	s.accepted = true
 	s.writeErr = s.writable()
@@ -187,7 +189,7 @@ func (s *replyStream) forwardRejection(ctx context.Context, code tunnelv1.ErrorC
 			return io.ErrClosedPipe
 		}
 		s.ended = true
-		return errors.Join(tunnelv1.WriteReturnFrame(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnRejected, Code: code}), s.Stream.Close())
+		return errors.Join(s.encoder.Write(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnRejected, Code: code}), s.Stream.Close())
 	})
 }
 
@@ -199,7 +201,7 @@ func (s *replyStream) writable() error {
 		return io.ErrClosedPipe
 	}
 	if !s.sent {
-		s.writeErr = tunnelv1.WriteReturnFrame(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnAccepted})
+		s.writeErr = s.encoder.Write(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnAccepted})
 		s.sent = s.writeErr == nil
 	}
 	return s.writeErr
@@ -214,7 +216,7 @@ func (s *replyStream) Write(p []byte) (int, error) {
 	written := 0
 	for len(p) > 0 {
 		length := min(len(p), tunnelv1.MaxStreamDataBytes)
-		s.writeErr = tunnelv1.WriteReturnFrame(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnData, Data: p[:length]})
+		s.writeErr = s.encoder.Write(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnData, Data: p[:length]})
 		if s.writeErr != nil {
 			return written, s.writeErr
 		}
@@ -256,7 +258,7 @@ func (s *replyStream) closeWriteLocked() error {
 	if err := s.writable(); err != nil {
 		return err
 	}
-	s.writeErr = errors.Join(tunnelv1.WriteReturnFrame(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnEnded}), s.Stream.CloseWrite())
+	s.writeErr = errors.Join(s.encoder.Write(s.Stream, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnEnded}), s.Stream.CloseWrite())
 	s.ended = true
 	return s.writeErr
 }

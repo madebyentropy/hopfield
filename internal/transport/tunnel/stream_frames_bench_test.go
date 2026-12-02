@@ -6,12 +6,11 @@ import (
 	"io"
 	"testing"
 
-	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
-// this excludes sockets, transport allocation, TLS and application work. each
+// this excludes sockets, transport allocation, tls and application work. each
 // operation creates one visitor's framing owner; workers have separate streams.
 type benchmarkReturnStream struct {
 	muxsession.Stream
@@ -26,8 +25,7 @@ func (s *benchmarkReturnStream) Write(p []byte) (int, error) {
 }
 func (*benchmarkReturnStream) CloseWrite() error { return nil }
 
-func BenchmarkTunnelReturnFrames(b *testing.B) {
-	testutil.RequireTestTier(b, testutil.TestTierRuntimeLoad)
+func RunReturnFramingBenchmark(b *testing.B) {
 	for _, size := range []int{5, 256, 16 << 10, 32 << 10, tunnelv1.MaxStreamDataBytes} {
 		for _, frames := range []int{1, 32} {
 			data := bytes.Repeat([]byte{0x80}, size)

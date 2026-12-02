@@ -87,6 +87,11 @@ func FuzzReturnFrame(f *testing.F) {
 	f.Add([]byte{4, 0, 0, 0, 1, 'x'})
 	f.Fuzz(func(t *testing.T, wire []byte) {
 		frame, err := ReadReturnFrame(bytes.NewReader(wire))
+		var decoder ReturnFrameDecoder
+		reused, reuseErr := decoder.Read(bytes.NewReader(wire))
+		if !reflect.DeepEqual(frame, reused) || (err == nil) != (reuseErr == nil) || err != nil && err.Error() != reuseErr.Error() {
+			t.Fatal("reused decoder changed the public frame contract", frame, reused, err, reuseErr)
+		}
 		if err != nil {
 			return
 		}
