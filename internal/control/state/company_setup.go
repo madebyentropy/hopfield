@@ -188,13 +188,15 @@ func (d *Database) ActivateIdentityConnection(ctx context.Context, p ControlPrin
 }
 
 func (d *Database) RotateCompanyProvisioningToken(ctx context.Context, p ControlPrincipal, team, id string, revision int64, now time.Time) (result IdentityConnectionSecret, retErr error) {
+	clock := newAuthorizationClock(now)
+	ctx = WithControlPrincipal(ctx, p)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "rotate company provisioning token", &retErr)()
 	q := controlstatedb.New(tx)
-	a, owner, err := lockCompanyOwner(ctx, tx, q, p, team, now)
+	a, owner, err := observeCompanyOwner(ctx, tx, q, p, team, clock.current())
 	if err != nil {
 		return result, err
 	}
@@ -216,5 +218,5 @@ func (d *Database) RotateCompanyProvisioningToken(ctx context.Context, p Control
 	if err = q.InsertCompanyAccessAudit(ctx, controlstatedb.InsertCompanyAccessAuditParams{TeamID: team, IdentityConnectionID: text(id), ActorIdentityID: text(owner), Operation: "connection.rotate_provisioning", Revision: a.PolicyRevision, Now: timestamptz(now), Details: `{}`}); err != nil {
 		return result, err
 	}
-	return IdentityConnectionSecret{IdentityConnection: connectionFromRow(c), ProvisioningToken: token}, tx.Commit(ctx)
+	return IdentityConnectionSecret{IdentityConnection: connectionFromRow(c), ProvisioningToken: token}, commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }

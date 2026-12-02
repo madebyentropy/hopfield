@@ -66,6 +66,39 @@ JOIN guard ON guard.id = teams.id
 ORDER BY teams.id
 FOR NO KEY UPDATE OF teams;
 
+-- delegation polls share authority; readiness/default changes use the writer
+-- above. classify before taking children, then recheck under the chosen guard.
+-- name: GetDNSAuthorityLocalScope :many
+SELECT id,team_id FROM control.domains
+WHERE dns_authority_reference=sqlc.arg(authority_reference)
+ORDER BY id;
+
+-- name: ObserveDNSAuthorityLocalTeam :exec
+WITH guard AS MATERIALIZED (
+    SELECT teams.id,
+        pg_advisory_xact_lock_shared(hashtextextended('tnl:local-team:' || teams.id, 0))
+    FROM control.teams AS teams
+    JOIN control.domains AS domains ON domains.team_id = teams.id
+    WHERE domains.dns_authority_reference = sqlc.arg(authority_reference)
+    ORDER BY teams.id
+)
+SELECT teams.id
+FROM control.teams AS teams
+JOIN guard ON guard.id = teams.id
+ORDER BY teams.id
+FOR SHARE OF teams;
+
+-- name: DNSAuthorityLocalMutationRequired :one
+SELECT EXISTS (
+    SELECT 1 FROM control.domains AS domains
+    JOIN control.teams AS teams ON teams.id=domains.team_id
+    WHERE domains.dns_authority_reference=sqlc.arg(authority_reference)
+      AND (domains.state IS DISTINCT FROM sqlc.arg(state)::text
+        OR sqlc.arg(state)::text='ready' AND (domains.verified_at IS NULL
+          OR domains.make_default_when_ready AND teams.default_domain_id IS DISTINCT FROM domains.id AND teams.deleted_at IS NULL)
+        OR sqlc.arg(state)::text='released' AND (domains.released_at IS NULL OR domains.reusable_after IS NULL))
+)::boolean;
+
 -- name: LockDNSAuthorityLocalDomain :exec
 SELECT id
 FROM control.domains
@@ -118,6 +151,9 @@ SET state = sqlc.arg(state),
     END,
     updated_at = sqlc.arg(updated_at)
 WHERE dns_authority_reference = sqlc.arg(authority_reference)
+  AND (state IS DISTINCT FROM sqlc.arg(state)::text
+    OR sqlc.arg(state)::text='ready' AND verified_at IS NULL
+    OR sqlc.arg(state)::text='released' AND (released_at IS NULL OR reusable_after IS NULL))
 RETURNING id, team_id, make_default_when_ready;
 
 -- name: SetDNSReadyDomainDefault :one

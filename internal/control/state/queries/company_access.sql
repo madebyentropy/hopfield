@@ -22,6 +22,22 @@ SELECT * FROM control.identity_connections WHERE team_id=sqlc.arg(team_id) AND s
 -- name: LockIdentityConnection :one
 SELECT * FROM control.identity_connections WHERE team_id=sqlc.arg(team_id) AND id=sqlc.arg(id) FOR UPDATE;
 
+-- routine provisioning pins its source without serializing unrelated subjects.
+-- authority writers still take the exclusive team guard before this row.
+-- name: ObserveIdentityConnection :one
+SELECT * FROM control.identity_connections WHERE team_id=sqlc.arg(team_id) AND id=sqlc.arg(id) FOR SHARE;
+
+-- name: GetIdentityConnection :one
+SELECT * FROM control.identity_connections WHERE team_id=sqlc.arg(team_id) AND id=sqlc.arg(id);
+
+-- the missing-row case needs the same fence as an existing eligibility row.
+-- name: LockCompanyEligibilitySubject :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'tnl:company-eligibility:' || jsonb_build_array(sqlc.arg(connection_id)::text,sqlc.arg(identity_id)::text)::text,0));
+
+-- name: AuthenticationSeedApplied :one
+SELECT EXISTS(SELECT 1 FROM control.authentication_seeds WHERE seed_key=sqlc.arg(seed_key))::boolean;
+
 -- name: PutCompanyEligibility :exec
 INSERT INTO control.company_eligibility(identity_connection_id,team_id,identity_id,subject,connection_revision,revision,eligible,valid_until,request_digest,updated_at)
 VALUES(sqlc.arg(identity_connection_id),sqlc.arg(team_id),sqlc.arg(identity_id),sqlc.arg(subject),sqlc.arg(connection_revision),sqlc.arg(revision),sqlc.arg(eligible),sqlc.arg(valid_until),sqlc.arg(request_digest),sqlc.arg(now))

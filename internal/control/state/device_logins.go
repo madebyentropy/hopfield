@@ -240,6 +240,7 @@ func (d *Database) VerifyDeviceBrowser(ctx context.Context, code string, binding
 }
 
 func (d *Database) ApproveDeviceLogin(ctx context.Context, code string, binding []byte, managedDomain string, access, refresh time.Duration, now time.Time) error {
+	clock := newAuthorizationClock(now)
 	_, err := d.mutateDeviceLogin(ctx, func(q *controlstatedb.Queries) (controlstatedb.ControlDeviceLogin, error) {
 		return q.LockDeviceLoginByCode(ctx, code)
 	}, now, func(l *DeviceLogin, q *controlstatedb.Queries) error {
@@ -248,7 +249,7 @@ func (d *Database) ApproveDeviceLogin(ctx context.Context, code string, binding 
 		if err != nil || !ok || !deviceBindingMatches(verified.binding, binding) || !verified.identity.AssertionExpiry.After(now) {
 			return ErrDeviceLogin
 		}
-		session, err := d.createOIDCControlSession(ctx, q, managedDomain, verified.identity, access, refresh, now)
+		session, err := d.createOIDCControlSession(ctx, q, managedDomain, verified.identity, access, refresh, clock)
 		if err != nil {
 			return err
 		}

@@ -110,6 +110,7 @@ func (d *Database) CreateOIDCControlSession(
 	refreshLifetime time.Duration,
 	now time.Time,
 ) (result ControlSession, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !validStateText(managedDomain) || !validStateText(identity.Issuer) || !validStateText(identity.Subject) ||
 		!validStateText(identity.DisplayName) || len(identity.Issuer) > 2048 || len(identity.Subject) > 256 ||
 		len(identity.DisplayName) > 256 || accessLifetime <= 0 || refreshLifetime < accessLifetime ||
@@ -126,7 +127,7 @@ func (d *Database) CreateOIDCControlSession(
 	}
 	defer rollback(ctx, tx, "OIDC authentication", &retErr)()
 	queries := controlstatedb.New(tx)
-	result, err = d.createOIDCControlSession(ctx, queries, managedDomain, identity, accessLifetime, refreshLifetime, now)
+	result, err = d.createOIDCControlSession(ctx, queries, managedDomain, identity, accessLifetime, refreshLifetime, clock)
 	if err != nil {
 		return result, err
 	}
@@ -136,8 +137,8 @@ func (d *Database) CreateOIDCControlSession(
 	return result, nil
 }
 
-func (d *Database) createOIDCControlSession(ctx context.Context, queries *controlstatedb.Queries, managedDomain string, identity OIDCIdentity, accessLifetime, refreshLifetime time.Duration, now time.Time) (result ControlSession, err error) {
-	clock := newAuthorizationClock(now)
+func (d *Database) createOIDCControlSession(ctx context.Context, queries *controlstatedb.Queries, managedDomain string, identity OIDCIdentity, accessLifetime, refreshLifetime time.Duration, clock authorizationClock) (result ControlSession, err error) {
+	now := clock.entered
 	if err := queries.LockOIDCIdentity(ctx, controlstatedb.LockOIDCIdentityParams{Issuer: identity.Issuer, Subject: identity.Subject}); err != nil {
 		return ControlSession{}, fmt.Errorf("controlstate: lock OIDC identity provisioning: %w", err)
 	}
@@ -161,7 +162,8 @@ func (d *Database) createOIDCControlSession(ctx context.Context, queries *contro
 	if err != nil {
 		return ControlSession{}, fmt.Errorf("controlstate: ensure OIDC identity: %w", err)
 	}
-	if err := d.mapDirectOIDCAdmission(ctx, queries, stored.ID, &identity, now); err != nil {
+	refreshUntil, err := d.mapDirectOIDCAdmission(ctx, queries, stored.ID, &identity, clock)
+	if err != nil {
 		return ControlSession{}, err
 	}
 	result, err = d.createControlSession(
@@ -175,7 +177,7 @@ func (d *Database) createOIDCControlSession(ctx context.Context, queries *contro
 	if err != nil {
 		return ControlSession{}, err
 	}
-	if err := storeVerifiedCompanyContexts(ctx, queries, result.SessionID, stored.ID, identity, result.RefreshExpiresAt, now); err != nil {
+	if err := storeVerifiedCompanyContexts(ctx, queries, result.SessionID, stored.ID, identity, result.RefreshExpiresAt, clock.current()); err != nil {
 		return ControlSession{}, err
 	}
 	deadline, err := queries.GetCompanyAuthenticationDeadline(ctx, result.SessionID)
@@ -183,11 +185,12 @@ func (d *Database) createOIDCControlSession(ctx context.Context, queries *contro
 		return ControlSession{}, err
 	}
 	result.CompanyAuthenticationExpiresAt = optionalTime(deadline)
-	if err := queries.FlushChangePublications(ctx); err != nil {
+	authority, err := observeOIDCSessionAuthority(ctx, queries, identity, stored.ID, result.CompanyAuthenticationExpiresAt, refreshUntil)
+	if err != nil {
 		return ControlSession{}, err
 	}
-	if !identity.AssertionExpiry.After(clock.current()) {
-		return ControlSession{}, ErrControlAuthentication
+	if err := authority.publish(ctx, queries, stored.ID, result.SessionID, clock); err != nil {
+		return ControlSession{}, err
 	}
 	return result, nil
 }
