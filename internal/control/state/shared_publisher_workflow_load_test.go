@@ -69,11 +69,16 @@ type mixedWorkflowOptions struct {
 	history      int
 	ordinary     bool
 	pooled       bool
+	workPools    string
 }
 
 func runLoadSharedPublisherWorkflow(t *testing.T, options mixedWorkflowOptions) {
 	t.Helper()
 	testutil.RequireTestTier(t, testutil.TestTierDatabaseLoad)
+	options.workPools = *loadWorkPools
+	if options.workPools != "legacy" && options.workPools != "shared" && options.workPools != "reserved" {
+		t.Fatal("database work layout must be legacy, shared, or reserved")
+	}
 	if *loadWorkflows < 2 || *loadWorkflows > 10000 || *loadStarts < 1 || *loadStarts > 10000 ||
 		*loadControls < 1 || *loadControls > 2 || (*loadPoolConns != 8 && *loadPoolConns != 16 && *loadPoolConns != 32) ||
 		*loadDelay < 0 || *loadDelay > 50*time.Millisecond {
@@ -227,10 +232,18 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	serving.RawQuery = params.Encode()
 	controls := make([]*Database, controlCount)
 	traces := make([]*mixedWorkflowTracer, controlCount)
+	var workLimits WorkPoolConfig
+	if options.workPools == "shared" || options.workPools == "reserved" {
+		workLimits = WorkPoolConfig{
+			Serving: WorkPoolLimit{Connections: 2, Outstanding: 512}, Reporting: WorkPoolLimit{Connections: 2, Outstanding: 512},
+			Finalization: WorkPoolLimit{Connections: 1, Outstanding: 512}, ReserveConnections: options.workPools == "reserved",
+		}
+	}
 	for index := range controls {
 		control, err := (PoolConfig{
 			URL: serving.String(), DisablePreparedStatements: options.ordinary,
 			PublicationAdmission: PublicationAdmissionConfig{Active: 6, Outstanding: 512},
+			WorkPools:            workLimits,
 		}).
 			Open(t.Context(), testStorageKey, "", d.managedURLMode)
 		if err != nil {
@@ -238,7 +251,11 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		}
 		t.Cleanup(control.Close)
 		config := control.pool.Config()
-		if config.MaxConns != int32(poolConns) {
+		var maximum int32
+		for _, stats := range control.WorkPoolStats() {
+			maximum += stats.MaxConns()
+		}
+		if maximum != int32(poolConns) {
 			t.Fatal("mixed workflow did not open the selected connection capacity")
 		}
 		if control.publicationAdmission.concurrency != 6 || control.publicationAdmission.capacity != 512 {
@@ -249,13 +266,23 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		trace := &mixedWorkflowTracer{queryDelayTracer: &queryDelayTracer{
 			connectionTracer: config.ConnConfig.Tracer.(*connectionTracer), delay: delay,
 		}}
-		config.ConnConfig.Tracer = trace
-		pool, err := pgxpool.NewWithConfig(t.Context(), config)
-		if err != nil {
-			t.Fatal(err)
+		for work := generalDatabaseWork; work < databaseWorkCount; work++ {
+			original := control.work.pools[work]
+			if original == nil {
+				continue
+			}
+			config := original.Config()
+			config.ConnConfig.Tracer = trace
+			pool, err := pgxpool.NewWithConfig(t.Context(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			original.Close()
+			control.work.pools[work] = pool
+			if work == generalDatabaseWork {
+				control.pool = pool
+			}
 		}
-		control.pool.Close()
-		control.pool = pool
 		controls[index], traces[index] = control, trace
 		if options.pooled {
 			settings := control.poolerDiagnostics(t.Context())
@@ -795,14 +822,21 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 			t.Errorf("control=%d instrumentation retained %d borrowed connections after worker cleanup", index, len(trace.held))
 		}
 		trace.mu.Unlock()
-		stats := controls[index].pool.Stat()
-		t.Logf("control=%d pool_max=%d waited_acquires=%d canceled_acquires=%d acquire_time=%s",
-			index, stats.MaxConns(), stats.EmptyAcquireCount(), stats.CanceledAcquireCount(), stats.AcquireDuration())
+		for _, name := range databaseWorkNames {
+			if stats := controls[index].WorkPoolStats()[name]; stats != nil {
+				t.Logf("control=%d work_pool=%s pool_max=%d waited_acquires=%d canceled_acquires=%d acquire_time=%s",
+					index, name, stats.MaxConns(), stats.EmptyAcquireCount(), stats.CanceledAcquireCount(), stats.AcquireDuration())
+			}
+		}
 	}
 	t.Logf("publishers_offered=%d start_parallel=%d peak_starts=%d controls=%d pool_connections=%d admission_active=6 cohorts=%t authority_pairs=%d policy_deadline=2s watch_deadline=3s comparison_deadline=1s command_delay=%s caller_retries=0 SQLSTATE_40001=%d run_observation_attempts=%d enrollment_per_publisher=%t audit_events_per_report=%d retired_publishers=%d ordinary_execution=%t transaction_pooler=%t",
 		publishers, min(parallel, publishers), peakStarts.Load(), controlCount, poolConns, cohorts, publishers/2, delay, conflicts, observations,
 		options.enrollEach, options.reportEvents, options.history, options.ordinary, options.pooled)
 	t.Log("workflow latency spans first through last attempted stage, including authority barriers; queue time, fixture setup and independent cleanup are excluded")
+	if workLimits != (WorkPoolConfig{}) {
+		t.Logf("work_pool_mode=%s general_admission_active=6 serving_active=2 reporting_active=2 finalization_active=1 outstanding_per_class=512 total_pool_connections=%d",
+			options.workPools, poolConns)
+	}
 }
 
 func logMixedStage(t *testing.T, name string, totals mixedStageTotals) {

@@ -11,6 +11,7 @@ import (
 // DatabaseSnapshot is process-local database state collected without I/O.
 type DatabaseSnapshot struct {
 	Pool              *pgxpool.Stat
+	Pools             []*pgxpool.Stat
 	Connections       map[string]DatabaseConnectionSnapshot
 	ActiveOperations  []DatabaseOperationSnapshot
 	OperationsOmitted int
@@ -67,15 +68,31 @@ func (m *Metrics) RegisterDatabase(source func(time.Time) DatabaseSnapshot) {
 	omitted := gauge("operations_omitted", "Current active request-pool operations omitted by the bounded tracker.")
 	_, err := m.meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
 		snapshot := source(time.Now())
-		if pool := snapshot.Pool; pool != nil {
-			observer.ObserveFloat64(poolMax, float64(pool.MaxConns()))
-			observer.ObserveFloat64(poolAcquired, float64(pool.AcquiredConns()))
-			observer.ObserveFloat64(poolIdle, float64(pool.IdleConns()))
-			observer.ObserveFloat64(poolTotal, float64(pool.TotalConns()))
-			observer.ObserveFloat64(poolAcquires, float64(pool.AcquireCount()))
-			observer.ObserveFloat64(poolWaited, float64(pool.EmptyAcquireCount()))
-			observer.ObserveFloat64(poolWaitSeconds, pool.EmptyAcquireWaitTime().Seconds())
-			observer.ObserveFloat64(poolCanceled, float64(pool.CanceledAcquireCount()))
+		pools := snapshot.Pools
+		if len(pools) == 0 && snapshot.Pool != nil {
+			pools = []*pgxpool.Stat{snapshot.Pool}
+		}
+		var maximum, acquired, idle, total, acquires, waited, canceled int64
+		var wait time.Duration
+		for _, pool := range pools {
+			maximum += int64(pool.MaxConns())
+			acquired += int64(pool.AcquiredConns())
+			idle += int64(pool.IdleConns())
+			total += int64(pool.TotalConns())
+			acquires += pool.AcquireCount()
+			waited += pool.EmptyAcquireCount()
+			wait += pool.EmptyAcquireWaitTime()
+			canceled += pool.CanceledAcquireCount()
+		}
+		if len(pools) > 0 {
+			observer.ObserveFloat64(poolMax, float64(maximum))
+			observer.ObserveFloat64(poolAcquired, float64(acquired))
+			observer.ObserveFloat64(poolIdle, float64(idle))
+			observer.ObserveFloat64(poolTotal, float64(total))
+			observer.ObserveFloat64(poolAcquires, float64(acquires))
+			observer.ObserveFloat64(poolWaited, float64(waited))
+			observer.ObserveFloat64(poolWaitSeconds, wait.Seconds())
+			observer.ObserveFloat64(poolCanceled, float64(canceled))
 		}
 		for purpose, counts := range snapshot.Connections {
 			observer.ObserveFloat64(connections, float64(counts.Open), metric.WithAttributes(databasePurpose.String(purpose), State.Value(StateOpen)))

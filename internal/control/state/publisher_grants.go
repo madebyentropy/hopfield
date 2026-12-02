@@ -66,7 +66,7 @@ func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor
 		return err
 	}
 	defer release()
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.poolFor(finalizationDatabaseWork).Begin(ctx)
 	if err != nil {
 		return err
 	}
@@ -121,7 +121,7 @@ func (d *Database) RevokePublisherGrant(ctx context.Context, team, id, grant, ed
 		return err
 	}
 	defer release()
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.poolFor(finalizationDatabaseWork).Begin(ctx)
 	if err != nil {
 		return err
 	}

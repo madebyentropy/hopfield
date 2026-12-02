@@ -241,7 +241,7 @@ func (d *Database) ReadPublisherVisitorPolicy(ctx context.Context, scope visitor
 
 func (d *Database) readPublisherVisitorPolicyTransaction(ctx context.Context, scope visitorscope.Scope, run string, number int64, token string, after int64, now time.Time, hostname string) (result controlv1.VisitorPolicyUpdate, retErr error) {
 	clock := newAuthorizationClock(now)
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
+	tx, err := d.poolFor(servingDatabaseWork).BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return result, err
 	}

@@ -371,7 +371,7 @@ func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope Deployme
 		return err
 	}
 	defer release()
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.poolFor(finalizationDatabaseWork).Begin(ctx)
 	if err != nil {
 		return err
 	}

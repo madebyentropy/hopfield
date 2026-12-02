@@ -183,7 +183,7 @@ func (d *Database) RenewRelay(
 		return RelayLease{}, errors.New("controlstate: reported stream count is too large")
 	}
 	revision, _ := positiveInt64(renewal.RelayLeaseRevision)
-	row, err := controlstatedb.New(d.pool).RenewRelay(ctx, controlstatedb.RenewRelayParams{
+	row, err := controlstatedb.New(d.poolFor(servingDatabaseWork)).RenewRelay(ctx, controlstatedb.RenewRelayParams{
 		ReportedConnections: reportedConnections, ReportedStreams: reportedStreams,
 		RenewedAt: timestamptz(now), LeaseExpiresAt: timestamptz(now.Add(leaseDuration)),
 		ServingUntil:   timestamptz(now.Add(d.servingTolerance())),
@@ -217,7 +217,7 @@ func (d *Database) BeginRelayDrain(
 		return RelayLease{}, err
 	}
 	revision, _ := positiveInt64(identity.RelayLeaseRevision)
-	row, err := controlstatedb.New(d.pool).BeginRelayDrain(ctx, controlstatedb.BeginRelayDrainParams{
+	row, err := controlstatedb.New(d.poolFor(finalizationDatabaseWork)).BeginRelayDrain(ctx, controlstatedb.BeginRelayDrainParams{
 		DrainDeadline: timestamptz(deadline), RenewedAt: timestamptz(now),
 		RelayServiceID: identity.RelayServiceID, RelayID: identity.RelayID,
 		RelayRunID: identity.RelayRunID, RelayLeaseRevision: revision,

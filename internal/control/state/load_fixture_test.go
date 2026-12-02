@@ -30,6 +30,7 @@ var (
 	loadAuditEvents       = flag.Int("tnl-load-audit-events", 16, "events per report in the reporting publisher workflow")
 	loadRetiredPublishers = flag.Int("tnl-load-retired-publishers", 0, "retired publishers populated before the reporting workflow")
 	loadOrdinary          = flag.Bool("tnl-load-ordinary", false, "disable prepared statements in the reporting workflow")
+	loadWorkPools         = flag.String("tnl-load-work-pools", "legacy", "database work layout: legacy, shared limits, or reserved limits")
 	workflowPooler        = flag.Bool("tnl-workflow-pooler", false, "run publisher workflow serving pools through the disposable transaction pooler")
 )
 

@@ -7,8 +7,9 @@ or extends a lease.
 
 ## current capacity
 
-All serving work uses one `pgxpool`. `pool_max_conns` in the pooled URL limits
-that pool, not the deployment or PgBouncer. Diagnostic connections are separate.
+By default all serving work uses one `pgxpool`. `pool_max_conns` in the pooled URL
+limits this process's total application pools, not the deployment or PgBouncer.
+Diagnostic connections are separate.
 Each running control, including an overlapping replacement, has its own limits.
 
 Selected publication calls enter `publicationAdmission` before acquiring a
@@ -29,11 +30,53 @@ and background workers still compete for the same physical pool. Separate
 application limits also do not reserve PostgreSQL backends when every
 connection uses one transaction pooler.
 
+## experimental work reservations
+
+`PoolConfig.WorkPools` opts into separate process-local limits for renewal,
+reporting, and finalization. Each class specifies positive connection capacity
+and an outstanding-call bound including active calls. General publication work
+keeps `PublicationAdmission`. Full admission rejects before acquiring a
+connection; cancellation and expiry spend the original request budget.
+
+With `ReserveConnections`, physical application pools protect these classes:
+
+| Class        | Work                                                                                                                                       |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Serving      | Service-run renewals, publisher watch authorization/comparison, visitor-policy refresh, ingress routing, ingress/relay renewals, readiness |
+| Reporting    | Publisher and ingress audit reports                                                                                                        |
+| Finalization | Service-run closure, publisher/grant revocation, ingress/relay drain                                                                       |
+| General      | All remaining operations, including startup and maintenance                                                                                |
+
+The three reservations are subtracted from the URL's total. At least one
+connection remains for general work. URL minimum-open and minimum-idle counts
+are distributed once, not multiplied. Passive metrics sum all application pools;
+`WorkPoolStats` also exposes their individual fixed class names.
+
+Omitting `ReserveConnections` while specifying the same work limits retains one
+physical pool. This permits matched comparisons without changing reporting
+writer concurrency or admission bounds. Omitting the entire configuration retains
+the existing single pool and shared publication admission.
+
+This state-layer option has no daemon setting or selected production default yet.
+The load workload's trial layout uses two serving connections, two reporting
+connections and one finalization connection; the general pool gets the remainder.
+The reporting limit is two active writes in both `shared` and `reserved` modes.
+
+These are application reservations, not PostgreSQL lock isolation or guaranteed
+backend reservations. Conflicting authority edits still wait. A shared PgBouncer
+can still delay these connections when other controls, overlapping deployments,
+or other consumers occupy its backends. The disposable test verifies its shared
+45-backend transaction pool, but that does not establish production topology or
+safe fleet-wide limits. Diagnostic and DNS sockets are counted separately and
+must be included in deployment sizing.
+
 ## operation boundaries
 
 The table groups operations by their transaction and authority boundary, not
 their HTTP endpoint. "Current" means a fresh permission and deadline check, not
-a previously successful API lookup.
+a previously successful API lookup. Its admission column describes the default
+shared budget; the experimental classes above replace that shared admission
+for their selected operations.
 
 | Work and source                                                               | Authority and protected state                                                                                                             | Current admission                        | Success means                                                                                          |
 | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------ |

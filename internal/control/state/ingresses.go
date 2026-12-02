@@ -156,7 +156,7 @@ func (d *Database) RenewIngress(
 		return IngressLease{}, errors.New("controlstate: reported ingress connection count is too large")
 	}
 	leaseRevision, _ := positiveInt64(renewal.IngressLeaseRevision)
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.poolFor(servingDatabaseWork).BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return IngressLease{}, fmt.Errorf("controlstate: renew ingress: begin transaction: %w", err)
 	}
@@ -199,7 +199,7 @@ func (d *Database) BeginIngressDrain(
 		return IngressLease{}, err
 	}
 	leaseRevision, _ := positiveInt64(identity.IngressLeaseRevision)
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
+	tx, err := d.poolFor(finalizationDatabaseWork).BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return IngressLease{}, fmt.Errorf("controlstate: begin ingress drain: begin transaction: %w", err)
 	}

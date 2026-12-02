@@ -46,7 +46,7 @@ func (d *Database) ReadIngressServices(ctx context.Context, identity IngressLeas
 	if validateIngressLeaseIdentity(identity) != nil {
 		return result, ErrIngressLeaseStale
 	}
-	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	tx, err := d.poolFor(servingDatabaseWork).BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
 	if err != nil {
 		return result, err
 	}

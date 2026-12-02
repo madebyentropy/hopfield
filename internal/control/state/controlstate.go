@@ -69,6 +69,7 @@ type Database struct {
 	oidcAdmissions          map[string]configuredAdmission
 	projectPublisherLimits  map[string]int
 	pool                    *pgxpool.Pool
+	work                    workPools
 	publicationAdmission    *publicationAdmission
 	storageKey              *storagekey.Keyring
 	managedURLMode          naming.ManagedURLMode
@@ -196,6 +197,7 @@ type PoolConfig struct {
 	URL                       string
 	DisablePreparedStatements bool
 	PublicationAdmission      PublicationAdmissionConfig
+	WorkPools                 WorkPoolConfig
 }
 
 // Open uses the default serving pool with prepared statements.
@@ -220,36 +222,55 @@ func (p PoolConfig) Open(ctx context.Context, currentStorageKey, previousStorage
 	if err != nil {
 		return nil, err
 	}
+	configs, err := p.WorkPools.split(config)
+	if err != nil {
+		return nil, err
+	}
 	activity := new(queryActivity)
 	connections := new(connectionActivity)
-	config.ConnConfig.Tracer = &connectionTracer{connections: connections, purpose: requestPoolConnection, queries: activity}
-	pool, err := pgxpool.NewWithConfig(ctx, config)
-	if err != nil {
-		return nil, fmt.Errorf("controlstate: open database: %w", err)
+	work := workPools{admission: p.WorkPools.admissions()}
+	opened := false
+	defer func() {
+		if !opened {
+			for _, pool := range work.pools {
+				if pool != nil {
+					pool.Close()
+				}
+			}
+		}
+	}()
+	for kind, part := range configs {
+		if part == nil {
+			continue
+		}
+		part.ConnConfig.Tracer = &connectionTracer{connections: connections, purpose: requestPoolConnection, queries: activity}
+		work.pools[kind], err = pgxpool.NewWithConfig(ctx, part)
+		if err != nil {
+			return nil, fmt.Errorf("controlstate: open %s database pool: %w", databaseWorkNames[kind], err)
+		}
+		if err := work.pools[kind].Ping(ctx); err != nil {
+			return nil, fmt.Errorf("controlstate: connect %s database pool: %w", databaseWorkNames[kind], err)
+		}
 	}
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		return nil, fmt.Errorf("controlstate: connect database: %w", err)
-	}
+	pool := work.pools[generalDatabaseWork]
 
 	if err := checkSchemaVersion(ctx, pool); err != nil {
-		pool.Close()
 		return nil, err
 	}
 	database := &Database{
 		pool: pool, storageKey: keyring, managedURLMode: mode, activity: activity, connections: connections,
-		publicationAdmission: admission,
+		publicationAdmission: admission, work: work,
 	}
 	var missingGuestKey bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.guest_trials
 		WHERE expires_at > now() AND source_ip_key_id <> $1 AND source_ip_key_id <> $2)`,
 		keyring.CurrentID(), keyring.PreviousID()).Scan(&missingGuestKey); err != nil || missingGuestKey {
-		pool.Close()
 		if err != nil {
 			return nil, fmt.Errorf("controlstate: check guest verifier keys: %w", err)
 		}
 		return nil, errors.New("controlstate: previous storage key is still needed by active guest trials")
 	}
+	opened = true
 	return database, nil
 }
 
@@ -257,6 +278,11 @@ func (p PoolConfig) Open(ctx context.Context, currentStorageKey, previousStorage
 // once.
 func (d *Database) Close() {
 	if d != nil && d.pool != nil {
+		for kind := servingDatabaseWork; kind < databaseWorkCount; kind++ {
+			if pool := d.work.pools[kind]; pool != nil {
+				pool.Close()
+			}
+		}
 		d.pool.Close()
 	}
 }
@@ -267,7 +293,7 @@ func (d *Database) Health(ctx context.Context) error {
 	if d == nil || d.pool == nil {
 		return errors.New("controlstate: database is not open")
 	}
-	if err := d.pool.Ping(ctx); err != nil {
+	if err := d.poolFor(servingDatabaseWork).Ping(ctx); err != nil {
 		return fmt.Errorf("controlstate: database health: %w", err)
 	}
 	return nil
@@ -279,7 +305,7 @@ func (d *Database) Readiness(ctx context.Context) error {
 	if err := d.Health(ctx); err != nil {
 		return err
 	}
-	return checkSchemaVersion(ctx, d.pool)
+	return checkSchemaVersion(ctx, d.poolFor(servingDatabaseWork))
 }
 
 // newer migrations must keep queries and row shapes used by older binaries valid.

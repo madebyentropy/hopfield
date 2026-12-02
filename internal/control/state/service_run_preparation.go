@@ -778,7 +778,7 @@ func (d *Database) HeartbeatServiceRun(ctx context.Context, serviceID, runID, to
 		return result, err
 	}
 	defer release()
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.poolFor(servingDatabaseWork).Begin(ctx)
 	if err != nil {
 		return result, err
 	}
@@ -925,7 +925,7 @@ func (d *Database) CloseServiceRun(ctx context.Context, serviceID, runID, token 
 		return err
 	}
 	defer release()
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.poolFor(finalizationDatabaseWork).Begin(ctx)
 	if err != nil {
 		return err
 	}

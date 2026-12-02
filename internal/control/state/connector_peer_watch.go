@@ -58,7 +58,7 @@ type watchBookmark struct {
 // reader does not confer it, and using a hint always requires another checked
 // operation. the caller owns the lifetime and rechecks of open subscriptions.
 func (d *Database) AuthorizeConnectorPeerWatch(ctx context.Context, serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
-	return d.authorizeConnectorPeerWatchWith(ctx, d.pool.BeginTx, serviceID, runID, number, token, now)
+	return d.authorizeConnectorPeerWatchWith(ctx, d.poolFor(servingDatabaseWork).BeginTx, serviceID, runID, number, token, now)
 }
 
 // AuthorizeConnectorPeerWatches borrows one connection for a bounded sequential
@@ -72,7 +72,7 @@ func (d *Database) AuthorizeConnectorPeerWatches(ctx context.Context, runs []con
 	if len(runs) == 0 {
 		return nil, nil
 	}
-	conn, err := d.pool.Acquire(ctx)
+	conn, err := d.poolFor(servingDatabaseWork).Acquire(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +193,7 @@ func (d *Database) CompareConnectorPeerWatchVersions(ctx context.Context, watche
 	acquire := func(phase string) (*pgxpool.Conn, error) {
 		detail.Phase = phase
 		begin := time.Now()
-		conn, err := d.pool.Acquire(ctx)
+		conn, err := d.poolFor(servingDatabaseWork).Acquire(ctx)
 		detail.Acquire += time.Since(begin)
 		return conn, err
 	}

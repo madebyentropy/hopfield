@@ -23,13 +23,15 @@ const (
 	MaxDatabaseDiagnosticBytes      = 64 << 10
 )
 
-// PoolStats returns an in-memory snapshot without acquiring a connection.
+// PoolStats returns the general pool's legacy snapshot without database I/O.
+// WorkPoolStats includes experimental reservations within the same total.
 func (d *Database) PoolStats() *pgxpool.Stat { return d.pool.Stat() }
 
 // DatabaseMetrics contains process-local state that is safe to collect on every
 // metrics scrape. it never acquires a database connection.
 type DatabaseMetrics struct {
 	Pool              *pgxpool.Stat
+	Pools             map[string]*pgxpool.Stat
 	ActiveOperations  []DatabaseOperation
 	OperationsOmitted int
 	Connections       map[string]DatabaseConnectionCounts
@@ -43,6 +45,7 @@ func (d *Database) Metrics(now time.Time) DatabaseMetrics {
 	result := DatabaseMetrics{}
 	if d.pool != nil {
 		result.Pool = d.pool.Stat()
+		result.Pools = d.WorkPoolStats()
 	}
 	result.ActiveOperations, result.OperationsOmitted = d.activity.snapshotWithOmitted(now)
 	result.Connections = d.connections.snapshot()

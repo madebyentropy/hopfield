@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/policy/ippolicy"
 	"github.com/madebyentropy/tnl/internal/security/visitortoken"
@@ -371,7 +372,14 @@ func (d *Database) IngestIngressServiceObservations(ctx context.Context, lease I
 	if err := validateObservationBatch(batch, now); err != nil {
 		return result, err
 	}
-	tx, err := d.pool.Begin(ctx)
+	if d.work.admission[reportingDatabaseWork] != nil {
+		release, err := d.admitPublication(ctx, observability.ControlAdmissionAudit, "ingress-audit", lease.IngressID)
+		if err != nil {
+			return result, err
+		}
+		defer release()
+	}
+	tx, err := d.poolFor(reportingDatabaseWork).Begin(ctx)
 	if err != nil {
 		return result, err
 	}

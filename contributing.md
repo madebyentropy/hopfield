@@ -111,6 +111,12 @@ Stage reports include client statement and exchange counts, pool acquisitions,
 and time waiting for and holding connections, including failed calls. These
 counts exclude work inside PostgreSQL triggers.
 
+For matched work-budget comparisons, add `WORK_POOLS=shared`, then
+`WORK_POOLS=reserved` to the same command. Both keep the same per-class work
+limits and total connections; only the latter assigns separate physical pools.
+`WORK_POOLS=legacy` is the default. Keep CPU, memory, history, workload and
+connection counts unchanged between runs.
+
 `POOLER=true` puts serving pools behind a digest-pinned PgBouncer in transaction
 mode, with a shared 45-backend limit per database and no reserve pool. Migrations
 and fixture checks use a separate direct connection. For the smaller race-enabled

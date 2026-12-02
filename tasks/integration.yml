@@ -55,9 +55,9 @@ tasks:
       - go -C tools/testharness run . --tnl-test-shard='{{.SHARD}}' postgres -- go test -race -v {{.FLAGS}} ./internal/control/state -run='{{.RUN}}' -count={{.COUNT}} -timeout=8m -args -tnl-test-tier=integration
 
   state:pooler:
-    desc: Check enrollment, audit, renewals, and turnover through disposable transaction-pooled PostgreSQL
+    desc: Check enrollment, reporting, reserved work capacity, and turnover through disposable transaction-pooled PostgreSQL
     vars:
-      RUN: '{{default "^TestIntegrationSharedPublisherReportingWorkflow" .RUN}}'
+      RUN: '{{default "^TestIntegration(SharedPublisherReportingWorkflow|WorkPools)" .RUN}}'
       COUNT: '{{default "1" .COUNT}}'
       FLAGS: '{{default "" .FLAGS}}'
     cmds:

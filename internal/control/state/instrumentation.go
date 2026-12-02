@@ -21,6 +21,11 @@ func (d *Database) PrometheusMetrics(now time.Time) observability.DatabaseSnapsh
 		Pool: local.Pool, OperationsOmitted: local.OperationsOmitted,
 		Connections: make(map[string]observability.DatabaseConnectionSnapshot, len(local.Connections)),
 	}
+	for _, name := range databaseWorkNames {
+		if pool := local.Pools[name]; pool != nil {
+			result.Pools = append(result.Pools, pool)
+		}
+	}
 	for purpose, counts := range local.Connections {
 		result.Connections[purpose] = observability.DatabaseConnectionSnapshot{
 			Open: counts.Open, Connecting: counts.Connecting, Opened: counts.Opened,

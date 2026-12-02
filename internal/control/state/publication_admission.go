@@ -138,5 +138,5 @@ func (d *Database) admitPublication(ctx context.Context, kind observability.Cont
 	}()
 	// fixed-size keys bound retained memory even for an invalid caller-supplied
 	// identifier. neither the key nor request values enter metrics or logs.
-	return d.publicationAdmission.acquire(ctx, sha256.Sum256([]byte(scope+"\x00"+id)))
+	return d.admissionFor(publicationDatabaseWork(kind)).acquire(ctx, sha256.Sum256([]byte(scope+"\x00"+id)))
 }

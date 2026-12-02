@@ -70,7 +70,7 @@ func (d *Database) IngestServiceRunObservations(ctx context.Context, serviceID, 
 }
 
 func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID string, digest []byte, number int64, batch serviceaudit.Batch, now time.Time, fresh bool) (result ServiceObservationResult, retErr error) {
-	conn, err := d.pool.Acquire(ctx)
+	conn, err := d.poolFor(reportingDatabaseWork).Acquire(ctx)
 	if err != nil {
 		return result, err
 	}
