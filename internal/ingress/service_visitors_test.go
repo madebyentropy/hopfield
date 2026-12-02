@@ -149,3 +149,56 @@ func TestVisitorGroupConcurrentReleaseExpiryAndClose(t *testing.T) {
 		t.Fatal("shutdown retained visitors")
 	}
 }
+
+func TestVisitorHeapReordersRenewedDeadlinesWithoutStaleEntries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		_, lease, snapshot := runAliasSnapshot(t, 2)
+		snapshot.Runs[0].AliasDnsUntil = new(time.Now().Add(4 * time.Second))
+		snapshot.Runs[1].AliasDnsUntil = new(time.Now().Add(3 * time.Second))
+		r := NewServiceRouting()
+		defer r.Close()
+		if err := r.apply(time.Now(), lease, snapshot); err != nil {
+			t.Fatal(err)
+		}
+		stops := [2]atomic.Int32{}
+		for i := range 2 {
+			route := r.lookup(*snapshot.Runs[i].RunHostname, 443, lease, time.Now())[0]
+			release, err := r.bind(route, netip.MustParseAddr("192.0.2.4"), func() { stops[i].Add(1) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
+		}
+		time.Sleep(time.Millisecond)
+		snapshot.ObservedAt = time.Now()
+		snapshot.Runs[0].AliasDnsUntil = new(time.Now().Add(time.Second))
+		snapshot.Runs[1].AliasDnsUntil = new(time.Now().Add(5 * time.Second))
+		if err := r.apply(time.Now(), lease, snapshot); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(time.Second)
+		synctest.Wait()
+		if stops[0].Load() != 1 || stops[1].Load() != 0 {
+			t.Fatal("heap did not follow shortened deadline")
+		}
+		route := r.lookup(*snapshot.Runs[1].RunHostname, 443, lease, time.Now())[0]
+		for range 10000 {
+			release, err := r.bind(route, netip.MustParseAddr("192.0.2.4"), func() {})
+			if err != nil {
+				t.Fatal(err)
+			}
+			release()
+		}
+		r.mu.Lock()
+		entries, groups := len(r.expiries), len(r.visitorGroups)
+		r.mu.Unlock()
+		if entries != 1 || groups != 1 {
+			t.Fatal("churn accumulated stale expiry entries", entries, groups)
+		}
+		time.Sleep(4 * time.Second)
+		synctest.Wait()
+		if stops[1].Load() != 1 {
+			t.Fatal("extended deadline did not expire")
+		}
+	})
+}
