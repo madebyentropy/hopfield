@@ -196,7 +196,16 @@ func NormalizeProjectConfiguration(input ProjectConfiguration) (ProjectConfigura
 
 func appliedProjectContext(team, key string) string { return "applied-project/" + team + "/" + key }
 
-func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProjectConfigurationRequest) (result AppliedProjectConfiguration, retErr error) {
+func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProjectConfigurationRequest) (AppliedProjectConfiguration, error) {
+	clock := newAuthorizationClock(r.Now)
+	return retryWorkloadPolicyApply(ctx, func() (AppliedProjectConfiguration, error) {
+		return d.applyProjectConfigurationAttempt(ctx, r, clock)
+	})
+}
+
+// each attempt normalizes a fresh copy of caller intent. resolved domain defaults,
+// signed assertion consumption, and mutation times never leak across rollbacks.
+func (d *Database) applyProjectConfigurationAttempt(ctx context.Context, r ApplyProjectConfigurationRequest, clock authorizationClock) (result AppliedProjectConfiguration, retErr error) {
 	if r.Source != nil {
 		identity, err := r.Source.Identity()
 		if err != nil {
@@ -236,16 +245,26 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 			return result, ErrProjectConfigurationInvalid
 		}
 	}
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "apply project configuration", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, r.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, r.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
 	}
-	if err = serviceManager(ctx, tx, r.TeamID, r.ActorID); err != nil {
+	member, err := serviceMembershipUnderTeamGuard(ctx, tx, r.TeamID, r.ActorID, clock)
+	if err != nil {
+		return result, err
+	}
+	if err = member.requireAdministrator(ctx); err != nil {
+		return result, err
+	}
+	commit := func() error {
+		return finishServiceCreation(ctx, tx, r.TeamID, r.ActorID, member, nil, clock)
+	}
+	if err = lockProjectSource(ctx, tx, r.TeamID, r.ProjectKey); err != nil {
 		return result, err
 	}
 	if r.SourceFingerprint == "" {
@@ -321,7 +340,7 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 		if err != nil {
 			return result, err
 		}
-		return result, tx.Commit(ctx)
+		return result, commit()
 	}
 	record, err := d.openAppliedProjectRecord(row)
 	if err != nil {
@@ -367,7 +386,7 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 		if err != nil {
 			return result, err
 		}
-		return result, tx.Commit(ctx)
+		return result, commit()
 	}
 	if row.Revision != r.ExpectedRevision {
 		return result, ErrProjectConfigurationStale
@@ -375,6 +394,23 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 	next := row.Revision + 1
 	if err = lockAppliedProjectPublications(ctx, tx, r.TeamID, r.ProjectKey); err != nil {
 		return result, err
+	}
+	if c.Settings != nil {
+		namespace := ""
+		for _, deployment := range deployments {
+			if deployment.Name == r.Deployment {
+				namespace = deployment.Namespace
+			}
+		}
+		if namespace == "" {
+			namespace, err = d.deploymentNamespaceName(ctx, tx, r.TeamID, row.ProjectLabel, c.Settings.DomainID, r.Deployment)
+			if err != nil {
+				return result, err
+			}
+		}
+		if err = lockDeploymentConfigurationNames(ctx, tx, namespace, c); err != nil {
+			return result, err
+		}
 	}
 	// live serving snapshots protect remote bindings, including runtime-created
 	// siblings. local desired input protects deferred local bindings. deleted
@@ -401,6 +437,10 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 				return result, ErrProjectManaged
 			}
 		}
+	}
+	workloadSessions, err := lockWorkloadPolicySessions(ctx, tx, r.TeamID, r.ProjectKey)
+	if err != nil {
+		return result, err
 	}
 	for _, name := range sortedProjectKeys(r.ServiceDeclarations) {
 		var conflict bool
@@ -583,7 +623,7 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 	if err != nil {
 		return result, err
 	}
-	if err = reconcileWorkloadPolicies(ctx, tx, r, ProjectConfiguration{Workloads: policies}); err != nil {
+	if err = reconcileWorkloadPolicies(ctx, tx, r, ProjectConfiguration{Workloads: policies}, workloadSessions); err != nil {
 		return result, err
 	}
 	data, err := json.Marshal(record)
@@ -613,7 +653,7 @@ func (d *Database) ApplyProjectConfiguration(ctx context.Context, r ApplyProject
 	if err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commit()
 }
 
 func sortedProjectKeys[V any](m map[string]V) []string {

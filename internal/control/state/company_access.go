@@ -236,30 +236,80 @@ func (d *Database) ProvisionCompanyEligibility(ctx context.Context, token string
 		return err
 	}
 	digest := sha256.Sum256(raw)
+	clock := newAuthorizationClock(now)
+	// a changed classification restarts before taking any child locks in a
+	// stronger mode. never upgrade a shared team guard in place.
+	for range 3 {
+		err = d.provisionCompanyEligibility(ctx, token, r, digest, clock)
+		if err != errAuthorityScopeChanged {
+			return err
+		}
+	}
+	return ErrAuthorityConflict
+}
+
+var errAuthorityScopeChanged = errors.New("controlstate: authority scope changed")
+
+func companyEligibilityRefresh(previous controlstatedb.ControlCompanyEligibility, c controlstatedb.ControlIdentityConnection, r ProvisionCompanyEligibilityRequest, now time.Time) bool {
+	return previous.IdentityID != "" && previous.Subject == r.Subject && previous.ConnectionRevision == c.Revision && previous.Eligible == r.Eligible &&
+		(!r.Eligible || previous.ValidUntil.Time.After(now) && !r.ValidUntil.Before(previous.ValidUntil.Time))
+}
+
+func (d *Database) provisionCompanyEligibility(ctx context.Context, token string, r ProvisionCompanyEligibilityRequest, digest [32]byte, clock authorizationClock) (retErr error) {
+	now := clock.current()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "provision company eligibility", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, r.TeamID); err != nil {
+	candidate, err := q.GetIdentityConnection(ctx, controlstatedb.GetIdentityConnectionParams{TeamID: r.TeamID, ID: r.IdentityConnectionID})
+	if err != nil {
 		return publisherLookupError(err, ErrAuthorityAccess)
 	}
-	c, err := q.LockIdentityConnection(ctx, controlstatedb.LockIdentityConnectionParams{TeamID: r.TeamID, ID: r.IdentityConnectionID})
+	before, err := q.GetCompanyEligibility(ctx, controlstatedb.GetCompanyEligibilityParams{IdentityConnectionID: candidate.ID, IdentityID: r.IdentityID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return err
+	}
+	routine := candidate.State == "pending" || companyEligibilityRefresh(before, candidate, r, now)
+	if routine && r.Eligible && companyConnectionFromRow(candidate).automaticallyAdmits() {
+		history, err := q.HasTeamMembershipHistory(ctx, controlstatedb.HasTeamMembershipHistoryParams{TeamID: r.TeamID, IdentityID: r.IdentityID})
+		if err != nil {
+			return err
+		}
+		routine = history
+	}
+	guard := q.LockLocalTeamForMutation
+	if routine {
+		guard = q.LockLocalTeamForSession
+	}
+	if _, err = guard(ctx, r.TeamID); err != nil {
+		return publisherLookupError(err, ErrAuthorityAccess)
+	}
+	if err = q.LockCompanyEligibilitySubject(ctx, controlstatedb.LockCompanyEligibilitySubjectParams{ConnectionID: r.IdentityConnectionID, IdentityID: r.IdentityID}); err != nil {
+		return err
+	}
+	c, err := q.ObserveIdentityConnection(ctx, controlstatedb.ObserveIdentityConnectionParams{TeamID: r.TeamID, ID: r.IdentityConnectionID})
 	if err != nil {
 		return publisherLookupError(err, ErrAuthorityAccess)
 	}
 	actual := sha256.Sum256([]byte(token))
 	connection := companyConnectionFromRow(c)
-	if token == "" || subtle.ConstantTimeCompare(actual[:], c.ProvisioningDigest) != 1 || !connection.acceptsProvisioning(now) {
+	if token == "" || subtle.ConstantTimeCompare(actual[:], c.ProvisioningDigest) != 1 || !connection.acceptsProvisioning(clock.current()) || !r.ValidUntil.After(clock.current()) {
 		return ErrAuthorityAccess
 	}
 	if c.Revision != r.ConnectionRevision {
 		return ErrAuthorityConflict
 	}
 	previous, err := q.GetCompanyEligibility(ctx, controlstatedb.GetCompanyEligibilityParams{IdentityConnectionID: c.ID, IdentityID: r.IdentityID})
-	unchangedAuthorization := err == nil && previous.ConnectionRevision == c.Revision && previous.Eligible == r.Eligible &&
-		(!r.Eligible || previous.ValidUntil.Time.After(now) && !r.ValidUntil.Before(previous.ValidUntil.Time))
+	unchangedAuthorization := err == nil && companyEligibilityRefresh(previous, c, r, clock.current())
+	var freshUntil time.Time
+	if routine && unchangedAuthorization && r.Eligible && connection.state == identityConnectionActive {
+		freshUntil = previous.ValidUntil.Time
+	}
+	if routine && connection.state != identityConnectionPending && !unchangedAuthorization {
+		return errAuthorityScopeChanged
+	}
 	if err == nil {
 		if previous.Subject != r.Subject {
 			return ErrAuthorityConflict
@@ -268,7 +318,7 @@ func (d *Database) ProvisionCompanyEligibility(ctx context.Context, token string
 			if !bytes.Equal(previous.RequestDigest, digest[:]) {
 				return ErrAuthorityIdempotency
 			}
-			return tx.Commit(ctx)
+			return commitCompanyProvisioning(ctx, tx, q, c, r.ValidUntil, freshUntil, clock)
 		}
 		if previous.Revision > r.Revision {
 			return ErrAuthorityConflict
@@ -289,6 +339,9 @@ func (d *Database) ProvisionCompanyEligibility(ctx context.Context, token string
 		return err
 	}
 	if member == "" && r.Eligible && connection.automaticallyAdmits() {
+		if routine {
+			return errAuthorityScopeChanged
+		}
 		unchangedAuthorization = false
 		if !validTeamMemberSlug(r.MemberSlug, d.managedURLMode) {
 			return ErrMemberSlugRequired
@@ -302,7 +355,7 @@ func (d *Database) ProvisionCompanyEligibility(ctx context.Context, token string
 	}
 	details := companyAccessAuditDetails{ConnectionRevision: c.Revision, EligibilityRevision: r.Revision, Eligible: &r.Eligible, ValidUntil: &r.ValidUntil}
 	if connection.state == identityConnectionPending {
-		return tx.Commit(ctx)
+		return commitCompanyProvisioning(ctx, tx, q, c, r.ValidUntil, freshUntil, clock)
 	}
 	if unchangedAuthorization {
 		// extending already-current eligibility does not disconnect healthy
@@ -318,10 +371,23 @@ func (d *Database) ProvisionCompanyEligibility(ctx context.Context, token string
 		if err = q.InsertCompanyAccessAudit(ctx, controlstatedb.InsertCompanyAccessAuditParams{TeamID: r.TeamID, IdentityConnectionID: text(c.ID), TargetIdentityID: text(r.IdentityID), Operation: "eligibility.refresh", Revision: revision, Now: timestamptz(now), Details: string(encoded)}); err != nil {
 			return err
 		}
-		return tx.Commit(ctx)
+		return commitCompanyProvisioning(ctx, tx, q, c, r.ValidUntil, freshUntil, clock)
 	}
 	if err = companyPolicyChanged(ctx, tx, q, r.TeamID, c.ID, "", r.IdentityID, "eligibility.update", details, now); err != nil {
 		return err
+	}
+	return commitCompanyProvisioning(ctx, tx, q, c, r.ValidUntil, freshUntil, clock)
+}
+
+func commitCompanyProvisioning(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, c controlstatedb.ControlIdentityConnection, validUntil, freshUntil time.Time, clock authorizationClock) error {
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if !companyConnectionFromRow(c).acceptsProvisioning(clock.current()) || !validUntil.After(clock.current()) {
+		return ErrAuthorityAccess
+	}
+	if !freshUntil.IsZero() && !freshUntil.After(clock.current()) {
+		return errAuthorityScopeChanged
 	}
 	return tx.Commit(ctx)
 }
@@ -464,6 +530,20 @@ func companyPolicyChanged(ctx context.Context, tx pgx.Tx, q *controlstatedb.Quer
 	// eligibility changes invalidate browser/visitor policy through the team
 	// revision and close only publications whose explicit subject is inactive.
 	return closeInactiveCompanySubjects(ctx, tx, q, team, now)
+}
+
+// pending decisions retain their audit without fabricating a live authority
+// change or scanning unrelated publications.
+func companyDecisionRecorded(ctx context.Context, q *controlstatedb.Queries, team, connection, actor, identity, operation string, details companyAccessAuditDetails, now time.Time) error {
+	encoded, err := json.Marshal(details)
+	if err != nil {
+		return err
+	}
+	revision, err := q.GetVisitorPolicyRevision(ctx, team)
+	if err != nil {
+		return err
+	}
+	return q.InsertCompanyAccessAudit(ctx, controlstatedb.InsertCompanyAccessAuditParams{TeamID: team, IdentityConnectionID: nullableText(connection), ActorIdentityID: nullableText(actor), TargetIdentityID: nullableText(identity), Operation: operation, Revision: revision, Now: timestamptz(now), Details: string(encoded)})
 }
 
 func closeInactiveCompanySubjects(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, team string, now time.Time) error {

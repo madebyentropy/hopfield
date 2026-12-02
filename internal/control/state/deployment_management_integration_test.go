@@ -542,6 +542,24 @@ func TestIntegrationDeploymentManagementCombinedIdentityLockOrder(t *testing.T) 
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	// an unused publication grant is not an affected deployment parent.
+	unrelated, err := d.pool.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackTestTransaction(t, unrelated)
+	if _, err := controlstatedb.New(unrelated).LockService(ctx, production.Services["web"].ID); err != nil {
+		t.Fatal(err)
+	}
+	customer, err = d.UpdateDeployment(ctx, UpdateDeploymentRequest{DeploymentScope: scope, Selector: customer.ID,
+		ExpectedRevision: customer.Revision, Targets: map[string]DeploymentTarget{"db": {Address: "independent.internal:5432"}}, Now: now})
+	if err != nil {
+		t.Fatal("an unused publication grant blocked an independent deployment update", err)
+	}
+	if err := unrelated.Rollback(ctx); err != nil {
+		t.Fatal(err)
+	}
 	workers := newIntegrationWorkers(t, cancel)
 	defer workers.stop()
 	gate, err := d.pool.Begin(ctx)
@@ -550,7 +568,7 @@ func TestIntegrationDeploymentManagementCombinedIdentityLockOrder(t *testing.T) 
 	}
 	defer rollbackTestTransaction(t, gate)
 	q := controlstatedb.New(gate)
-	if _, err = q.LockService(ctx, production.Services["web"].ID); err != nil {
+	if _, err = q.LockService(ctx, customer.Services["db"].ID); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan error, 1)
@@ -558,7 +576,7 @@ func TestIntegrationDeploymentManagementCombinedIdentityLockOrder(t *testing.T) 
 		_, err := d.UpdateDeployment(ctx, UpdateDeploymentRequest{DeploymentScope: scope, Selector: customer.ID, ExpectedRevision: customer.Revision, Targets: map[string]DeploymentTarget{"db": {Address: "changed.internal:5432"}}, Now: now})
 		done <- err
 	})
-	// model a publication worker that holds its parent, then needs its identity.
+	// model a publication worker that holds an affected parent, then needs its identity.
 	// management must not hold that identity while waiting for its service.
 	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
 	if _, err = q.LockPublisherIdentity(ctx, credential.ClientID); err != nil {

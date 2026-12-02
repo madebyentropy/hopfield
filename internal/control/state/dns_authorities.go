@@ -106,17 +106,71 @@ func (d *Database) SaveDNSAuthorityWork(
 	if err := d.requireOpen(); err != nil {
 		return DNSAuthorityWork{}, err
 	}
+	clock := newAuthorizationClock(now)
+	for range 3 {
+		result, err := d.saveDNSAuthorityWork(ctx, work, clock)
+		if err != errAuthorityScopeChanged {
+			return result, err
+		}
+	}
+	return DNSAuthorityWork{}, ErrDNSAuthorityWorkStale
+}
+
+func (d *Database) saveDNSAuthorityWork(ctx context.Context, work DNSAuthorityWork, clock authorizationClock) (result DNSAuthorityWork, retErr error) {
+	now := clock.current()
 	tx, err := d.pool.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.ReadCommitted})
 	if err != nil {
 		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: begin transaction: %w", err)
 	}
 	defer rollback(ctx, tx, "save DNS authority work", &retErr)()
 	queries := controlstatedb.New(tx)
-	if err := queries.LockDNSAuthorityLocalTeam(ctx, text(work.Reference)); err != nil {
+	before, err := queries.GetDNSAuthorityLocalScope(ctx, text(work.Reference))
+	if err != nil {
+		return DNSAuthorityWork{}, err
+	}
+	scope := controlstatedb.DNSAuthorityLocalMutationRequiredParams{AuthorityReference: text(work.Reference), State: string(work.State)}
+	writer, err := queries.DNSAuthorityLocalMutationRequired(ctx, scope)
+	if err != nil {
+		return DNSAuthorityWork{}, err
+	}
+	guard := queries.ObserveDNSAuthorityLocalTeam
+	if writer {
+		guard = queries.LockDNSAuthorityLocalTeam
+	}
+	if err := guard(ctx, text(work.Reference)); err != nil {
 		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: lock local team: %w", err)
 	}
-	if err := queries.LockDNSAuthorityLocalDomain(ctx, text(work.Reference)); err != nil {
-		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: lock local domain: %w", err)
+	after, err := queries.GetDNSAuthorityLocalScope(ctx, text(work.Reference))
+	if err != nil {
+		return DNSAuthorityWork{}, err
+	}
+	if !slices.Equal(before, after) {
+		return DNSAuthorityWork{}, errAuthorityScopeChanged
+	}
+	required, err := queries.DNSAuthorityLocalMutationRequired(ctx, scope)
+	if err != nil {
+		return DNSAuthorityWork{}, err
+	}
+	if !writer && required {
+		return DNSAuthorityWork{}, errAuthorityScopeChanged
+	}
+	if writer {
+		if err := queries.LockDNSAuthorityLocalDomain(ctx, text(work.Reference)); err != nil {
+			return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: lock local domain: %w", err)
+		}
+	}
+	current, err := queries.LockDNSAuthority(ctx, work.Reference)
+	if err != nil {
+		return DNSAuthorityWork{}, publisherLookupError(err, ErrDNSAuthorityWorkStale)
+	}
+	if current.WorkOwner.String != work.WorkerID || current.WorkEpoch != int64(work.WorkEpoch) || current.WorkRevision != int64(work.WorkRevision) {
+		return DNSAuthorityWork{}, ErrDNSAuthorityWorkStale
+	}
+	// keep the durable claim/lease deadlines, including time spent waiting for
+	// the authority row and final change publication.
+	work.WorkExpiresAt, work.ClaimExpiresAt = current.WorkExpiresAt.Time, current.ClaimExpiresAt.Time
+	if !dnsAuthorityWorkCurrent(work, clock.current()) {
+		return DNSAuthorityWork{}, ErrDNSAuthorityWorkStale
 	}
 	var verifiedAt *time.Time
 	if !work.ClaimProofVerifiedAt.IsZero() {
@@ -125,7 +179,7 @@ func (d *Database) SaveDNSAuthorityWork(
 	row, err := queries.SaveDNSAuthorityWork(ctx, controlstatedb.SaveDNSAuthorityWorkParams{
 		ProviderZoneID: nullableText(work.ProviderZoneID), State: string(work.State), Nameservers: slices.Clone(work.Nameservers),
 		ClaimProofVerifiedAt: nullableTime(verifiedAt),
-		AvailableAt:          timestamptz(work.AvailableAt), LastError: nullableText(work.LastError), CompletedAt: timestamptz(now),
+		AvailableAt:          timestamptz(work.AvailableAt), LastError: nullableText(work.LastError), CompletedAt: timestamptz(clock.current()),
 		AuthorityReference: work.Reference, WorkOwner: text(work.WorkerID), WorkEpoch: positive(work.WorkEpoch),
 		ExpectedWorkRevision: positive(work.WorkRevision),
 	})
@@ -135,13 +189,15 @@ func (d *Database) SaveDNSAuthorityWork(
 	if err != nil {
 		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: %w", err)
 	}
-	localDomain, err := queries.UpdateLocalDomainForDNSAuthority(ctx, controlstatedb.UpdateLocalDomainForDNSAuthorityParams{
-		State: string(work.State), UpdatedAt: timestamptz(now), AuthorityReference: text(work.Reference),
-	})
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: update local domain: %w", err)
+	if writer {
+		_, err := queries.UpdateLocalDomainForDNSAuthority(ctx, controlstatedb.UpdateLocalDomainForDNSAuthorityParams{
+			State: string(work.State), UpdatedAt: timestamptz(now), AuthorityReference: text(work.Reference),
+		})
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: update local domain: %w", err)
+		}
 	}
-	if err == nil && work.State == DNSAuthorityReady && localDomain.MakeDefaultWhenReady {
+	if writer && work.State == DNSAuthorityReady {
 		revision, revisionErr := queries.SetDNSReadyDomainDefault(ctx, controlstatedb.SetDNSReadyDomainDefaultParams{
 			UpdatedAt: timestamptz(now), AuthorityReference: text(work.Reference),
 		})
@@ -160,10 +216,20 @@ func (d *Database) SaveDNSAuthorityWork(
 	if err != nil {
 		return DNSAuthorityWork{}, err
 	}
+	if err := queries.FlushChangePublications(ctx); err != nil {
+		return DNSAuthorityWork{}, err
+	}
+	if !dnsAuthorityWorkCurrent(work, clock.current()) {
+		return DNSAuthorityWork{}, ErrDNSAuthorityWorkStale
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return DNSAuthorityWork{}, fmt.Errorf("controlstate: save DNS authority work: commit: %w", err)
 	}
 	return result, nil
+}
+
+func dnsAuthorityWorkCurrent(work DNSAuthorityWork, now time.Time) bool {
+	return work.WorkExpiresAt.After(now) && (work.State != DNSAuthorityReady || work.ClaimExpiresAt.IsZero() || work.ClaimExpiresAt.After(now))
 }
 
 func (d *Database) DNSAuthorityReleaseReady(ctx context.Context, domainID string, now time.Time) (bool, error) {

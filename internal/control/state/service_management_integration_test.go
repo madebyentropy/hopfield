@@ -201,7 +201,9 @@ func TestIntegrationServiceManagementMissingAndConflictingProvenance(t *testing.
 				t.Fatal(err)
 			}
 			defer rollbackTestTransaction(t, tx)
-			if _, err := tx.Exec(t.Context(), test.query, test.args...); err != nil {
+			if test.name == "different member" {
+				writeCorruptTestNamespaceMembership(t, t.Context(), tx, f.local.Endpoint.Hostname, f.unrelated.ID)
+			} else if _, err := tx.Exec(t.Context(), test.query, test.args...); err != nil {
 				t.Fatal(err)
 			}
 			member, err := serviceMembershipForActor(t.Context(), tx, f.team, f.member.IdentityID, f.now)

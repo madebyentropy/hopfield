@@ -47,23 +47,15 @@ func TestIntegrationRouteCreationDoesNotDeadlockSessionCreation(t *testing.T) {
 			ServicePlacement{}, now, ServiceMetadata{}, &ProjectServiceConfiguration{Target: "localhost:3000"})
 		creatorDone <- err
 	})
-	// the same team guard serializes creation without an identity FK cycle.
-	waitForPostgresBlock(t, ctx, database, sessionPID, creatorDone)
+	// unrelated creation shares authority and completes while preparation waits.
+	if blocked := observePublisherVisitorPolicyProgress(t, ctx, database, sessionPID, creatorDone); blocked != "" {
+		t.Fatal("sibling creation queued behind another service's preparation", blocked)
+	}
 	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	for name, done := range map[string]<-chan error{"session": sessionDone, "creator": creatorDone} {
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Errorf("%s failed under concurrent route creation: %v", name, err)
-			}
-		case <-ctx.Done():
-			t.Fatal(ctx.Err())
-		}
-	}
-	if t.Failed() {
-		return
+	if err := awaitIntegrationResult(t, ctx, sessionDone); err != nil {
+		t.Fatal("preparation failed under concurrent service creation", err)
 	}
 	if session.ServiceID != f.service.ID || session.RunNumber != 2 || sibling.ID == f.service.ID || sibling.Name != "sibling" {
 		t.Fatal("concurrent operations did not preserve separate service identities")

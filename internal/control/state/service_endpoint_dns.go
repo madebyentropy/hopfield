@@ -22,6 +22,9 @@ type serviceEndpoint struct {
 }
 
 func reconcileServiceEndpoint(ctx context.Context, tx pgx.Tx, endpoint serviceEndpoint, now time.Time) error {
+	if err := lockServiceClaimNames(ctx, tx, endpoint.Hostname); err != nil {
+		return err
+	}
 	if err := retireServiceEndpoints(ctx, tx, endpoint.ServiceID, endpoint.Hostname, now); err != nil {
 		return err
 	}

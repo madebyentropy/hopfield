@@ -25,7 +25,7 @@ INSERT INTO control.service_creation_requests(created_by_identity_id,idempotency
 VALUES(sqlc.arg(created_by_identity_id),sqlc.arg(idempotency_key),sqlc.arg(service_id),sqlc.arg(request_digest),sqlc.arg(created_at));
 
 -- name: ListServiceReservationCandidates :many
--- current exact namespace authority is checked under the team guard before this
+-- shared team authority and the exact service-name reservation precede this
 -- bounded point selection; it is never an administrator inventory fallback.
 SELECT * FROM control.services
 WHERE team_id=sqlc.arg(team_id) AND deleted_at IS NULL

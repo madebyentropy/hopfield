@@ -182,6 +182,9 @@ func claimServiceSourceHostname(ctx context.Context, tx pgx.Tx, hostname, domain
 	if owner.scope != NamespaceScopeMember && owner.scope != NamespaceScopeShared || owner.key == "" {
 		return ErrServiceAccess
 	}
+	if err := lockServiceClaimNames(ctx, tx, hostname); err != nil {
+		return err
+	}
 	var conflict bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.service_namespace_claims
 	    WHERE ($1=namespace OR right($1,length(namespace)+1)='.'||namespace OR right(namespace,length($1)+1)='.'||$1)

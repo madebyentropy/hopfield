@@ -32,6 +32,7 @@ type AddPreviewServiceRequest struct {
 }
 
 func (d *Database) CreatePreview(ctx context.Context, teamID, identityID, key string, now time.Time) (result Preview, retErr error) {
+	clock := newAuthorizationClock(now)
 	if teamID == "" || identityID == "" || key == "" || len(key) > 128 {
 		return result, ErrPreviewAccess
 	}
@@ -41,10 +42,11 @@ func (d *Database) CreatePreview(ctx context.Context, teamID, identityID, key st
 	}
 	defer rollback(ctx, tx, "create preview", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, teamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, teamID); err != nil {
 		return result, publisherLookupError(err, ErrPreviewAccess)
 	}
-	if _, err = serviceMembershipForActor(ctx, tx, teamID, identityID, now); err != nil {
+	member, err := serviceMembershipForActor(ctx, tx, teamID, identityID, clock.current())
+	if err != nil {
 		return result, err
 	}
 	id, err := opaqueid.New(opaqueid.PreviewPrefix)
@@ -57,7 +59,7 @@ func (d *Database) CreatePreview(ctx context.Context, teamID, identityID, key st
 	if err != nil {
 		return result, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitServiceMembership(ctx, tx, teamID, identityID, member, clock); err != nil {
 		return result, err
 	}
 	return d.GetPreview(ctx, row.ID)
@@ -88,6 +90,7 @@ func (d *Database) GetPreview(ctx context.Context, id string) (Preview, error) {
 }
 
 func (d *Database) AddPreviewService(ctx context.Context, request AddPreviewServiceRequest, now time.Time) (result Preview, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(request.PreviewID, opaqueid.PreviewPrefix) ||
 		!opaqueid.Valid(request.ServiceID, opaqueid.ServicePrefix) || request.IdentityID == "" || request.TeamID == "" {
 		return result, ErrPreviewAccess
@@ -98,10 +101,10 @@ func (d *Database) AddPreviewService(ctx context.Context, request AddPreviewServ
 	}
 	defer rollback(ctx, tx, "add preview service", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, request.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, request.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrPreviewAccess)
 	}
-	member, err := serviceMembershipForActor(ctx, tx, request.TeamID, request.IdentityID, now)
+	member, err := serviceMembershipForActor(ctx, tx, request.TeamID, request.IdentityID, clock.current())
 	if err != nil {
 		return result, err
 	}
@@ -134,7 +137,7 @@ func (d *Database) AddPreviewService(ctx context.Context, request AddPreviewServ
 	}); err != nil {
 		return result, publisherLookupError(err, ErrPreviewStale)
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitServiceMembership(ctx, tx, request.TeamID, request.IdentityID, member, clock); err != nil {
 		return result, err
 	}
 	return d.GetPreview(ctx, group.ID)

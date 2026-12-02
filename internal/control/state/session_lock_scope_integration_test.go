@@ -247,14 +247,23 @@ func TestIntegrationAuthorityMutationProgressesDuringRunRetries(t *testing.T) {
 				}
 				mutated <- err
 			})
-			// observe the writer queued behind a real retry before allowing any
-			// reader to commit and race for the next shared admission.
-			waitForPostgresBlock(t, ctx, f.database, retryPID, mutated)
+			if operation == "role" {
+				// authority changes exclude queued readers before another
+				// shared admission can race the writer.
+				waitForPostgresBlock(t, ctx, f.database, retryPID, mutated)
+			} else {
+				// deleting another service must finish with the retry gate held.
+				if err := awaitIntegrationResult(t, ctx, mutated); err != nil {
+					t.Fatalf("sibling deletion failed during blocked retries: %v", err)
+				}
+			}
 			if err := gate.Commit(ctx); err != nil {
 				t.Fatal(err)
 			}
-			if err := awaitIntegrationResult(t, ctx, mutated); err != nil {
-				t.Fatalf("%s failed after %d retries: %v", operation, retries.Load(), err)
+			if operation == "role" {
+				if err := awaitIntegrationResult(t, ctx, mutated); err != nil {
+					t.Fatalf("%s failed after %d retries: %v", operation, retries.Load(), err)
+				}
 			}
 			// finish in-flight operations under their original context before
 			// cancellation can turn successful cleanup into a rollback failure.

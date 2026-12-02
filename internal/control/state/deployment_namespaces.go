@@ -45,37 +45,13 @@ func (d *Database) ensureDeploymentNamespace(ctx context.Context, tx pgx.Tx, r A
 			return ErrProjectManaged
 		}
 	} else {
-		q := controlstatedb.New(tx)
-		domain, err := q.GetPublisherDomain(ctx, controlstatedb.GetPublisherDomainParams{ID: settings.DomainID, TeamID: text(r.TeamID)})
+		var err error
+		namespace, err = d.deploymentNamespaceName(ctx, tx, r.TeamID, projectLabel, settings.DomainID, namespaceLabel)
 		if err != nil {
-			return publisherLookupError(err, ErrProjectConfigurationInvalid)
-		}
-		var label, teamName, teamKind string
-		if err = tx.QueryRow(ctx, `SELECT managed_label,display_name,kind FROM control.teams WHERE id=$1`, r.TeamID).Scan(&label, &teamName, &teamKind); err != nil {
 			return err
 		}
-		if d.managedURLMode != naming.ManagedURLModeGenerated && (domain.Kind == "custom" || domain.Kind == "managed" && teamKind == "organization") {
-			reserved, err := q.TeamMemberSlugReserved(ctx, controlstatedb.TeamMemberSlugReservedParams{TeamID: r.TeamID, Label: projectLabel})
-			if err != nil {
-				return err
-			}
-			if reserved {
-				return ErrServiceConflict
-			}
-		}
-		owner := domain.CanonicalDomain
-		if domain.Kind == "managed" {
-			if d.managedURLMode == naming.ManagedURLModeSimple {
-				label = teamName
-			}
-			owner = label + "." + owner
-		}
-		if d.managedURLMode == naming.ManagedURLModeGenerated {
-			owner = "deploy." + owner
-		}
-		namespace, err = naming.DeploymentNamespace(namespaceLabel, projectLabel, owner)
-		if err != nil {
-			return ErrProjectConfigurationInvalid
+		if err = lockServiceClaimNames(ctx, tx, namespace); err != nil {
+			return err
 		}
 		var conflict bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.service_endpoints
@@ -114,7 +90,59 @@ func (d *Database) ensureDeploymentNamespace(ctx context.Context, tx pgx.Tx, r A
 	return claimDeploymentName(ctx, tx, r.TeamID, r.ProjectKey, name, deploymentID, r.Now)
 }
 
+func (d *Database) deploymentNamespaceName(ctx context.Context, tx pgx.Tx, team, projectLabel, domainID, namespaceLabel string) (string, error) {
+	q := controlstatedb.New(tx)
+	domain, err := q.GetPublisherDomain(ctx, controlstatedb.GetPublisherDomainParams{ID: domainID, TeamID: text(team)})
+	if err != nil {
+		return "", publisherLookupError(err, ErrProjectConfigurationInvalid)
+	}
+	var label, teamName, teamKind string
+	if err = tx.QueryRow(ctx, `SELECT managed_label,display_name,kind FROM control.teams WHERE id=$1`, team).Scan(&label, &teamName, &teamKind); err != nil {
+		return "", err
+	}
+	if d.managedURLMode != naming.ManagedURLModeGenerated && (domain.Kind == "custom" || domain.Kind == "managed" && teamKind == "organization") {
+		reserved, err := q.TeamMemberSlugReserved(ctx, controlstatedb.TeamMemberSlugReservedParams{TeamID: team, Label: projectLabel})
+		if err != nil {
+			return "", err
+		}
+		if reserved {
+			return "", ErrServiceConflict
+		}
+	}
+	owner := domain.CanonicalDomain
+	if domain.Kind == "managed" {
+		if d.managedURLMode == naming.ManagedURLModeSimple {
+			label = teamName
+		}
+		owner = label + "." + owner
+	}
+	if d.managedURLMode == naming.ManagedURLModeGenerated {
+		owner = "deploy." + owner
+	}
+	namespace, err := naming.DeploymentNamespace(namespaceLabel, projectLabel, owner)
+	if err != nil {
+		return "", ErrProjectConfigurationInvalid
+	}
+	return namespace, nil
+}
+
+// acquire a batch's full name set before its first claim. a later service may
+// request a certificate parent above an earlier endpoint, so per-service sorting
+// alone would leave an ancestor upgrade deadlock across different projects.
+func lockDeploymentConfigurationNames(ctx context.Context, tx pgx.Tx, namespace string, c ProjectConfiguration, additional ...string) error {
+	names := append([]string{namespace}, additional...)
+	for _, service := range c.Services {
+		names = append(names, service.Hostname, service.CertificateScope)
+	}
+	return lockServiceClaimNames(ctx, tx, names...)
+}
+
 func claimDeploymentName(ctx context.Context, tx pgx.Tx, team, project, name, deploymentID string, now time.Time) error {
+	// project writers already hold the row. keep the historical alias reservation
+	// exact, including names absent from the current desired configuration.
+	if err := lockCommonOperation(ctx, tx, "deployment-name", team, project, name); err != nil {
+		return err
+	}
 	var owner string
 	err := tx.QueryRow(ctx, `INSERT INTO control.deployment_names(team_id,project_key,name,deployment_id) VALUES($1,$2,$3,$4) ON CONFLICT(team_id,project_key,name) DO UPDATE SET deployment_id=EXCLUDED.deployment_id
 	    WHERE control.deployment_names.deployment_id=EXCLUDED.deployment_id RETURNING deployment_id`, team, project, name, deploymentID).Scan(&owner)

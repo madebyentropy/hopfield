@@ -304,12 +304,17 @@ WHERE id = sqlc.arg(slug_reservation_id)
   AND state = 'active';
 
 -- name: ExpireTeamInvitations :many
-UPDATE control.team_invitations
+-- invitation rows precede their slug reservations, in stable invitation order.
+WITH expired AS MATERIALIZED (
+    SELECT candidate.id FROM control.team_invitations AS candidate
+    WHERE candidate.team_id = sqlc.arg(team_id) AND candidate.state = 'pending' AND candidate.expires_at <= sqlc.arg(now)
+    ORDER BY candidate.id FOR UPDATE
+)
+UPDATE control.team_invitations AS invitation
 SET state = 'expired'
-WHERE team_id = sqlc.arg(team_id)
-  AND state = 'pending'
-  AND expires_at <= sqlc.arg(now)
-RETURNING slug_reservation_id;
+FROM expired
+WHERE invitation.id = expired.id
+RETURNING invitation.slug_reservation_id;
 
 -- name: ListTeamInvitations :many
 SELECT i.*, s.member_slug
@@ -410,12 +415,15 @@ INSERT INTO control.team_invitations (
 RETURNING *;
 
 -- name: LockTeamInvitation :one
+WITH invitation AS MATERIALIZED (
+    SELECT candidate.* FROM control.team_invitations AS candidate
+    WHERE candidate.id = sqlc.arg(invitation_id) AND candidate.team_id = sqlc.arg(team_id)
+    FOR UPDATE
+)
 SELECT i.*, s.member_slug
-FROM control.team_invitations AS i
+FROM invitation AS i
 JOIN control.member_slug_reservations AS s ON s.id = i.slug_reservation_id
-WHERE i.id = sqlc.arg(invitation_id)
-  AND i.team_id = sqlc.arg(team_id)
-FOR UPDATE OF i, s;
+FOR UPDATE OF s;
 
 -- name: LockInvitationByTokenDigest :one
 SELECT

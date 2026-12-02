@@ -112,6 +112,9 @@ func bindServicePublisherAlias(ctx context.Context, tx pgx.Tx, service controlst
 	if hostname == "" {
 		return nil
 	}
+	if err := lockServiceClaimNames(ctx, tx, hostname); err != nil {
+		return err
+	}
 	var wildcard bool
 	err := tx.QueryRow(ctx, `UPDATE control.service_endpoints alias SET
 	    service_run_id=$2, public=canonical.public, retired_at=NULL, reusable_after=NULL,

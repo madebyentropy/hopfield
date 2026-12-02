@@ -28,6 +28,7 @@ type Querier interface {
 	AdvanceGuestDemoNumber(ctx context.Context, arg AdvanceGuestDemoNumberParams) (int64, error)
 	AdvanceServiceRunNumber(ctx context.Context, arg AdvanceServiceRunNumberParams) (int64, error)
 	AdvanceTeamPolicyRevision(ctx context.Context, arg AdvanceTeamPolicyRevisionParams) (int64, error)
+	AuthenticationSeedApplied(ctx context.Context, seedKey string) (bool, error)
 	BeginAdminRelayDrain(ctx context.Context, arg BeginAdminRelayDrainParams) (BeginAdminRelayDrainRow, error)
 	BeginGuestServiceRun(ctx context.Context, arg BeginGuestServiceRunParams) (int64, error)
 	BeginIngressDrain(ctx context.Context, arg BeginIngressDrainParams) (ControlIngressLease, error)
@@ -116,6 +117,7 @@ type Querier interface {
 	CreateTeamInvitation(ctx context.Context, arg CreateTeamInvitationParams) (ControlTeamInvitation, error)
 	CreateTeamMembership(ctx context.Context, arg CreateTeamMembershipParams) error
 	CreateVisitorTokenSigningKey(ctx context.Context, arg CreateVisitorTokenSigningKeyParams) (ControlVisitorTokenKey, error)
+	DNSAuthorityLocalMutationRequired(ctx context.Context, arg DNSAuthorityLocalMutationRequiredParams) (bool, error)
 	DNSAuthorityReleaseReady(ctx context.Context, arg DNSAuthorityReleaseReadyParams) (pgtype.Bool, error)
 	DeleteConnectorPeerPairLegClaims(ctx context.Context, pairID string) (int64, error)
 	DeleteConnectorPeerPendingBinding(ctx context.Context, pairID string) (int64, error)
@@ -137,6 +139,7 @@ type Querier interface {
 	EnsureVisitorTokenIssuer(ctx context.Context, issuer string) error
 	ExpireConnectorPeerRebind(ctx context.Context, pairID string) (int64, error)
 	ExpireServiceConnectionSlot(ctx context.Context, arg ExpireServiceConnectionSlotParams) (int64, error)
+	// invitation rows precede their slug reservations, in stable invitation order.
 	ExpireTeamInvitations(ctx context.Context, arg ExpireTeamInvitationsParams) ([]string, error)
 	FeedbackRunScope(ctx context.Context, arg FeedbackRunScopeParams) (FeedbackRunScopeRow, error)
 	FeedbackServiceScope(ctx context.Context, arg FeedbackServiceScopeParams) (FeedbackServiceScopeRow, error)
@@ -175,6 +178,9 @@ type Querier interface {
 	GetCurrentIdentityConnection(ctx context.Context, teamID string) (ControlIdentityConnection, error)
 	GetCustomDomainByIdempotency(ctx context.Context, arg GetCustomDomainByIdempotencyParams) (GetCustomDomainByIdempotencyRow, error)
 	GetDNSAuthority(ctx context.Context, authorityReference string) (ControlDnsAuthority, error)
+	// delegation polls share authority; readiness/default changes use the writer
+	// above. classify before taking children, then recheck under the chosen guard.
+	GetDNSAuthorityLocalScope(ctx context.Context, authorityReference pgtype.Text) ([]GetDNSAuthorityLocalScopeRow, error)
 	GetDNSChallengeChange(ctx context.Context, arg GetDNSChallengeChangeParams) (GetDNSChallengeChangeRow, error)
 	GetDNSChallengeSubject(ctx context.Context, arg GetDNSChallengeSubjectParams) (GetDNSChallengeSubjectRow, error)
 	GetDeploymentManagementGrant(ctx context.Context, grantID string) (ControlDeploymentManagementGrant, error)
@@ -183,6 +189,7 @@ type Querier interface {
 	GetFeedbackService(ctx context.Context, id string) (ControlService, error)
 	GetGuestTrialByCredentialID(ctx context.Context, credentialID pgtype.Text) (ControlGuestTrial, error)
 	GetGuestTrialByID(ctx context.Context, id string) (ControlGuestTrial, error)
+	GetIdentityConnection(ctx context.Context, arg GetIdentityConnectionParams) (ControlIdentityConnection, error)
 	GetIdentityContextIdentity(ctx context.Context, identityID string) (GetIdentityContextIdentityRow, error)
 	GetIdentityTeam(ctx context.Context, arg GetIdentityTeamParams) (GetIdentityTeamRow, error)
 	GetIdentityTeamDomainRelease(ctx context.Context, arg GetIdentityTeamDomainReleaseParams) (GetIdentityTeamDomainReleaseRow, error)
@@ -349,7 +356,7 @@ type Querier interface {
 	ListServiceGrants(ctx context.Context, arg ListServiceGrantsParams) ([]ControlVisitorGrant, error)
 	ListServiceHTTPGrants(ctx context.Context, serviceID string) ([]ListServiceHTTPGrantsRow, error)
 	ListServiceInvitations(ctx context.Context, arg ListServiceInvitationsParams) ([]ControlServiceInvitation, error)
-	// current exact namespace authority is checked under the team guard before this
+	// shared team authority and the exact service-name reservation precede this
 	// bounded point selection; it is never an administrator inventory fallback.
 	ListServiceReservationCandidates(ctx context.Context, arg ListServiceReservationCandidatesParams) ([]ControlService, error)
 	ListServicesForTeam(ctx context.Context, arg ListServicesForTeamParams) ([]ControlService, error)
@@ -362,8 +369,12 @@ type Querier interface {
 	ListTeamShares(ctx context.Context, arg ListTeamSharesParams) ([]ControlShare, error)
 	ListWorkloadSessionServices(ctx context.Context, workloadSessionID string) ([]ListWorkloadSessionServicesRow, error)
 	LockACMEOrder(ctx context.Context, issuanceID string) (ControlAcmeOrder, error)
+	// creators first reserve the project/source key, including absent rows. this
+	// row then excludes declaration and deployment mutations for the saved project.
 	LockAppliedProject(ctx context.Context, arg LockAppliedProjectParams) (ControlAppliedProject, error)
 	LockCertificateIssuanceControl(ctx context.Context) (bool, error)
+	// the missing-row case needs the same fence as an existing eligibility row.
+	LockCompanyEligibilitySubject(ctx context.Context, arg LockCompanyEligibilitySubjectParams) error
 	LockCompanyLoginIntent(ctx context.Context, id string) (ControlCompanyLoginIntent, error)
 	LockConnectorPeerPairForLegClaim(ctx context.Context, id string) (ControlConnectorPeerPair, error)
 	LockConnectorPeerRetirementGuest(ctx context.Context, guestID string) (string, error)
@@ -426,6 +437,7 @@ type Querier interface {
 	// guest first readiness retains DNS publication through the clock transition.
 	LockServiceRunFirstReadyEndpoint(ctx context.Context, arg LockServiceRunFirstReadyEndpointParams) (string, error)
 	LockServiceRunsForClose(ctx context.Context, serviceID string) ([]ControlServiceRun, error)
+	LockShareRequest(ctx context.Context, arg LockShareRequestParams) error
 	LockTeamActorContext(ctx context.Context, arg LockTeamActorContextParams) (LockTeamActorContextRow, error)
 	LockTeamDomain(ctx context.Context, arg LockTeamDomainParams) (LockTeamDomainRow, error)
 	LockTeamForInvitationAcceptance(ctx context.Context, teamID string) (string, error)
@@ -448,8 +460,12 @@ type Querier interface {
 	// old run clears its supersession only after it has passed lease and key checks.
 	MarkSupersededRelayRunSigningKeys(ctx context.Context, arg MarkSupersededRelayRunSigningKeysParams) error
 	ObserveAppliedProject(ctx context.Context, arg ObserveAppliedProjectParams) (ControlAppliedProject, error)
+	ObserveDNSAuthorityLocalTeam(ctx context.Context, authorityReference pgtype.Text) error
 	ObserveDeployment(ctx context.Context, arg ObserveDeploymentParams) (ControlDeployment, error)
 	ObserveDeploymentByID(ctx context.Context, id string) (ControlDeployment, error)
+	// routine provisioning pins its source without serializing unrelated subjects.
+	// authority writers still take the exclusive team guard before this row.
+	ObserveIdentityConnection(ctx context.Context, arg ObserveIdentityConnectionParams) (ControlIdentityConnection, error)
 	ObserveOIDCIdentity(ctx context.Context, arg ObserveOIDCIdentityParams) error
 	// callers hold shared owner authority. service writers take the exclusive
 	// owner guard or FOR UPDATE; run-counter updates do not change authority.
