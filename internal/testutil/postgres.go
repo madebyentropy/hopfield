@@ -127,6 +127,28 @@ func PooledPostgresDatabaseURL(t testing.TB, directURL string) string {
 	return pooledPostgresDatabaseURL(t, directURL, *testPostgresPooledURL)
 }
 
+// PooledPostgresDatabaseRoleURL keeps an explicit role and password while using
+// the disposable pooler's endpoint and settings. the pooler authenticates this
+// role against PostgreSQL; it is not the fixture owner's pooled identity.
+func PooledPostgresDatabaseRoleURL(t testing.TB, directURL string) string {
+	t.Helper()
+	return pooledPostgresDatabaseRoleURL(t, directURL, PooledPostgresDatabaseURL(t, directURL))
+}
+
+func pooledPostgresDatabaseRoleURL(t testing.TB, directURL, pooledURL string) string {
+	t.Helper()
+	database := parsePostgresTestURL(t, directURL)
+	if database.User == nil || database.User.Username() == "" {
+		t.Fatal("role-preserving pooler URL requires an explicit database role")
+	}
+	if password, found := database.User.Password(); !found || password == "" {
+		t.Fatal("role-preserving pooler URL requires an explicit database password")
+	}
+	pooled := parsePostgresTestURL(t, pooledPostgresDatabaseURL(t, directURL, pooledURL))
+	pooled.User = database.User
+	return pooled.String()
+}
+
 func pooledPostgresDatabaseURL(t testing.TB, directURL, pooledURL string) string {
 	t.Helper()
 	database := parsePostgresTestURL(t, directURL)

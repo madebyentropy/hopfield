@@ -11,11 +11,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 func TestIntegrationPublicationAdmissionBoundsAuditMutationRenewalChain(t *testing.T) {
-	for _, mutation := range []string{"enrollment", "revocation"} {
+	for _, mutation := range []string{"enrollment", "previous-revocation", "revocation"} {
 		for _, completion := range []string{"cancel", "commit"} {
 			t.Run(mutation+"/"+completion, func(t *testing.T) {
 				testPublicationAdmissionLockChain(t, mutation, completion)
@@ -113,9 +114,9 @@ func TestIntegrationPublicationAdmissionEnrollmentBurstLeavesOtherTeamLive(t *te
 	}
 }
 
-// an audit waiting at commit holds shared team authority. revocation must retain
-// exclusive authority, so admission bounds its queue of sibling renewals.
-// enrollment instead shares authority: its audit may wait, but siblings renew.
+// previous revocation writers retain exclusive team authority, so admission
+// still bounds their queue of sibling renewals. current direct revocation and
+// enrollment share team authority: they may wait, but unrelated siblings renew.
 func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string) {
 	t.Helper()
 	f := newServicePublicationFixture(t)
@@ -196,6 +197,20 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 		if mutation == "enrollment" {
 			_, err := caller.CreateDeploymentPublisherEnrollment(writerContext, enrollment)
 			writerDone <- err
+		} else if mutation == "previous-revocation" {
+			writerDone <- func() (retErr error) {
+				release, err := caller.admitPublication(writerContext, observability.ControlAdmissionRevoke, "publisher", f.publisher.ID)
+				if err != nil {
+					return err
+				}
+				defer release()
+				tx, err := stagePreviousPublisherRevocation(writerContext, caller, f, "identity", actor)
+				if err != nil {
+					return err
+				}
+				defer rollback(writerContext, tx, "previous admitted publisher revocation", &retErr)()
+				return tx.Commit(writerContext)
+			}()
 		} else {
 			writerDone <- caller.RevokePublisherIdentity(writerContext, f.service.TeamID, f.publisher.ID, actor, now)
 		}
@@ -214,14 +229,14 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			renewDone <- err
 		})
 	}
-	if mutation == "enrollment" {
+	if mutation != "previous-revocation" {
 		for range siblings {
 			if err := awaitIntegrationResult(t, ctx, renewDone); err != nil {
-				t.Fatal("enrollment waiting on its audit excluded a sibling renewal", err)
+				t.Fatal("shared-authority mutation waiting on its audit excluded a sibling renewal", err)
 			}
 		}
 		if acquired := caller.pool.Stat().AcquiredConns(); acquired != 2 {
-			t.Fatalf("blocked audit and enrollment retained sibling connections: acquired=%d, want 2", acquired)
+			t.Fatalf("blocked audit and mutation retained sibling connections: acquired=%d, want 2", acquired)
 		}
 	} else {
 		waitForPublicationRenewalChain(t, ctx, db, caller, writerPID, len(siblings))
@@ -261,7 +276,7 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			t.Fatal("queued mutation failed after audit commit", err)
 		}
 	}
-	if mutation != "enrollment" {
+	if mutation == "previous-revocation" {
 		for range siblings {
 			if err := awaitIntegrationResult(t, ctx, renewDone); err != nil {
 				t.Fatal("independent run renewal did not finish", err)

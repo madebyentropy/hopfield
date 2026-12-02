@@ -36,6 +36,12 @@ func testPublisherObservationQueuedRevocation(t *testing.T, operation string) {
 			if _, err := controlstatedb.New(gate).LockLocalTeamForSession(ctx, f.service.TeamID); err != nil {
 				t.Fatal(err)
 			}
+			// hold the affected run's actual read authority, not just unrelated
+			// team authority. revocation must still precede later run readers.
+			if _, err := controlstatedb.New(gate).ObserveServiceRun(ctx,
+				controlstatedb.ObserveServiceRunParams{ID: f.run.RunID, ServiceID: f.service.ID}); err != nil {
+				t.Fatal(err)
+			}
 			scope := visitorscope.Scope{Kind: visitorscope.Service, ID: f.service.ID}
 			read := func(call context.Context) error {
 				if operation == "watch" {

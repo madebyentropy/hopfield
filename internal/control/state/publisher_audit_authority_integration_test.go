@@ -19,7 +19,14 @@ import (
 
 type auditAuthorityTracer struct {
 	*connectionTracer
-	batches, guards, reads atomic.Int64
+	batches, guards, reads, begins atomic.Int64
+}
+
+func (r *auditAuthorityTracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	if strings.EqualFold(strings.TrimSpace(data.SQL), "begin") {
+		r.begins.Add(1)
+	}
+	return r.connectionTracer.TraceQueryStart(ctx, conn, data)
 }
 
 func (r *auditAuthorityTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {

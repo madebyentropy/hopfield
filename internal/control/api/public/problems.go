@@ -55,7 +55,7 @@ func writeControlStateProblem(ctx context.Context, response http.ResponseWriter,
 		writeProblem(response, http.StatusNotFound, controlv1.NotFound, "certificate issuance not found")
 	case errors.Is(err, controlstate.ErrCertificateIssuanceIdempotency):
 		writeProblem(response, http.StatusConflict, controlv1.Conflict, "certificate issuance state conflict")
-	case errors.Is(err, controlstate.ErrPublisherIdentity):
+	case failure.Only(err, controlstate.ErrPublisherIdentity):
 		writeBearerProblem(response)
 	case errors.Is(err, controlstate.ErrServiceCreationGated), errors.Is(err, controlstate.ErrServiceRunCreationGated),
 		errors.Is(err, controlstate.ErrCertificateIssuanceGated):

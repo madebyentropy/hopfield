@@ -26,8 +26,10 @@ listen_addr = 0.0.0.0
 listen_port = 6432
 unix_socket_dir = /tmp
 pidfile = /tmp/pgbouncer.pid
-auth_type = plain
+auth_type = md5
 auth_file = /etc/pgbouncer/userlist.txt
+auth_user = postgres
+auth_query = SELECT usename, passwd FROM pg_catalog.pg_shadow WHERE usename=$1 AND (valuntil IS NULL OR valuntil>CURRENT_TIMESTAMP)
 admin_users = postgres
 pool_mode = transaction
 default_pool_size = 45

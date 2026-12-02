@@ -119,7 +119,9 @@ connection counts unchanged between runs.
 
 `POOLER=true` puts serving pools behind a digest-pinned PgBouncer in transaction
 mode, with a shared 45-backend limit per database and no reserve pool. Migrations
-and fixture checks use a separate direct connection. For the smaller race-enabled
+and fixture checks use a separate direct connection. Runtime-role checks use
+authenticated role logins, not the fixture owner's pooled identity or `SET ROLE`.
+For the smaller race-enabled
 one/two-control and prepared/ordinary matrix:
 
 ```sh
