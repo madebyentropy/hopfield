@@ -82,13 +82,13 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "../openapi.yaml#/components/schemas/CreateInvitationRequest" }
+            schema: { $ref: "../openapi.yaml#/components/schemas/CreateWebsiteInvitationRequest" }
       responses:
         "201":
           description: Invitation and retryable delivery secret
           content:
             application/json:
-              schema: { $ref: "../openapi.yaml#/components/schemas/InvitationSecret" }
+              schema: { $ref: "../openapi.yaml#/components/schemas/WebsiteInvitationSecret" }
         default: { $ref: "../openapi.yaml#/components/responses/Problem" }
   /v1/service/teams/{team_id}/invitations/{invitation_id}:
     parameters:

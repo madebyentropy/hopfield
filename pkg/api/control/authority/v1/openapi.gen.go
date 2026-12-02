@@ -526,6 +526,30 @@ func (e TeamRole) Valid() bool {
 	}
 }
 
+// Defines values for WebsiteInvitationSecretEmailDelivery.
+const (
+	WebsiteInvitationSecretEmailDeliveryFailed       WebsiteInvitationSecretEmailDelivery = "failed"
+	WebsiteInvitationSecretEmailDeliveryNotRequested WebsiteInvitationSecretEmailDelivery = "not_requested"
+	WebsiteInvitationSecretEmailDeliveryQueued       WebsiteInvitationSecretEmailDelivery = "queued"
+	WebsiteInvitationSecretEmailDeliverySent         WebsiteInvitationSecretEmailDelivery = "sent"
+)
+
+// Valid indicates whether the value is a known member of the WebsiteInvitationSecretEmailDelivery enum.
+func (e WebsiteInvitationSecretEmailDelivery) Valid() bool {
+	switch e {
+	case WebsiteInvitationSecretEmailDeliveryFailed:
+		return true
+	case WebsiteInvitationSecretEmailDeliveryNotRequested:
+		return true
+	case WebsiteInvitationSecretEmailDeliveryQueued:
+		return true
+	case WebsiteInvitationSecretEmailDeliverySent:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DecideCompanyAdmissionJSONBodyDecision.
 const (
 	AdmissionApproved DecideCompanyAdmissionJSONBodyDecision = "approved"
@@ -672,6 +696,17 @@ type CreateInvitationRequest struct {
 type CreateTeamRequest struct {
 	DisplayName CanonicalLabel  `json:"display_name"`
 	MemberSlug  *CanonicalLabel `json:"member_slug,omitempty"`
+}
+
+// CreateWebsiteInvitationRequest Control assigns an available member handle when member_slug is omitted.
+type CreateWebsiteInvitationRequest struct {
+	EmailRestriction *openapi_types.Email `json:"email_restriction,omitempty"`
+	ExpiresAt        time.Time            `json:"expires_at"`
+	InitialRole      TeamRole             `json:"initial_role"`
+	MemberSlug       *CanonicalLabel      `json:"member_slug,omitempty"`
+
+	// PersonalAccountException Only a current team owner may explicitly allow personal-account sign-in
+	PersonalAccountException *bool `json:"personal_account_exception,omitempty"`
 }
 
 // DNSRecord defines model for DNSRecord.
@@ -1112,6 +1147,16 @@ type VerifiedOIDCTeamContext struct {
 	Subject              string `json:"subject"`
 	TeamId               string `json:"team_id"`
 }
+
+// WebsiteInvitationSecret defines model for WebsiteInvitationSecret.
+type WebsiteInvitationSecret struct {
+	EmailDelivery WebsiteInvitationSecretEmailDelivery `json:"email_delivery"`
+	Invitation    Invitation                           `json:"invitation"`
+	Secret        string                               `json:"secret"`
+}
+
+// WebsiteInvitationSecretEmailDelivery defines model for WebsiteInvitationSecret.EmailDelivery.
+type WebsiteInvitationSecretEmailDelivery string
 
 // WorkloadAssertion defines model for WorkloadAssertion.
 type WorkloadAssertion struct {
@@ -1593,7 +1638,7 @@ type ActivateIdentityConnectionJSONRequestBody ActivateIdentityConnectionJSONBod
 type RotateCompanyProvisioningTokenJSONRequestBody RotateCompanyProvisioningTokenJSONBody
 
 // CreateWebsiteTeamInvitationJSONRequestBody defines body for CreateWebsiteTeamInvitation for application/json ContentType.
-type CreateWebsiteTeamInvitationJSONRequestBody = CreateInvitationRequest
+type CreateWebsiteTeamInvitationJSONRequestBody = CreateWebsiteInvitationRequest
 
 // SetCompanyInvitationExceptionJSONRequestBody defines body for SetCompanyInvitationException for application/json ContentType.
 type SetCompanyInvitationExceptionJSONRequestBody SetCompanyInvitationExceptionJSONBody
@@ -10313,13 +10358,13 @@ type CreateWebsiteTeamInvitationResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
 	// JSON201 the response for an HTTP 201 `application/json` response
-	JSON201 *InvitationSecret
+	JSON201 *WebsiteInvitationSecret
 	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
 	ApplicationproblemJSONDefault *Problem
 }
 
 // GetJSON201 returns the response for an HTTP 201 `application/json` response
-func (r CreateWebsiteTeamInvitationResponse) GetJSON201() *InvitationSecret {
+func (r CreateWebsiteTeamInvitationResponse) GetJSON201() *WebsiteInvitationSecret {
 	return r.JSON201
 }
 
@@ -14448,7 +14493,7 @@ func ParseCreateWebsiteTeamInvitationResponse(rsp *http.Response) (*CreateWebsit
 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
-		var dest InvitationSecret
+		var dest WebsiteInvitationSecret
 		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

@@ -279,6 +279,7 @@ type Querier interface {
 	InsertShareCookie(ctx context.Context, arg InsertShareCookieParams) ([]byte, error)
 	InsertShareHandoff(ctx context.Context, arg InsertShareHandoffParams) ([]byte, error)
 	InvalidateDeploymentPublisherRuntimeHealth(ctx context.Context, publisherIdentityID string) error
+	InvitationEmailStatus(ctx context.Context, deliveryID string) (string, error)
 	// an uncertain delivery retry may only shorten the existing deadline.
 	LimitConnectorPeerPair(ctx context.Context, arg LimitConnectorPeerPairParams) (ControlConnectorPeerPair, error)
 	LimitConnectorPeerPendingForClaim(ctx context.Context, arg LimitConnectorPeerPendingForClaimParams) (int64, error)

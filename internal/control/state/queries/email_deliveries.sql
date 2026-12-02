@@ -2,6 +2,13 @@
 INSERT INTO control.team_invitation_email_deliveries(delivery_id, payload_ciphertext, storage_key_id, available_at)
 VALUES (sqlc.arg(delivery_id), sqlc.arg(payload_ciphertext), sqlc.arg(storage_key_id), sqlc.arg(available_at));
 
+-- name: InvitationEmailStatus :one
+SELECT COALESCE((
+    SELECT CASE WHEN completed_at IS NULL THEN 'queued'
+                WHEN last_http_status = 204 THEN 'sent' ELSE 'failed' END
+    FROM control.team_invitation_email_deliveries WHERE delivery_id = sqlc.arg(delivery_id)
+), 'not_requested')::text AS status;
+
 -- name: DiscardInactiveInvitationEmails :exec
 UPDATE control.team_invitation_email_deliveries AS delivery
 SET completed_at = sqlc.arg(now), payload_ciphertext = NULL, storage_key_id = NULL,

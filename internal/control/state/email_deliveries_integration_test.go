@@ -29,6 +29,9 @@ func TestIntegrationInvitationEmailIsEncryptedLeasedRetriedAndScrubbed(t *testin
 		return invitation
 	}
 	invitation := create("sam")
+	if invitation.EmailDelivery != "queued" || create("sam").EmailDelivery != "queued" {
+		t.Fatal("creation and replay must report the queued email")
+	}
 	var ciphertext []byte
 	if err := database.pool.QueryRow(t.Context(), `SELECT payload_ciphertext FROM control.team_invitation_email_deliveries WHERE delivery_id=$1`, invitation.Invitation.ID).Scan(&ciphertext); err != nil || bytes.Contains(ciphertext, []byte(invitation.Secret)) || bytes.Contains(ciphertext, []byte("sam@example.com")) {
 		t.Fatalf("plaintext email persisted: %v", err)
@@ -59,6 +62,9 @@ func TestIntegrationInvitationEmailIsEncryptedLeasedRetriedAndScrubbed(t *testin
 	if err := database.FinishInvitationEmail(t.Context(), job, InvitationEmailOutcome(204), now.Add(3*time.Second)); err != nil {
 		t.Fatal(err)
 	}
+	if create("sam").EmailDelivery != "sent" {
+		t.Fatal("replay must report completed email delivery")
+	}
 	var scrubbed bool
 	if err := database.pool.QueryRow(t.Context(), `SELECT payload_ciphertext IS NULL AND storage_key_id IS NULL FROM control.team_invitation_email_deliveries WHERE delivery_id=$1`, job.ID).Scan(&scrubbed); err != nil || !scrubbed {
 		t.Fatalf("completed payload retained: %v", err)
@@ -71,6 +77,9 @@ func TestIntegrationInvitationEmailIsEncryptedLeasedRetriedAndScrubbed(t *testin
 		}
 		if err := database.FinishInvitationEmail(t.Context(), job, InvitationEmailOutcome(status), now); err != nil {
 			t.Fatal(err)
+		}
+		if create("permanent-"+strconv.Itoa(status)).EmailDelivery != "failed" {
+			t.Fatal("replay must report failed email delivery")
 		}
 		if err := database.pool.QueryRow(t.Context(), `SELECT payload_ciphertext IS NULL AND storage_key_id IS NULL AND completed_at IS NOT NULL FROM control.team_invitation_email_deliveries WHERE delivery_id=$1`, job.ID).Scan(&scrubbed); err != nil || !scrubbed {
 			t.Fatalf("permanent response %d retained queued payload: %v", status, err)

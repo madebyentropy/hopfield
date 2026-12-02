@@ -33,8 +33,9 @@ type Invitation struct {
 }
 
 type InvitationSecret struct {
-	Invitation Invitation
-	Secret     string
+	Invitation    Invitation
+	Secret        string
+	EmailDelivery string
 }
 
 type CreateInvitationRequest struct {
@@ -49,6 +50,7 @@ type CreateInvitationRequest struct {
 	EmailRestriction         string
 	RetrySecret              []byte
 	SendEmail                bool
+	AssignMemberSlug         bool
 }
 
 func (d *Database) ListTeamInvitations(
@@ -105,7 +107,7 @@ func (d *Database) CreateTeamInvitation(
 	if err != nil || !validStateText(request.IdentityID) || !validStateText(request.TeamID) ||
 		!validIdempotencyKey(request.IdempotencyKey) ||
 		(request.MemberSlug != "" && !validTeamMemberSlug(request.MemberSlug, d.managedURLMode)) ||
-		(request.MemberSlug == "" && d.managedURLMode != naming.ManagedURLModeGenerated) ||
+		(request.MemberSlug == "" && !request.AssignMemberSlug && d.managedURLMode != naming.ManagedURLModeGenerated) ||
 		!request.InitialRole.valid() || now.IsZero() || !request.ExpiresAt.After(now) || len(request.RetrySecret) < 32 {
 		return InvitationSecret{}, ErrAuthorityInvalid
 	}
@@ -153,21 +155,56 @@ func (d *Database) CreateTeamInvitation(
 		if subtle.ConstantTimeCompare(existing.TokenDigest, tokenDigest[:]) != 1 {
 			return InvitationSecret{}, ErrAuthorityConflict
 		}
+		delivery, err := queries.InvitationEmailStatus(ctx, existing.ID)
+		if err != nil {
+			return InvitationSecret{}, fmt.Errorf("read invitation email status: %w", err)
+		}
 		if err := commitTeamOperation(ctx, tx); err != nil {
 			return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: commit retry: %w", err)
 		}
 		return InvitationSecret{Invitation: invitationFromRow(
 			existing.ID, existing.TeamID, existing.MemberSlug, existing.InitialRole,
 			existing.NormalizedEmailRestriction, existing.State, existing.CreatedAt, existing.ExpiresAt, existing.PersonalAccountException,
-		), Secret: token.String()}, nil
+		), Secret: token.String(), EmailDelivery: delivery}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: read idempotent invitation: %w", err)
 	}
 	if request.MemberSlug == "" {
-		request.MemberSlug, err = generatedMemberSlug()
-		if err != nil {
-			return InvitationSecret{}, err
+		base := ""
+		if request.AssignMemberSlug {
+			local, _, _ := strings.Cut(normalizedEmail, "@")
+			base = naming.MemberSlugFromDisplayName(local)
+			if !validTeamMemberSlug(base, d.managedURLMode) {
+				base = ""
+			}
+		}
+		for attempt := range 5 {
+			request.MemberSlug = base
+			if base == "" || attempt > 0 {
+				request.MemberSlug, err = generatedMemberSlug()
+				if err != nil {
+					return InvitationSecret{}, err
+				}
+				if base != "" {
+					request.MemberSlug = strings.TrimRight(base[:min(30, len(base))], "-") + "-" + request.MemberSlug
+				}
+			}
+			occupied, err := queries.TeamSharedNameInUse(ctx, controlstatedb.TeamSharedNameInUseParams{
+				TeamID: text(request.TeamID), Label: request.MemberSlug,
+			})
+			if err != nil {
+				return InvitationSecret{}, fmt.Errorf("check generated member handle: %w", err)
+			}
+			reserved, err := queries.TeamMemberSlugReserved(ctx, controlstatedb.TeamMemberSlugReservedParams{
+				TeamID: request.TeamID, Label: request.MemberSlug,
+			})
+			if err != nil {
+				return InvitationSecret{}, fmt.Errorf("check member handle reservation: %w", err)
+			}
+			if !occupied && !reserved {
+				break
+			}
 		}
 	}
 	if occupied, err := queries.TeamSharedNameInUse(ctx, controlstatedb.TeamSharedNameInUseParams{
@@ -206,10 +243,12 @@ func (d *Database) CreateTeamInvitation(
 	if err != nil {
 		return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: insert invitation: %w", err)
 	}
+	delivery := "not_requested"
 	if request.SendEmail && normalizedEmail != "" {
 		if err := d.queueInvitationEmail(ctx, queries, invitationID, actor.DisplayName, normalizedEmail, token.String(), request.ExpiresAt, now); err != nil {
 			return InvitationSecret{}, err
 		}
+		delivery = "queued"
 	}
 	if err := commitTeamOperation(ctx, tx); err != nil {
 		return InvitationSecret{}, fmt.Errorf("controlstate: create team invitation: commit: %w", err)
@@ -217,7 +256,7 @@ func (d *Database) CreateTeamInvitation(
 	return InvitationSecret{Invitation: invitationFromRow(
 		row.ID, row.TeamID, request.MemberSlug, row.InitialRole, row.NormalizedEmailRestriction,
 		row.State, row.CreatedAt, row.ExpiresAt, row.PersonalAccountException,
-	), Secret: token.String()}, nil
+	), Secret: token.String(), EmailDelivery: delivery}, nil
 }
 
 func (d *Database) RevokeTeamInvitation(

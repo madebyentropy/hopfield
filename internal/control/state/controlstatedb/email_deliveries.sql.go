@@ -121,3 +121,18 @@ func (q *Queries) FinishInvitationEmail(ctx context.Context, arg FinishInvitatio
 	}
 	return result.RowsAffected(), nil
 }
+
+const invitationEmailStatus = `-- name: InvitationEmailStatus :one
+SELECT COALESCE((
+    SELECT CASE WHEN completed_at IS NULL THEN 'queued'
+                WHEN last_http_status = 204 THEN 'sent' ELSE 'failed' END
+    FROM control.team_invitation_email_deliveries WHERE delivery_id = $1
+), 'not_requested')::text AS status
+`
+
+func (q *Queries) InvitationEmailStatus(ctx context.Context, deliveryID string) (string, error) {
+	row := q.db.QueryRow(ctx, invitationEmailStatus, deliveryID)
+	var status string
+	err := row.Scan(&status)
+	return status, err
+}

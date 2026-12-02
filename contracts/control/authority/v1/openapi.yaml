@@ -291,6 +291,10 @@ components:
       $ref: "./schemas/invites.yaml#/schemas/InvitationSecret"
     CreateInvitationRequest:
       $ref: "./schemas/invites.yaml#/schemas/CreateInvitationRequest"
+    CreateWebsiteInvitationRequest:
+      $ref: "./schemas/invites.yaml#/schemas/CreateWebsiteInvitationRequest"
+    WebsiteInvitationSecret:
+      $ref: "./schemas/invites.yaml#/schemas/WebsiteInvitationSecret"
     AcceptInvitationRequest:
       $ref: "./schemas/invites.yaml#/schemas/AcceptInvitationRequest"
     DomainKind:

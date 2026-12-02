@@ -254,7 +254,9 @@ func TestIntegrationServiceActorRequestBindingAndCurrentManager(t *testing.T) {
 func TestIntegrationServiceActorInvitationAndServiceHTTPLifecycle(t *testing.T) {
 	f, owner, recipient, team, service := serviceFixture(t)
 	base := "/v1/service/services/" + service.ID
-	deadline := f.now.Add(time.Hour).Truncate(time.Microsecond)
+	deadline := f.now.Add(7 * 24 * time.Hour).Truncate(time.Microsecond)
+	serviceProblem(t, f.serviceCall("POST", base+"/invitations", serviceOwnerSub,
+		controlv1.CreateServiceInvitationRequest{Email: "recipient@example.test", ExpiresAt: f.now.Add(31 * 24 * time.Hour)}, nil), 403, authorityv1.Forbidden)
 	create := controlv1.CreateServiceInvitationRequest{Email: "recipient@example.test", ExpiresAt: deadline}
 	var creation controlv1.ServiceInvitationCreation
 	serviceResult(t, f.serviceCall("POST", base+"/invitations", serviceOwnerSub, create, nil), 201, &creation)
@@ -317,7 +319,9 @@ func TestIntegrationServiceActorInvitationAndServiceHTTPLifecycle(t *testing.T) 
 		t.Fatal("invitation revoke did not revoke the existing accepted grant")
 	}
 	var httpGrant controlv1.VisitorCredential
-	serviceResult(t, f.serviceCall("POST", base+"/http-grants", serviceOwnerSub, controlv1.CreateVisitorCredentialRequest{Kind: "token", ExpiresAt: deadline}, nil), 201, &httpGrant)
+	serviceProblem(t, f.serviceCall("POST", base+"/http-grants", serviceOwnerSub,
+		controlv1.CreateVisitorCredentialRequest{Kind: "token", ExpiresAt: f.now.Add(8 * 24 * time.Hour)}, nil), 403, authorityv1.Forbidden)
+	serviceResult(t, f.serviceCall("POST", base+"/http-grants", serviceOwnerSub, controlv1.CreateVisitorCredentialRequest{Kind: "token", ExpiresAt: f.now.Add(24 * time.Hour)}, nil), 201, &httpGrant)
 	if httpGrant.Permission.Resource.Kind != "service" || httpGrant.Permission.Resource.Id != service.ID || httpGrant.Permission.VisitorToken == "" || httpGrant.Permission.ExpiresAt.After(deadline) {
 		t.Fatal("website credential lost its exact service permission")
 	}
@@ -328,12 +332,26 @@ func TestIntegrationServiceActorInvitationAndServiceHTTPLifecycle(t *testing.T) 
 	if len(summaries) != 1 || summaries[0].Id != httpGrant.GrantId || summaries[0].Subject.Kind != "service" || summaries[0].Subject.Id != service.ID || strings.Contains(listed.Body.String(), httpGrant.RefreshCredential) || strings.Contains(listed.Body.String(), httpGrant.Permission.VisitorToken) {
 		t.Fatal("HTTP inventory lost exact owned ID or exposed secret")
 	}
-	native, err := NewHandler(Config{}, DatabaseStores(f.d), f.d, nil)
+	native, err := NewHandler(Config{ControlURL: "https://control.example.test"}, DatabaseStores(f.d), f.d, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	nativeServer := httptest.NewServer(native)
 	t.Cleanup(nativeServer.Close)
+	renewal := httptest.NewRequest("POST", "/v1/visitor-tokens", bytes.NewReader(f.encode(map[string]any{
+		"resource": map[string]any{"kind": "service", "id": service.ID},
+		"source":   map[string]any{"kind": "grant", "credential": httpGrant.RefreshCredential},
+	})))
+	renewal.Header.Set("Content-Type", "application/json")
+	renewed := httptest.NewRecorder()
+	native.ServeHTTP(renewed, renewal)
+	var renewedToken controlv1.VisitorTokenResponse
+	serviceResult(t, renewed, 200, &renewedToken)
+	if renewedToken.Resource.Id != service.ID || renewedToken.VisitorToken == "" ||
+		!httpGrant.Permission.ExpiresAt.Equal(httpGrant.ExpiresAt.Truncate(time.Second)) ||
+		!renewedToken.ExpiresAt.Equal(httpGrant.ExpiresAt.Truncate(time.Second)) {
+		t.Fatal("initial or renewed exact-service token has the wrong lifetime")
+	}
 	nativeClient, err := controlv1.NewClientWithResponses(nativeServer.URL, controlv1.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
 		r.Header.Set("Authorization", "Bearer "+owner.AccessToken)
 		return nil

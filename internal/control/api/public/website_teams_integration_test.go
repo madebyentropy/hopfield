@@ -139,3 +139,27 @@ func TestIntegrationWebsiteTeamManagement(t *testing.T) {
 	serviceResult(t, f.teamCall("POST", "/v1/service/teams", serviceOwnerSub, map[string]any{"display_name": "dashboard-created"}, "create-team"), 201, nil)
 	serviceResult(t, f.teamCall("POST", "/v1/service/teams", serviceOwnerSub, map[string]any{"display_name": "dashboard-created"}, "create-team"), 201, nil)
 }
+
+func TestIntegrationWebsiteInvitationAssignsAvailableHandle(t *testing.T) {
+	f, _, _, team := serviceActorTeamFixture(t)
+	path := "/v1/service/teams/" + team.ID + "/invitations"
+	body := map[string]any{
+		"initial_role": "member", "expires_at": f.now.Add(7 * 24 * time.Hour),
+		"email_restriction": "Alex@example.test",
+	}
+	var first, retry, second authorityv1.WebsiteInvitationSecret
+	serviceResult(t, f.teamCall("POST", path, serviceOwnerSub, body, "automatic-first"), 201, &first)
+	serviceResult(t, f.teamCall("POST", path, serviceOwnerSub, body, "automatic-first"), 201, &retry)
+	if first.Invitation.MemberSlug != "alex" || first.Invitation.InitialRole != "member" ||
+		first.EmailDelivery != "not_requested" || retry.Secret != first.Secret || retry.Invitation.Id != first.Invitation.Id ||
+		retry.Invitation.MemberSlug != first.Invitation.MemberSlug || retry.EmailDelivery != first.EmailDelivery {
+		t.Fatal("automatic invitation or exact retry changed handle, role, or delivery")
+	}
+	body["email_restriction"] = "alex@another.example"
+	serviceResult(t, f.teamCall("POST", path, serviceOwnerSub, body, "automatic-second"), 201, &second)
+	if second.Invitation.MemberSlug == first.Invitation.MemberSlug || second.Invitation.MemberSlug == "" {
+		t.Fatal("automatic handle did not resolve a reservation collision")
+	}
+	body["member_slug"] = first.Invitation.MemberSlug
+	serviceProblem(t, f.teamCall("POST", path, serviceOwnerSub, body, "explicit-collision"), 409, authorityv1.Conflict)
+}

@@ -119,3 +119,33 @@ schemas:
         type: string
         minLength: 32
         maxLength: 4096
+  CreateWebsiteInvitationRequest:
+    type: object
+    additionalProperties: false
+    required: [initial_role, expires_at]
+    properties:
+      personal_account_exception:
+        $ref: "#/schemas/CreateInvitationRequest/properties/personal_account_exception"
+      member_slug:
+        $ref: "../openapi.yaml#/components/schemas/CanonicalLabel"
+      initial_role:
+        $ref: "../openapi.yaml#/components/schemas/TeamRole"
+      expires_at:
+        type: string
+        format: date-time
+      email_restriction:
+        type: string
+        format: email
+    description: Control assigns an available member handle when member_slug is omitted.
+  WebsiteInvitationSecret:
+    type: object
+    additionalProperties: false
+    required: [invitation, secret, email_delivery]
+    properties:
+      invitation:
+        $ref: "../openapi.yaml#/components/schemas/Invitation"
+      secret:
+        $ref: "#/schemas/InvitationSecret/properties/secret"
+      email_delivery:
+        type: string
+        enum: [not_requested, queued, sent, failed]

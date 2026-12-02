@@ -112,7 +112,7 @@ func (h *handler) ListWebsiteTeamInvitations(w http.ResponseWriter, r *http.Requ
 }
 
 func (h *handler) CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request, team authorityv1.TeamID, p authorityv1.CreateWebsiteTeamInvitationParams) {
-	var body authorityv1.CreateInvitationRequest
+	var body authorityv1.CreateWebsiteInvitationRequest
 	actor, ok := h.teamHuman(w, r, &body)
 	if !ok {
 		return
@@ -125,8 +125,8 @@ func (h *handler) CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Req
 	// the canonical body, actor, team and retry key bind the derived delivery
 	// secret. website credential rotation intentionally ends old secret retries.
 	digest, err := authorityRequestDigest(struct {
-		Body  authorityv1.CreateInvitationRequest `json:"body"`
-		Email string                              `json:"email"`
+		Body  authorityv1.CreateWebsiteInvitationRequest `json:"body"`
+		Email string                                     `json:"email"`
 	}{body, email})
 	if err != nil {
 		writeProblem(w, 400, authorityv1.InvalidRequest, "invalid invitation")
@@ -136,7 +136,7 @@ func (h *handler) CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Req
 	mac.Write([]byte("tnl.website.team.invitation.v1\n" + actor))
 	row, err := h.store.CreateTeamInvitation(r.Context(), controlstate.CreateInvitationRequest{
 		IdentityID: actor, TeamID: team, IdempotencyKey: p.IdempotencyKey, RequestDigest: digest,
-		MemberSlug: body.MemberSlug, InitialRole: controlstate.TeamRole(body.InitialRole),
+		MemberSlug: optionalMemberSlug(body.MemberSlug), AssignMemberSlug: true, InitialRole: controlstate.TeamRole(body.InitialRole),
 		ExpiresAt: body.ExpiresAt, EmailRestriction: email, RetrySecret: mac.Sum(nil), SendEmail: h.config.EmailDelivery,
 		PersonalAccountException: body.PersonalAccountException != nil && *body.PersonalAccountException,
 	}, time.Now())
@@ -144,7 +144,7 @@ func (h *handler) CreateWebsiteTeamInvitation(w http.ResponseWriter, r *http.Req
 		serviceAccessError(r.Context(), w, "create website invitation", err)
 		return
 	}
-	writeJSON(w, 201, authorityv1.InvitationSecret{Invitation: invitationResponse(row.Invitation), Secret: row.Secret})
+	writeJSON(w, 201, authorityv1.WebsiteInvitationSecret{Invitation: invitationResponse(row.Invitation), Secret: row.Secret, EmailDelivery: authorityv1.WebsiteInvitationSecretEmailDelivery(row.EmailDelivery)})
 }
 
 func (h *handler) RevokeWebsiteTeamInvitation(w http.ResponseWriter, r *http.Request, team authorityv1.TeamID, invitation authorityv1.InvitationID, _ authorityv1.RevokeWebsiteTeamInvitationParams) {
