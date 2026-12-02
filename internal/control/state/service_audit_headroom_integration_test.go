@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
@@ -43,7 +42,7 @@ func TestIntegrationBlockedPublisherAuditLeavesWatchPoolHeadroom(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, blocker)
-	if err := controlstatedb.New(blocker).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, blocker, auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	event := serviceaudit.Observation{EventID: serviceaudit.NewID(), RunID: run.RunID, RunNumber: run.RunNumber,

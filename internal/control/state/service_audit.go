@@ -171,9 +171,8 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 	}
 	guests := make(map[string]pgtype.Text, len(owners))
 	teams := make(map[string]pgtype.Text, len(owners))
-	// deferred triggers acquire cursor clocks only at commit. preserve the
-	// same owner order across batches so those short critical sections cannot
-	// deadlock when an ingress report includes several teams.
+	// retain the existing owner/service order within each batch. cursors are
+	// insertion bookmarks; publication does not rewrite them at commit.
 	order := make(map[string]int, len(owners))
 	for i, owner := range owners {
 		order[owner.ID] = i

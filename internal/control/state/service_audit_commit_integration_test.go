@@ -6,13 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
-func TestIntegrationPublisherAuditCommitOrderWithoutPreparedStatements(t *testing.T) {
+func TestIntegrationPublisherAuditIndependentCommitWithoutPreparedStatements(t *testing.T) {
 	f := newServicePublicationFixture(t)
 	run, db, now := f.run, f.database, f.now
 	installPrivateTestCertificate(t, db, f.prepared, run, now)
@@ -32,7 +31,7 @@ func TestIntegrationPublisherAuditCommitOrderWithoutPreparedStatements(t *testin
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err = controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if _, err = gate.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1::text,0))`, f.service.TeamID); err != nil {
 		t.Fatal(err)
 	}
 	first := serviceaudit.Event{ID: serviceaudit.NewID(), TeamID: f.service.TeamID, ServiceID: run.ServiceID, ServiceKind: "service", EventType: "apply", OccurredAt: now}
@@ -46,19 +45,18 @@ func TestIntegrationPublisherAuditCommitOrderWithoutPreparedStatements(t *testin
 	workers := newIntegrationWorkers(t, cancel)
 	defer workers.stop()
 	workers.Go(func() { _, err := send(next); done <- err })
-	waitForPostgresBlock(t, ctx, db, int32(gate.Conn().PgConn().PID()), done)
+	if err = awaitIntegrationResult(t, ctx, done); err != nil {
+		t.Fatal("publisher report waited for the former audit clock", err)
+	}
 	if err = insertServiceAudit(ctx, gate, first, now); err != nil {
 		t.Fatal(err)
 	}
 	if err = gate.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err = awaitIntegrationResult(t, ctx, done); err != nil {
-		t.Fatal(err)
-	}
 	var ordered bool
-	if err = db.pool.QueryRow(ctx, `SELECT a.cursor<b.cursor FROM control.service_audit_events a,control.service_audit_events b WHERE a.id=$1 AND b.id=$2`, first.ID, next.EventID).Scan(&ordered); err != nil || !ordered {
-		t.Fatal("publisher cursor preceded the transaction that held the clock", err)
+	if err = db.pool.QueryRow(ctx, `SELECT a.cursor<b.cursor FROM control.service_audit_events a,control.service_audit_events b WHERE a.id=$1 AND b.id=$2`, next.EventID, first.ID).Scan(&ordered); err != nil || !ordered {
+		t.Fatal("audit commit changed insertion order", err)
 	}
 	fresh := next
 	fresh.EventID = serviceaudit.NewID()

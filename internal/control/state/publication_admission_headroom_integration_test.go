@@ -170,8 +170,8 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, blocker)
-	if err := controlstatedb.New(blocker).LockServiceAuditClock(ctx,
-		controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, blocker,
+		auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)
@@ -262,7 +262,7 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			t.Fatal(err)
 		}
 		if err := awaitIntegrationResult(t, ctx, auditDone); err != nil {
-			t.Fatal("audit failed after mutation cancellation and clock release", err)
+			t.Fatal("audit failed after mutation cancellation and persistence release", err)
 		}
 	}
 	workers.Wait()

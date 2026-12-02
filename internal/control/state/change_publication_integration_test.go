@@ -66,8 +66,8 @@ func TestIntegrationChangePublicationDoesNotHoldAnotherOperation(t *testing.T) {
 	var after int64
 	if err := f.database.pool.QueryRow(ctx, `SELECT earlier.cursor<later.cursor
 	    FROM control.service_audit_events earlier,control.service_audit_events later
-	    WHERE earlier.id=$1 AND later.id=$2`, next.ID, event.ID).Scan(&ordered); err != nil || !ordered {
-		t.Fatal("cursor pagination would skip the late commit", err)
+	    WHERE earlier.id=$1 AND later.id=$2`, event.ID, next.ID).Scan(&ordered); err != nil || !ordered {
+		t.Fatal("commit rewrote insertion bookmarks", err)
 	}
 	if err := f.database.pool.QueryRow(ctx, `SELECT revision FROM control.read_dependency_versions WHERE topic='ingress' AND bucket=-1`).Scan(&after); err != nil || after != before+1 {
 		t.Fatal("the late commit lost its cache invalidation", before, after, err)

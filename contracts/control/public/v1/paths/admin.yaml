@@ -4,7 +4,7 @@ paths:
       operationId: listServiceAudit
       tags: [service-audit]
       summary: Read a team's service audit history
-      description: Read a bounded page of service access and lifecycle events using the team's current management permission. Filter by exact service identity or time, and resume with the returned cursor; audit records do not grant visitor access.
+      description: Read a bounded page of committed service access and lifecycle events using the team's current management permission. Filter by exact service identity or time and continue with the returned insertion bookmark. Concurrent transactions may commit earlier bookmarks after a page is read; start a fresh query to include them. Pagination is not a gap-free incremental event feed. Audit records do not grant visitor access.
       security: [{ bearerAuth: [] }]
       parameters:
         - { name: team_id, in: path, required: true, schema: { type: string } }
@@ -14,7 +14,7 @@ paths:
             name: after,
             in: query,
             schema: { type: string, minLength: 1, maxLength: 128 },
-            description: Copy next_cursor verbatim from the previous page.,
+            description: Copy next_cursor verbatim from the previous page. Late commits may require a fresh query.,
           }
         - { name: since, in: query, schema: { type: string, format: date-time } }
         - {

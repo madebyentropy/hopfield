@@ -1,15 +1,11 @@
--- name: LockServiceAuditClock :exec
-SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:' ||
-    COALESCE(sqlc.narg(team_id)::text,'guest/'||sqlc.narg(guest_id)::text),0));
-
 -- name: ListServiceAuditOwners :many
 SELECT id,team_id,guest_id FROM control.services
 WHERE id=ANY(sqlc.arg(service_ids)::text[])
 ORDER BY COALESCE(team_id,'guest/'||guest_id) COLLATE "C",id COLLATE "C";
 
 -- name: InsertServiceAuditEvents :many
--- callers order owners before insertion. the deferred trigger publishes each
--- cursor at commit, so slow operations do not hold other services' audit clocks.
+-- cursors retain insertion order within this batch. they are pagination
+-- bookmarks; concurrent transactions may commit in a different order.
 INSERT INTO control.service_audit_events(id,team_id,guest_id,service_id,event_type,occurred_at,received_at,
     actor_identity_id,device_id,publisher_identity_id,run_id,visitor_connection_id,source_digest,outcome,reason,configuration_revision)
 SELECT e.id,NULLIF(e.team,''),s.guest_id,s.id,e.kind,e.happened,sqlc.arg(received_at),

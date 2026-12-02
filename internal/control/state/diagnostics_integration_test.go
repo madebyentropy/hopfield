@@ -40,16 +40,16 @@ func TestIntegrationDatabaseMetricsDuringPoolExhaustion(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, blocker)
-	if err := controlstatedb.New(blocker).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(actor.TeamID)}); err != nil {
+	if _, err := controlstatedb.New(blocker).LockLocalTeamForMutation(ctx, actor.TeamID); err != nil {
 		t.Fatal(err)
 	}
 	// a named query holds the sole request connection while PostgreSQL waits on
-	// the audit clock. diagnostics must retain it even if their upstream fails.
+	// team authority. diagnostics must retain it even if their upstream fails.
 	done := make(chan error, 1)
 	workers := newIntegrationWorkers(t, cancel)
 	defer workers.stop()
 	workers.Go(func() {
-		err := controlstatedb.New(pool).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(actor.TeamID)})
+		_, err := controlstatedb.New(pool).LockLocalTeamForMutation(ctx, actor.TeamID)
 		done <- err
 	})
 	waitForPostgresBlock(t, ctx, observer, int32(blocker.Conn().PgConn().PID()), done)
@@ -107,7 +107,7 @@ func TestIntegrationDatabaseMetricsDuringPoolExhaustion(t *testing.T) {
 	}
 	for _, result := range []DatabaseDiagnostics{snapshot, local} {
 		if result.OperationsTruncated || len(result.ActiveOperations) != 1 ||
-			result.ActiveOperations[0].Operation != "LockServiceAuditClock" || result.ActiveOperations[0].ElapsedSeconds < 0 {
+			result.ActiveOperations[0].Operation != "LockLocalTeamForMutation" || result.ActiveOperations[0].ElapsedSeconds < 0 {
 			t.Fatalf("pool-exhausted diagnostic lost the waiting query: %+v", result)
 		}
 	}

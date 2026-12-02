@@ -488,8 +488,9 @@ owner and retain its Task selector, tier, fixtures, and execution evidence.
 - Routine work shares authority locks; authority changes take exclusive locks.
   Prefer unique constraints and conditional writes to inventory-wide locks.
 - Use a documented lock order. Keep transactions short and network I/O outside
-  them. Acquire shared counter and cursor locks at final publication, preserving
-  commit order so watches and pagination cannot skip changes.
+  them. Acquire shared watch and routing counter locks at final publication.
+  Audit cursors retain insertion order and are pagination bookmarks, not
+  gap-free incremental-feed checkpoints; late commits may require a fresh query.
 - Recheck authorization and credential and lease deadlines after waits, before
   commit.
 - Test independent progress and conflicting exclusion, including expiration

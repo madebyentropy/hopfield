@@ -9,7 +9,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/testutil/ipdigest"
@@ -175,7 +174,7 @@ func TestIntegrationServiceAuditBatchConflictRollsBackEveryNeighbor(t *testing.T
 	}
 }
 
-func TestIntegrationAuditAppendAllocatesCursorOnlyAfterClock(t *testing.T) {
+func TestIntegrationAuditAppendIgnoresFormerTeamClock(t *testing.T) {
 	f := newServicePublicationFixture(t)
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
@@ -184,7 +183,7 @@ func TestIntegrationAuditAppendAllocatesCursorOnlyAfterClock(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if err := controlstatedb.New(gate).LockServiceAuditClock(ctx, controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if _, err := gate.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1::text,0))`, f.service.TeamID); err != nil {
 		t.Fatal(err)
 	}
 	first := serviceaudit.Event{ID: serviceaudit.NewID(), TeamID: f.service.TeamID, ServiceID: f.service.ID, ServiceKind: "service",
@@ -207,19 +206,18 @@ func TestIntegrationAuditAppendAllocatesCursorOnlyAfterClock(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	workers.Go(func() { done <- insert() })
-	waitForPostgresBlock(t, ctx, f.database, int32(gate.Conn().PgConn().PID()), done)
+	if err := awaitIntegrationResult(t, ctx, done); err != nil {
+		t.Fatal("audit insertion still waits for the former team clock", err)
+	}
 	if err := insertServiceAudit(ctx, gate, first, f.now); err != nil {
 		t.Fatal(err)
 	}
 	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if err := awaitIntegrationResult(t, ctx, done); err != nil {
-		t.Fatal(err)
-	}
 	var inOrder bool
 	if err := f.database.pool.QueryRow(ctx, `SELECT a.cursor < b.cursor FROM control.service_audit_events a,control.service_audit_events b
-		WHERE a.id=$1 AND b.id=$2`, first.ID, second.ID).Scan(&inOrder); err != nil || !inOrder {
-		t.Fatal("polling after the first commit would skip the waiting report", err)
+		WHERE a.id=$1 AND b.id=$2`, second.ID, first.ID).Scan(&inOrder); err != nil || !inOrder {
+		t.Fatal("audit insertion bookmarks were rewritten", err)
 	}
 }

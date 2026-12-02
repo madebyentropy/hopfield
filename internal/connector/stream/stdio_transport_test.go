@@ -210,11 +210,19 @@ func TestStdioAbortRealTransportOppositeResetOrders(t *testing.T) {
 				}
 				o.stop(context.Canceled, true)
 				cancel(context.Canceled)
+				if order == "caller first" {
+					// observe local interruption before sending the remote reset.
+					// QUIC can otherwise return that reset before an expired
+					// deadline when both are pending at the first read.
+					_, copied = selected.Read(make([]byte, 1))
+				}
 				if order != "remote first" {
 					if err := remote.Reset(7); err != nil {
 						t.Fatal(err)
 					}
-					_, copied = selected.Read(make([]byte, 1))
+					if order != "caller first" {
+						_, copied = selected.Read(make([]byte, 1))
+					}
 				}
 				cleanup := selected.Close()
 				o.complete()
