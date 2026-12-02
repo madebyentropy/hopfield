@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/http/httputil"
 	"net/url"
 	"strings"
 	"sync"
@@ -87,6 +88,48 @@ type hookedBody struct {
 	io.Closer
 }
 
+func TestHTMLModificationPreservesNonHTMLCompressionNegotiation(t *testing.T) {
+	for _, test := range []struct {
+		name, method, accept string
+		plainHTML            bool
+		readiness            bool
+	}{
+		{name: "script", method: http.MethodGet, accept: "*/*"},
+		{name: "stylesheet", method: http.MethodGet, accept: "text/css,*/*;q=0.1"},
+		{name: "api", method: http.MethodGet, accept: "application/json"},
+		{name: "no accept", method: http.MethodGet},
+		{name: "head", method: http.MethodHead, accept: "text/html"},
+		{name: "post", method: http.MethodPost, accept: "text/html"},
+		{name: "excluded HTML", method: http.MethodGet, accept: "text/html;q=0,*/*;q=1"},
+		{name: "document", method: http.MethodGet, accept: "text/html,application/xhtml+xml,*/*;q=0.8", plainHTML: true},
+		{name: "HTML with quality", method: http.MethodGet, accept: "text/html;q=0.9", plainHTML: true},
+		{name: "readiness", method: http.MethodGet, accept: "text/html", readiness: true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			request := httptest.NewRequest(test.method, "/", nil)
+			request.Header.Set("Accept", test.accept)
+			request.Header.Set("Accept-Encoding", "gzip, br, zstd")
+			request.Header.Set(httpstream.ReadinessProbeHeader, "internal-proof")
+			if test.readiness {
+				request = httpstream.WithReadinessProbe(request)
+			}
+			out := request.Clone(request.Context())
+			hooks := httpstream.ResponseHooks{ModifyHTML: func(*http.Response) error { return nil }}
+			hooks.Rewrite(&httputil.ProxyRequest{In: request, Out: out})
+			want := "gzip, br, zstd"
+			if test.plainHTML {
+				want = ""
+			}
+			if out.Header.Get("Accept-Encoding") != want || out.Header.Get(httpstream.ReadinessProbeHeader) != "" {
+				t.Fatal("request negotiation changed", out.Header)
+			}
+			if request.Header.Get("Accept-Encoding") != "gzip, br, zstd" {
+				t.Fatal("rewrite mutated the visitor request")
+			}
+		})
+	}
+}
+
 func TestHTMLModificationKeepsStreamingTrailersAndVisitorAuthority(t *testing.T) {
 	release := make(chan struct{})
 	finish := sync.OnceFunc(func() { close(release) })
@@ -131,6 +174,7 @@ func TestHTMLModificationKeepsStreamingTrailersAndVisitorAuthority(t *testing.T)
 		t.Fatal(err)
 	}
 	request.Header.Set("Accept-Encoding", "gzip")
+	request.Header.Set("Accept", "text/html")
 	request.Header.Set(httpstream.ReadinessProbeHeader, "forged-proof")
 	response, err := client.Do(request)
 	if err != nil {

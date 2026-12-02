@@ -49,6 +49,7 @@ func reserveRequest(limits RequestLimits, w http.ResponseWriter, r *http.Request
 }
 
 func DenyHTTP(w http.ResponseWriter, r *http.Request, status int, actions ...browserpage.Action) {
+	w.Header().Set("Cache-Control", "no-store")
 	if r.ProtoMajor == 1 {
 		w.Header().Set("Connection", "close")
 	}

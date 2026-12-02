@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httputil"
 
+	"github.com/madebyentropy/tnl/internal/browserpage"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/inspection"
 )
@@ -33,7 +34,10 @@ func (h ResponseHooks) Rewrite(request *httputil.ProxyRequest) {
 		host = request.In.Host
 	}
 	request.Out = WithVisitorHost(request.Out, host)
-	if h.ModifyHTML != nil && !IsReadinessProbe(request.In) {
+	// only explicit HTML GETs need an uncompressed body for modification.
+	// assets and APIs keep the visitor's original compression negotiation.
+	if h.ModifyHTML != nil && !IsReadinessProbe(request.In) &&
+		request.In.Method == http.MethodGet && browserpage.AcceptsHTML(request.In.Header.Get("Accept")) {
 		request.Out.Header.Del("Accept-Encoding")
 	}
 	request.Out.Header.Del(ReadinessProbeHeader)
