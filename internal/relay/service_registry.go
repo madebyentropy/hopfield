@@ -309,7 +309,7 @@ func (c *publisherClaim) serve(ctx context.Context, session *tunnel.Session, out
 	if acceptor.connector != nil {
 		packets, err := newConnectorPacketSession(ctx, outer, serviceStreamReader)
 		if err != nil {
-			return errors.Join(err, session.Close())
+			return errors.Join(err, paths.Close())
 		}
 		connection.packets = packets
 		defer packets.Close()
@@ -319,7 +319,7 @@ func (c *publisherClaim) serve(ctx context.Context, session *tunnel.Session, out
 		if errors.As(err, &protocol) && protocol.Code == tunnelv1.CapacityExceeded {
 			acceptor.capacity()
 		}
-		return errors.Join(err, session.Close())
+		return errors.Join(err, paths.Close())
 	}
 	defer func() { result = errors.Join(result, c.target.Registry.remove(connection)) }()
 	var peerStreams tunnel.PeerStreamIntroduction
@@ -470,25 +470,17 @@ func (a *ForwardingAcceptor) forwardService(ctx context.Context, incoming *tunne
 	endSpan(nil)
 	stop := context.AfterFunc(ctx, func() { _ = incoming.Stream().Close(); _ = publisher.Close() })
 	defer stop()
-	copyDone, watchDone := make(chan struct{}), make(chan struct{})
 	var carrierReset atomic.Bool
-	go func() {
-		defer close(watchDone)
-		select {
-		case <-connection.paths.session.Done():
-			carrierReset.Store(true)
-			// losing the carrier is not an application half-close. reset the
-			// ingress stream so an idle TLS visitor cannot wait for more bytes
-			// on a publisher path that no longer exists.
-			_ = incoming.Stream().Reset(1)
-			_ = publisher.Close()
-		case <-copyDone:
-		case <-ctx.Done():
-		}
-	}()
+	stopLoss := connection.paths.onCarrierLoss(func() {
+		carrierReset.Store(true)
+		// losing the carrier is not an application half-close. reset the
+		// ingress stream so an idle TLS visitor cannot wait for more bytes
+		// on a publisher path that no longer exists.
+		_ = incoming.Stream().Reset(1)
+		_ = publisher.Close()
+	})
 	defer func() {
-		close(copyDone)
-		<-watchDone
+		stopLoss()
 		if carrierReset.Load() {
 			diagnostic.closeTrigger = "publisher_connection_lost"
 		}

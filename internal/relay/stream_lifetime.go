@@ -14,7 +14,10 @@ var ErrDraining = errors.New("relay: draining")
 // streamLifetime owns pending opens and admitted streams for one publisher
 // connection. it must stay pointer-owned through drain and close.
 type streamLifetime struct {
-	session *tunnel.Session
+	session     *tunnel.Session
+	carrier     context.Context
+	stopCarrier context.CancelFunc
+	carrierDone chan struct{}
 
 	mu       sync.Mutex
 	draining bool
@@ -28,7 +31,35 @@ type streamLifetime struct {
 }
 
 func newStreamLifetime(session *tunnel.Session) *streamLifetime {
-	return &streamLifetime{session: session, streams: make(map[*trackedConn]struct{}), changed: make(chan struct{})}
+	carrier, cancel := context.WithCancel(context.Background())
+	c := &streamLifetime{session: session, carrier: carrier, stopCarrier: cancel,
+		carrierDone: make(chan struct{}), streams: make(map[*trackedConn]struct{}), changed: make(chan struct{})}
+	if session == nil {
+		close(c.carrierDone)
+		return c
+	}
+	go func() {
+		defer close(c.carrierDone)
+		select {
+		case <-session.Done():
+			cancel()
+		case <-carrier.Done():
+		}
+	}()
+	return c
+}
+
+func (c *streamLifetime) onCarrierLoss(reset func()) func() {
+	done := make(chan struct{})
+	stop := context.AfterFunc(c.carrier, func() {
+		defer close(done)
+		reset()
+	})
+	return func() {
+		if !stop() {
+			<-done
+		}
+	}
 }
 
 func (c *streamLifetime) beginOpen() error {
@@ -112,6 +143,8 @@ func (c *streamLifetime) Close() error {
 			c.closeErr = errors.Join(c.closeErr, stream.Close())
 		}
 		c.closeErr = errors.Join(c.closeErr, c.session.Close())
+		c.stopCarrier()
+		<-c.carrierDone
 		c.mu.Lock()
 		for c.opening != 0 || len(c.streams) != 0 {
 			changed := c.changed
