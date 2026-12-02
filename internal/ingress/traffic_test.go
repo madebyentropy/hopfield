@@ -326,6 +326,10 @@ func TestReleasedByteHandleWakesWaiterAndCannotChargeReplacement(t *testing.T) {
 		limits.UploadBytes = 64 << 10
 		key := trafficKey{service: "service", id: "run", run: 1}
 		budget, _ := a.acquire(key, limits)
+		other := trafficFixture(t)
+		if err := other.bytes(t.Context(), budget, true, 1, nil); err != trafficError("service_traffic_missing") {
+			t.Fatal("one process accepted another process's budget handle", err)
+		}
 		if err := a.bytes(t.Context(), budget, true, 64<<10, nil); err != nil {
 			t.Fatal(err)
 		}
@@ -383,6 +387,38 @@ func TestThrottledRunDoesNotBlockOtherRunsOrDirections(t *testing.T) {
 		first.release()
 		if err := <-waiting; !errors.Is(err, net.ErrClosed) {
 			t.Fatal(err)
+		}
+	})
+}
+
+func TestProcessByteRateIsSharedAcrossRuns(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := trafficFixture(t)
+		a.config.ProcessUpload = 64 << 10
+		first, _ := a.acquire(trafficKey{service: "service", id: "first", run: 1}, a.config.Default)
+		defer first.release()
+		second, _ := a.acquire(trafficKey{service: "service", id: "second", run: 2}, a.config.Default)
+		defer second.release()
+		var workers sync.WaitGroup
+		var accepted atomic.Int64
+		started := time.Now()
+		for i := range 50 {
+			budget := []*runBudget{first, second}[i%2]
+			workers.Go(func() {
+				err := a.bytes(t.Context(), budget, true, 32<<10, nil)
+				if err == nil {
+					accepted.Add(1)
+				} else if err != trafficError("process_bandwidth") {
+					t.Error(err)
+				}
+			})
+		}
+		workers.Wait()
+		elapsed := time.Since(started)
+		total := first.run.upload + second.run.upload
+		maximum := int64(a.config.ProcessUpload) + int64(float64(a.config.ProcessUpload)*elapsed.Seconds())
+		if total != accepted.Load()*(32<<10) || total > maximum || accepted.Load() != 6 || elapsed != maxTrafficWait {
+			t.Fatal("runs exceeded the joint process rate or changed its wait bound", total, maximum, accepted.Load(), elapsed)
 		}
 	})
 }

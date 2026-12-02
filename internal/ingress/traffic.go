@@ -61,17 +61,18 @@ type runBudget struct {
 	run    *runTraffic
 	closed atomic.Bool
 	done   chan struct{}
+	once   sync.Once
 }
 
 func (b *runBudget) release() {
-	if b.closed.Swap(true) {
-		return
-	}
-	close(b.done)
-	b.owner.mu.Lock()
-	b.run.active--
-	b.run.seen = time.Now()
-	b.owner.mu.Unlock()
+	b.once.Do(func() {
+		b.closed.Store(true)
+		close(b.done)
+		b.owner.mu.Lock()
+		b.run.active--
+		b.run.seen = time.Now()
+		b.owner.mu.Unlock()
+	})
 }
 
 type sourceTraffic struct {
