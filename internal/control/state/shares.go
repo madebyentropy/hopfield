@@ -151,11 +151,16 @@ func (d *Database) CreateShare(ctx context.Context, request CreateShareRequest, 
 	}
 	defer rollback(ctx, tx, "create share", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, request.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, request.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrPreviewAccess)
 	}
 	member, err := serviceMembershipForActor(ctx, tx, request.TeamID, request.ActingIdentityID, clock.current())
 	if err != nil {
+		return result, err
+	}
+	if err = q.LockShareRequest(ctx, controlstatedb.LockShareRequestParams{
+		CreatedByIdentityID: request.ActingIdentityID, IdempotencyKey: request.IdempotencyKey,
+	}); err != nil {
 		return result, err
 	}
 	if request.PreviewID != "" {
@@ -187,7 +192,7 @@ func (d *Database) CreateShare(ctx context.Context, request CreateShareRequest, 
 		if err = shareActorCurrent(ctx, clock.current()); err != nil {
 			return result, err
 		}
-		if err = tx.Commit(ctx); err != nil {
+		if err = commitServiceMembership(ctx, tx, request.TeamID, request.ActingIdentityID, member, clock); err != nil {
 			return result, err
 		}
 		return result, &CredentialDeliveryUnavailable{ResourceID: existing.ID}
@@ -245,7 +250,7 @@ func (d *Database) CreateShare(ctx context.Context, request CreateShareRequest, 
 	if !request.ExpiresAt.After(clock.current()) {
 		return Share{}, ErrShareInvalid
 	}
-	return result, tx.Commit(ctx)
+	return result, commitServiceMembership(ctx, tx, request.TeamID, request.ActingIdentityID, member, clock)
 }
 
 type shareServiceOperation uint8
@@ -591,7 +596,7 @@ func (d *Database) RevokeShare(ctx context.Context, id, identity string, now tim
 	if row.CreatedByIdentityID.String != identity || row.GuestID.Valid {
 		return result, ErrShareNotFound
 	}
-	if _, err = q.LockLocalTeamForMutation(ctx, row.TeamID.String); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, row.TeamID.String); err != nil {
 		return result, err
 	}
 	member, err := serviceMembershipForActor(ctx, tx, row.TeamID.String, identity, clock.current())
@@ -617,7 +622,7 @@ func (d *Database) RevokeShare(ctx context.Context, id, identity string, now tim
 	if err = shareActorCurrent(ctx, clock.current()); err != nil {
 		return result, err
 	}
-	return shareFromModel(row, ids), tx.Commit(ctx)
+	return shareFromModel(row, ids), commitServiceMembership(ctx, tx, row.TeamID.String, identity, member, clock)
 }
 
 func (d *Database) RevokeGuestShare(ctx context.Context, credential GuestCredential, id string, now time.Time) (result Share, retErr error) {

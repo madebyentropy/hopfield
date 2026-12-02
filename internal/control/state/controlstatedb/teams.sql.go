@@ -465,12 +465,16 @@ func (q *Queries) CreateTeamMembership(ctx context.Context, arg CreateTeamMember
 }
 
 const expireTeamInvitations = `-- name: ExpireTeamInvitations :many
-UPDATE control.team_invitations
+WITH expired AS MATERIALIZED (
+    SELECT candidate.id FROM control.team_invitations AS candidate
+    WHERE candidate.team_id = $1 AND candidate.state = 'pending' AND candidate.expires_at <= $2
+    ORDER BY candidate.id FOR UPDATE
+)
+UPDATE control.team_invitations AS invitation
 SET state = 'expired'
-WHERE team_id = $1
-  AND state = 'pending'
-  AND expires_at <= $2
-RETURNING slug_reservation_id
+FROM expired
+WHERE invitation.id = expired.id
+RETURNING invitation.slug_reservation_id
 `
 
 type ExpireTeamInvitationsParams struct {
@@ -478,6 +482,7 @@ type ExpireTeamInvitationsParams struct {
 	Now    pgtype.Timestamptz
 }
 
+// invitation rows precede their slug reservations, in stable invitation order.
 func (q *Queries) ExpireTeamInvitations(ctx context.Context, arg ExpireTeamInvitationsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, expireTeamInvitations, arg.TeamID, arg.Now)
 	if err != nil {
@@ -1584,12 +1589,15 @@ func (q *Queries) LockTeamForInvitationAcceptance(ctx context.Context, teamID st
 }
 
 const lockTeamInvitation = `-- name: LockTeamInvitation :one
+WITH invitation AS MATERIALIZED (
+    SELECT candidate.personal_account_exception, candidate.id, candidate.team_id, candidate.slug_reservation_id, candidate.initial_role, candidate.invited_by_identity_id, candidate.idempotency_key, candidate.request_digest, candidate.token_digest, candidate.normalized_email_restriction, candidate.state, candidate.created_at, candidate.expires_at, candidate.accepted_at, candidate.accepted_by_identity_id, candidate.accepted_membership_id, candidate.revoked_at, candidate.revoked_by_identity_id FROM control.team_invitations AS candidate
+    WHERE candidate.id = $1 AND candidate.team_id = $2
+    FOR UPDATE
+)
 SELECT i.personal_account_exception, i.id, i.team_id, i.slug_reservation_id, i.initial_role, i.invited_by_identity_id, i.idempotency_key, i.request_digest, i.token_digest, i.normalized_email_restriction, i.state, i.created_at, i.expires_at, i.accepted_at, i.accepted_by_identity_id, i.accepted_membership_id, i.revoked_at, i.revoked_by_identity_id, s.member_slug
-FROM control.team_invitations AS i
+FROM invitation AS i
 JOIN control.member_slug_reservations AS s ON s.id = i.slug_reservation_id
-WHERE i.id = $1
-  AND i.team_id = $2
-FOR UPDATE OF i, s
+FOR UPDATE OF s
 `
 
 type LockTeamInvitationParams struct {

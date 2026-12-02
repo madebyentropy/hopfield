@@ -22,7 +22,9 @@ func lockEnabledService(ctx context.Context, tx pgx.Tx, id string) error {
 // team or trial before the saved service and any run, publisher, or grant.
 // expiration and deletion use this same order without requiring a live service.
 func lockServiceOwner(ctx context.Context, tx pgx.Tx, id string) error {
-	return lockServiceOwnerForOperation(ctx, tx, id, false)
+	var locked string
+	err := tx.QueryRow(ctx, lockServiceOwnerSQL, id).Scan(&locked)
+	return publisherLookupError(err, ErrServiceAccess)
 }
 
 // resolve immutable ownership and join its authority queue in one round trip.
@@ -30,12 +32,6 @@ func lockServiceOwner(ctx context.Context, tx pgx.Tx, id string) error {
 //
 //go:embed batch/lock_service_owner.sql
 var lockServiceOwnerSQL string
-
-func lockServiceOwnerForOperation(ctx context.Context, tx pgx.Tx, id string, mutation bool) error {
-	var locked string
-	err := tx.QueryRow(ctx, lockServiceOwnerSQL, id, mutation).Scan(&locked)
-	return publisherLookupError(err, ErrServiceAccess)
-}
 
 // cleanup joins the same authority queue as admission, but leaves busy owners
 // for a later pass. no child lock is acquired before this parent decision.

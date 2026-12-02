@@ -10,6 +10,7 @@ import (
 )
 
 func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGrantRequest) (result string, retErr error) {
+	clock := newAuthorizationClock(r.Now)
 	if r.ExpiresAt != nil && !r.ExpiresAt.After(r.Now) {
 		return "", ErrPublisherIdentity
 	}
@@ -52,7 +53,7 @@ func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGr
 	if err != nil {
 		return "", err
 	}
-	return g.ID, tx.Commit(ctx)
+	return g.ID, commitPublisherScope(ctx, tx, r.Scope, r.EditorID, r.EditorMembershipID, r.PolicyRevision, clock, r.ExpiresAt)
 }
 
 func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor string, now time.Time) (retErr error) {

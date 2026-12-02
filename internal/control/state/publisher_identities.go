@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 )
@@ -117,7 +118,7 @@ func (d *Database) authorizePublisherScope(ctx context.Context, tx pgx.Tx, q *co
 	if !validStateText(editor) || revision == 0 || scope.GuestID != "" {
 		return nil, ErrPublisherIdentity
 	}
-	if _, err := q.LockLocalTeamForMutation(ctx, scope.TeamID); err != nil {
+	if _, err := q.LockLocalTeamForSession(ctx, scope.TeamID); err != nil {
 		return nil, err
 	}
 	m, err := q.GetTeamActorContext(ctx, controlstatedb.GetTeamActorContextParams{TeamID: scope.TeamID, IdentityID: editor})
@@ -216,6 +217,33 @@ func rejectAllocatedExactPublisher(ctx context.Context, q *controlstatedb.Querie
 		return err
 	}
 	return nil
+}
+
+// scope issuance retains shared team authority and its selected resources.
+// recheck the issuing membership and its original session deadline after the
+// last deferred wait; an elapsed company proof cannot issue a durable grant.
+func commitPublisherScope(ctx context.Context, tx pgx.Tx, scope PublisherScope, editor, membership string, revision uint64, clock authorizationClock, until *time.Time) error {
+	q := controlstatedb.New(tx)
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	m, err := q.GetTeamActorContext(ctx, controlstatedb.GetTeamActorContextParams{TeamID: scope.TeamID, IdentityID: editor})
+	if err != nil {
+		return publisherLookupError(err, ErrPublisherIdentity)
+	}
+	if m.ActorMembershipID != membership || m.PolicyRevision != int64(revision) {
+		return ErrPublisherIdentity
+	}
+	if _, err := currentServiceMembership(ctx, tx, scope.TeamID, editor, nil, clock.current()); err != nil {
+		if failure.OnlyAny(err, ErrServiceAccess, ErrAuthorityAccess) {
+			return ErrPublisherIdentity
+		}
+		return err
+	}
+	if until != nil && !until.After(clock.current()) {
+		return ErrPublisherIdentity
+	}
+	return tx.Commit(ctx)
 }
 
 func resolvePublisherScope(ctx context.Context, q *controlstatedb.Queries, s PublisherScope, guest string, approved []string) (resolvedPublisherScope, error) {
