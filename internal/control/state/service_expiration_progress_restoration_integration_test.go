@@ -20,7 +20,7 @@ func TestIntegrationExpirationProgressRestoredBusyAuthorityWriter(t *testing.T) 
 			other.start(t, "first", busy.now.Add(time.Second))
 			setExpirationProgressServingDeadline(t, &busy, busy.run.ExpiresAt)
 			setExpirationProgressServingDeadline(t, &other, other.run.ExpiresAt)
-			d, at, actor := busy.database, other.run.ServingUntil, busy.actor(t)
+			d, at := busy.database, other.run.ServingUntil
 			if busy.service.TeamID == other.service.TeamID || !busy.run.ServingUntil.Before(at) {
 				t.Fatal("authority contrast needs an older run under a different owner")
 			}
@@ -47,8 +47,16 @@ func TestIntegrationExpirationProgressRestoredBusyAuthorityWriter(t *testing.T) 
 			written := make(chan error, 1)
 			if phase == "queued-writer" {
 				workers.Go(func() {
-					_, err := d.CreateServiceAt(ctx, busy.service.TeamID, actor, "writer", "writer", ServicePlacement{},
-						busy.now, ServiceMetadata{Protocol: "tcp"}, nil)
+					// routine creation is now a reader. queue the actual authority
+					// writer fence without changing the fixture's saved authority.
+					tx, err := d.pool.Begin(ctx)
+					if err == nil {
+						defer rollbackTestTransaction(t, tx)
+						_, err = controlstatedb.New(tx).LockLocalTeamForMutation(ctx, busy.service.TeamID)
+						if err == nil {
+							err = tx.Commit(ctx)
+						}
+					}
 					written <- err
 				})
 				waitForExpirationProgressAdvisory(t, ctx, d, int32(gate.Conn().PgConn().PID()),

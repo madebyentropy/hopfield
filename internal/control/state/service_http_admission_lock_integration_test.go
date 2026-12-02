@@ -202,7 +202,7 @@ func TestIntegrationPublisherVisitorPolicyRetainsAuthorityAndRunGuards(t *testin
 			writerPID := waitForPostgresBlock(t, ctx, d, observerPID, written)
 			expected := "-- name: LockServiceRun"
 			if operation == "service-disable" {
-				expected = "-- name: LockLocalTeamForMutation"
+				expected = "-- name: LockService :one"
 			}
 			assertServiceHTTPAdmissionBlockedQuery(t, ctx, d, writerPID, expected)
 			var enabled, closed bool

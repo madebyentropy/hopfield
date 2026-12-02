@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
@@ -29,16 +30,22 @@ func corruptTestNamespaceMembership(t *testing.T, d *Database, hostname, member 
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, tx)
+	writeCorruptTestNamespaceMembership(t, ctx, tx, hostname, member)
+	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func writeCorruptTestNamespaceMembership(t *testing.T, ctx context.Context, tx pgx.Tx, hostname, member string) {
+	t.Helper()
 	if _, err := tx.Exec(ctx, `ALTER TABLE control.service_namespace_claims DISABLE TRIGGER guard_service_namespace_claim`); err != nil {
 		t.Fatal(err)
 	}
-	if tag, err := tx.Exec(ctx, update, hostname, member); err != nil || tag.RowsAffected() != 1 {
+	if tag, err := tx.Exec(ctx, `UPDATE control.service_namespace_claims SET membership_id=$2 WHERE namespace=$1`,
+		hostname, member); err != nil || tag.RowsAffected() != 1 {
 		t.Fatal("fixture did not change exactly one namespace owner", tag.RowsAffected(), err)
 	}
 	if _, err := tx.Exec(ctx, `ALTER TABLE control.service_namespace_claims ENABLE TRIGGER guard_service_namespace_claim`); err != nil {
-		t.Fatal(err)
-	}
-	if err := tx.Commit(ctx); err != nil {
 		t.Fatal(err)
 	}
 }

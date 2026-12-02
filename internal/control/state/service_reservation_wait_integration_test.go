@@ -174,7 +174,7 @@ func TestIntegrationMemberReservationDeadlineAfterBlockedAuthorization(t *testin
 				// outer team guard; this does not assert a production lock inversion.
 				_, err = gate.Exec(ctx, `SELECT id FROM control.services WHERE id=$1 FOR UPDATE`, original.ID)
 			case "membership":
-				_, err = gate.Exec(ctx, `SELECT id FROM control.team_memberships WHERE id=$1 FOR KEY SHARE`, f.member.ID)
+				_, err = gate.Exec(ctx, `SELECT id FROM control.team_memberships WHERE id=$1 FOR UPDATE`, f.member.ID)
 			default:
 				_, err = gate.Exec(ctx, `SELECT pg_advisory_xact_lock(8172397)`)
 				if err == nil {
