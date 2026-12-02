@@ -106,6 +106,9 @@ func (r *ServiceRouting) detachVisitorsLocked(group *visitorGroup) {
 	group.index = -1
 	r.visitorCount -= len(group.visitors)
 	r.stopping = append(r.stopping, group.visitors)
+	// late release closures may retain this group, but must not retain every
+	// other visitor from its detached batch.
+	group.visitors = nil
 }
 
 // ordinary renewal touches groups, not visitors. only a changed policy requires

@@ -38,6 +38,12 @@ func TestVisitorGroupsShareExpiryAndRemoveEmptyHeapEntries(t *testing.T) {
 		}
 		r.mu.Lock()
 		groups, entries, visitors := len(r.visitorGroups), len(r.expiries), r.visitorCount
+		var aliasGroup *visitorGroup
+		for key, group := range r.visitorGroups {
+			if key.hostname == "run.example" {
+				aliasGroup = group
+			}
+		}
 		r.mu.Unlock()
 		if groups != 2 || entries != 2 || visitors != 1000 {
 			t.Fatal("visitor count multiplied expiry entries", groups, entries, visitors)
@@ -46,6 +52,12 @@ func TestVisitorGroupsShareExpiryAndRemoveEmptyHeapEntries(t *testing.T) {
 		synctest.Wait()
 		if alias.Load() != 500 || canonical.Load() != 0 {
 			t.Fatal("alias expiry affected canonical visitors", alias.Load(), canonical.Load())
+		}
+		r.mu.Lock()
+		retainedBatch := aliasGroup == nil || aliasGroup.index != -1 || aliasGroup.visitors != nil
+		r.mu.Unlock()
+		if retainedBatch {
+			t.Fatal("a late release handle retained the detached visitor batch")
 		}
 		for _, release := range releases {
 			release()
