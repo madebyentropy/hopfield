@@ -26,12 +26,12 @@ export function publisherHandler(runtime: string) {
     if (path === "/upload-drain") {
       check(request.body !== null, "drain upload has no body");
       const reader = request.body.getReader();
-      const chunks: Uint8Array[] = [];
+      const chunks: ArrayBuffer[] = [];
       try {
         for (;;) {
           const next = await reader.read();
           if (next.done) break;
-          chunks.push(next.value);
+          chunks.push(new Uint8Array(next.value).buffer);
           uploadEntered.resolve();
         }
       } finally {
