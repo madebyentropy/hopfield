@@ -72,12 +72,18 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		return result, err
 	}
 	digest := sha256.Sum256(data)
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionEnrollmentCreate, "deployment-setup",
+		r.TeamID+"\x00"+r.ProjectKey+"\x00"+r.Selector)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "create deployment publisher enrollment", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, r.Now, deploymentMutation)
+	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, clock.current(), deploymentMutation)
 	if err != nil {
 		return result, err
 	}
@@ -349,12 +355,18 @@ func deploymentPublisherStatus(ctx context.Context, q *controlstatedb.Queries, d
 func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope DeploymentScope, selector, publisher string, now time.Time) (retErr error) {
 	ctx, finish := d.observeOperation(ctx, observability.OpRevokeDeploymentPublisher)
 	defer func() { finish(retErr) }()
+	clock := newAuthorizationClock(now)
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionRevoke, "publisher", publisher)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "revoke deployment publisher", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, now, deploymentMutation)
+	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, clock.current(), deploymentMutation)
 	if err != nil {
 		return err
 	}

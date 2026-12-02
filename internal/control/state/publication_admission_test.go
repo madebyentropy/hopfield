@@ -197,6 +197,29 @@ func TestPublicationAdmissionRefusesBeforePoolAcquisition(t *testing.T) {
 				mustOpaqueID(t, opaqueid.PublisherEnrollmentPrefix)+".secret", make(ed25519.PublicKey, ed25519.PublicKeySize), now)
 			return err
 		},
+		"enrollment_create": func() error {
+			_, err := d.CreateDeploymentPublisherEnrollment(t.Context(), CreateDeploymentPublisherEnrollmentRequest{
+				DeploymentScope: DeploymentScope{TeamID: "team", ProjectKey: "project", ActorID: "actor"},
+				Selector:        "production", Services: []string{"web"}, MaxMembers: 1, Lifetime: time.Minute,
+				IdempotencyKey: "create", Now: now,
+			})
+			return err
+		},
+		"renew": func() error {
+			_, err := d.HeartbeatServiceRun(t.Context(), service, run, token.String(), now,
+				ServiceRunHealth{Healthy: true, StreamCapacity: 64})
+			return err
+		},
+		"revoke_identity": func() error {
+			return d.RevokePublisherIdentity(t.Context(), "team", publisher.ID, "actor", now)
+		},
+		"revoke_grant": func() error {
+			return d.RevokePublisherGrant(t.Context(), "team", publisher.ID, publisher.GrantID, "actor", now)
+		},
+		"revoke_deployment": func() error {
+			return d.RevokeDeploymentPublisher(t.Context(),
+				DeploymentScope{TeamID: "team", ProjectKey: "project", ActorID: "actor"}, "production", publisher.ID, now)
+		},
 		"audit": func() error {
 			_, err := d.IngestServiceRunObservations(t.Context(), service, run, token.String(), 1,
 				serviceaudit.Batch{Events: []serviceaudit.Observation{{
@@ -214,7 +237,10 @@ func TestPublicationAdmissionRefusesBeforePoolAcquisition(t *testing.T) {
 		})
 	}
 	families := exportedDurationMetrics(t, metrics)
-	for _, kind := range []string{"prepare", "start", "close", "enrollment", "audit"} {
-		assertDurationCount(t, families, "tnl_control_publication_admission_duration_seconds", kind, "rejected", 1)
+	for kind, count := range map[string]uint64{
+		"prepare": 1, "start": 1, "close": 1, "enrollment": 1, "audit": 1,
+		"renew": 1, "enrollment_create": 1, "revoke": 3,
+	} {
+		assertDurationCount(t, families, "tnl_control_publication_admission_duration_seconds", kind, "rejected", count)
 	}
 }

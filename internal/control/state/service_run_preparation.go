@@ -771,6 +771,13 @@ func (d *Database) HeartbeatServiceRun(ctx context.Context, serviceID, runID, to
 	ctx, finish := d.observeOperation(ctx, observability.OpHeartbeatServiceRun)
 	defer func() { finish(retErr) }()
 	clock := newAuthorizationClock(now)
+	// renewals share the connection budget but not the lifecycle key. a queued
+	// close or audit must not exclude this run's renewal before it reaches SQL.
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionRenew, "renewal", runID)
+	if err != nil {
+		return result, err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err

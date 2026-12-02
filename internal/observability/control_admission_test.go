@@ -10,7 +10,7 @@ func TestControlAdmissionMetricsExcludeRequestValues(t *testing.T) {
 	m := New("control")
 	defer m.Shutdown(context.Background())
 	ctx := ReplaceIdentity(t.Context(), Identity{ServiceID: "private-service", TeamID: "private-team"})
-	for kind := ControlAdmissionPrepare; kind <= ControlAdmissionAudit; kind++ {
+	for kind := ControlAdmissionPrepare; kind <= ControlAdmissionRevoke; kind++ {
 		for outcome := ControlAdmissionAdmitted; outcome <= ControlAdmissionTimeout; outcome++ {
 			m.ObserveControlAdmissionContext(ctx, kind, outcome, time.Millisecond)
 		}
@@ -18,7 +18,7 @@ func TestControlAdmissionMetricsExcludeRequestValues(t *testing.T) {
 	m.ObserveControlAdmissionContext(ctx, ControlAdmissionKind(255), ControlAdmissionAdmitted, time.Second)
 	m.ObserveControlAdmissionContext(ctx, ControlAdmissionPrepare, ControlAdmissionOutcome(255), time.Second)
 	family := metricFamily(t, m, "tnl_control_publication_admission_duration_seconds")
-	if len(family.Metric) != 20 {
+	if len(family.Metric) != 32 {
 		t.Fatal("admission metrics lost a bounded class/result or accepted an invalid value", family)
 	}
 	for _, sample := range family.Metric {

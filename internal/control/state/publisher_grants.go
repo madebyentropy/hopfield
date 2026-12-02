@@ -61,6 +61,11 @@ func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor
 	if !validStateText(editor) {
 		return ErrPublisherIdentity
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionRevoke, "publisher", id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -111,6 +116,11 @@ func (d *Database) RevokePublisherGrant(ctx context.Context, team, id, grant, ed
 	if !validStateText(editor) {
 		return ErrPublisherIdentity
 	}
+	release, err := d.admitPublication(ctx, observability.ControlAdmissionRevoke, "publisher", id)
+	if err != nil {
+		return err
+	}
+	defer release()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err

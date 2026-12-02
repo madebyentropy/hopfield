@@ -46,6 +46,7 @@ func (d *Database) saveConnectorPeerAuditBinding(ctx context.Context, tx pgx.Tx,
 // connector or relay. connector identity and source come from control's installed
 // pair; HTTP observations carry no actor identity. reports never renew authority.
 func (d *Database) IngestServiceRunObservations(ctx context.Context, serviceID, runID, token string, number int64, batch serviceaudit.Batch, now time.Time) (result ServiceObservationResult, retErr error) {
+	clock := newAuthorizationClock(now)
 	if err := validateObservationBatch(batch, now); err != nil {
 		return result, err
 	}
@@ -60,16 +61,19 @@ func (d *Database) IngestServiceRunObservations(ctx context.Context, serviceID, 
 	defer release()
 	// a conflicting insert is rolled back as a whole. recheck the original
 	// run and batch before comparing stored IDs; never retry an ambiguous commit.
-	result, err = d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, now, true)
+	result, err = d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, clock, true)
 	var cleanup *RollbackFailure
 	var duplicate *pgconn.PgError
 	if !errors.As(err, &cleanup) && errors.As(err, &duplicate) && duplicate.Code == "23505" && duplicate.TableName == "service_audit_events" && duplicate.ConstraintName == "service_audit_events_id_key" && ctx.Err() == nil {
-		return d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, now, false)
+		return d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, clock, false)
 	}
 	return result, err
 }
 
-func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID string, digest []byte, number int64, batch serviceaudit.Batch, now time.Time, fresh bool) (result ServiceObservationResult, retErr error) {
+func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID string, digest []byte, number int64, batch serviceaudit.Batch, clock authorizationClock, fresh bool) (result ServiceObservationResult, retErr error) {
+	// receipt time stays fixed across the known-duplicate retry. admission,
+	// connection, lock, and rollback waits all spend the original delivery grace.
+	now := clock.entered
 	conn, err := d.pool.Acquire(ctx)
 	if err != nil {
 		return result, err
@@ -95,7 +99,7 @@ func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID s
 		return result, err
 	}
 	until := run.Until
-	if now.After(until.Add(serviceObservationDeliveryGrace)) {
+	if clock.current().After(until.Add(serviceObservationDeliveryGrace)) {
 		return result, ErrServiceAccess
 	}
 	q := controlstatedb.New(tx)
@@ -180,9 +184,17 @@ func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID s
 		if err != nil {
 			return result, err
 		}
-		if err = tx.Commit(ctx); err != nil {
+		if err := q.FlushChangePublications(ctx); err != nil {
 			return ServiceObservationResult{}, err
 		}
+	}
+	// inserts and final publications can wait after the first authority read.
+	// neither a fresh write nor duplicate verification extends delivery grace.
+	if clock.current().After(until.Add(serviceObservationDeliveryGrace)) {
+		return ServiceObservationResult{}, ErrServiceAccess
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return ServiceObservationResult{}, err
 	}
 	committed = true
 	d.activity.metrics.Load().ServiceAuditCount("accepted", uint64(result.Accepted))
