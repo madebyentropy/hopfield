@@ -108,6 +108,7 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 		}
 	}
 	connection.Release()
+	company := prepareCommonCompanyMigration(t, ctx, owner, previous, seed)
 	// populate both old writer shapes before migration, using the login role and
 	// the same prepared backend that remains open through the upgrade.
 	if _, err := previous.Exec(ctx, "common_previous_claim", "legacy.common.example.test",
@@ -140,12 +141,16 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 		t.Fatal(err)
 	}
 	connections := previous.Stat().NewConnsCount()
+	if prior == 11 {
+		company.assertDDLTimeout(t, ctx, previous, directURL)
+	}
 	if err := Migrate(ctx, directURL); err != nil {
 		t.Fatal(err)
 	}
 	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 12 {
 		t.Fatal("migration did not record schema 12", version, err)
 	}
+	company.assertPreserved(t, ctx, previous)
 	if after := commonOperationMigrationSnapshot(t, ctx, previous, seed); after != before {
 		t.Fatal("migration changed populated service, namespace, endpoint, or credential data")
 	}
@@ -180,6 +185,7 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 		config.User).Scan(&migrationAuthority, &queueAccess); err != nil || migrationAuthority || queueAccess {
 		t.Fatal("workload did not use the restricted runtime login", migrationAuthority, queueAccess, err)
 	}
+	company.exercise(t, ctx, previous, database)
 	// reuse the parent/child, rollback, and sibling invariants from the namespace
 	// suite, adding the missing populated upgrade and old prepared writer boundary.
 	for _, shape := range []string{"claim", "endpoint"} {
@@ -249,6 +255,7 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 	if err := reopened.Readiness(ctx); err != nil {
 		t.Fatal(err)
 	}
+	company.assertRuntimeAuthority(t, ctx, reopened)
 	current, err := reopened.AuthenticatePublisherAccess(ctx, access.Token, "", now)
 	if err != nil || current.ID != access.ID || current.GrantID != access.GrantID || current.KeyID != access.KeyID {
 		t.Fatal("reopening changed the saved credential or issued access deadline", err)
