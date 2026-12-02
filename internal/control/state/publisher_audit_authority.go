@@ -37,6 +37,9 @@ func publisherAuditReportRuns(reports []PublisherObservationReport, digests []cr
 }
 
 // retain the parent -> service -> sorted run order used by existing writers.
+// reports only read run authority, so their guard and row locks are shared;
+// renewal, closure, and previous report writers keep their exclusive locks.
+// an audit-only key retains same-run insertion exclusion across control processes.
 // one lock batch precedes one read batch: the reads receive fresh statement
 // snapshots after every lock wait, not snapshots taken while joining a guard.
 // no result or credential outlives this bounded transaction.
@@ -85,14 +88,14 @@ func (d *Database) lockPublisherAuditReportChildren(ctx context.Context, tx pgx.
 	}
 	guards := make([]*guardTrace, 0, len(requests))
 	for _, request := range requests {
-		trace := &guardTrace{ctx: d.activity.TraceQueryStart(ctx, tx.Conn(), pgx.TraceQueryStartData{SQL: lockServiceRunWriterSQL})}
+		trace := &guardTrace{ctx: d.activity.TraceQueryStart(ctx, tx.Conn(), pgx.TraceQueryStartData{SQL: lockServiceRunAuditSQL})}
 		guards = append(guards, trace)
-		batch.Queue(lockServiceRunWriterSQL, request.run).Exec(func(tag pgconn.CommandTag) error {
+		batch.Queue(lockServiceRunAuditSQL, request.run).Exec(func(tag pgconn.CommandTag) error {
 			d.activity.TraceQueryEnd(trace.ctx, tx.Conn(), pgx.TraceQueryEndData{CommandTag: tag})
 			trace.done = true
 			return nil
 		})
-		batch.Queue(`SELECT id FROM control.service_runs WHERE service_id=$1 AND id=$2 FOR UPDATE`, request.service, request.run).Exec(locked)
+		batch.Queue(`SELECT id FROM control.service_runs WHERE service_id=$1 AND id=$2 FOR SHARE`, request.service, request.run).Exec(locked)
 	}
 	err := tx.SendBatch(ctx, batch).Close()
 	for _, trace := range guards {
