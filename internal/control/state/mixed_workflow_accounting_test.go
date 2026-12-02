@@ -7,6 +7,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type mixedStageResult struct {
@@ -16,6 +19,11 @@ type mixedStageResult struct {
 	err          error
 	observations int64
 	retries      int64
+	statements   int64
+	exchanges    int64
+	acquisitions int64
+	acquireTime  time.Duration
+	heldTime     time.Duration
 }
 
 type mixedWorkflowResult struct {
@@ -48,6 +56,8 @@ func (r *mixedWorkflowResult) stage(ctx context.Context, name string, deadline t
 	call, stop := context.WithTimeout(ctx, deadline)
 	defer stop()
 	var observations atomic.Int64
+	stats := new(mixedQueryTrace)
+	call = context.WithValue(call, mixedQueryTraceKey{}, stats)
 	call = context.WithValue(call, mixedObservationTraceKey{}, &observations)
 	err := operation(call)
 	if err == nil {
@@ -56,7 +66,8 @@ func (r *mixedWorkflowResult) stage(ctx context.Context, name string, deadline t
 	r.elapsed = time.Since(r.started)
 	count := observations.Load()
 	r.stages[name] = mixedStageResult{attempted: true, started: start, elapsed: time.Since(start), err: err,
-		observations: count, retries: max(0, count-1)}
+		observations: count, retries: max(0, count-1), statements: stats.statements.Load(), exchanges: stats.exchanges.Load(),
+		acquisitions: stats.acquisitions.Load(), acquireTime: time.Duration(stats.acquireTime.Load()), heldTime: time.Duration(stats.heldTime.Load())}
 	r.stopped = err != nil
 	r.stopErr = err
 	return err == nil
@@ -81,6 +92,8 @@ type mixedStageTotals struct {
 	offered, attempted, completed, failed, canceled, unattempted int
 	latencies                                                    []time.Duration
 	observations, retries                                        int64
+	statements, exchanges, acquisitions                          int64
+	acquireTime, heldTime                                        time.Duration
 }
 
 func summarizeMixedStage(results []mixedWorkflowResult, name string) mixedStageTotals {
@@ -94,6 +107,11 @@ func summarizeMixedStage(results []mixedWorkflowResult, name string) mixedStageT
 		totals.attempted++
 		totals.observations += stage.observations
 		totals.retries += stage.retries
+		totals.statements += stage.statements
+		totals.exchanges += stage.exchanges
+		totals.acquisitions += stage.acquisitions
+		totals.acquireTime += stage.acquireTime
+		totals.heldTime += stage.heldTime
 		// failed and canceled calls remain in the latency denominator.
 		totals.latencies = append(totals.latencies, stage.elapsed)
 		switch {
@@ -127,6 +145,11 @@ func summarizeMixedWorkflow(results []mixedWorkflowResult, names []string) mixed
 			combined.attempted = true
 			combined.observations += stage.observations
 			combined.retries += stage.retries
+			combined.statements += stage.statements
+			combined.exchanges += stage.exchanges
+			combined.acquisitions += stage.acquisitions
+			combined.acquireTime += stage.acquireTime
+			combined.heldTime += stage.heldTime
 			if stage.err != nil {
 				combined.err = stage.err
 				break
@@ -214,5 +237,33 @@ func TestMixedWorkflowAccountingRejectsSuccessAfterCancellation(t *testing.T) {
 	totals := summarizeMixedStage([]mixedWorkflowResult{result}, "watch")
 	if totals.attempted != 1 || totals.canceled != 1 || totals.completed != 0 || len(totals.latencies) != 1 {
 		t.Fatalf("post-attempt cancellation lost its outcome or latency: %+v", totals)
+	}
+}
+
+func TestMixedWorkflowAccountsForBatchAndBorrowedConnectionWork(t *testing.T) {
+	tracer := &mixedWorkflowTracer{queryDelayTracer: &queryDelayTracer{connectionTracer: new(connectionTracer)}}
+	conn := new(pgx.Conn)
+	result := mixedWorkflowResult{}
+	result.stage(t.Context(), "audit", time.Second, func(ctx context.Context) error {
+		acquire := tracer.TraceAcquireStart(ctx, nil, pgxpool.TraceAcquireStartData{})
+		tracer.TraceAcquireEnd(acquire, nil, pgxpool.TraceAcquireEndData{Conn: conn})
+		query := tracer.TraceQueryStart(ctx, conn, pgx.TraceQueryStartData{SQL: "begin"})
+		tracer.TraceQueryEnd(query, conn, pgx.TraceQueryEndData{})
+		batch := new(pgx.Batch)
+		batch.Queue("insert")
+		batch.Queue("commit")
+		send := tracer.TraceBatchStart(ctx, conn, pgx.TraceBatchStartData{Batch: batch})
+		tracer.TraceBatchEnd(send, conn, pgx.TraceBatchEndData{})
+		tracer.TraceRelease(nil, pgxpool.TraceReleaseData{Conn: conn})
+		return errors.New("failure after database work")
+	})
+	for _, totals := range []mixedStageTotals{
+		summarizeMixedStage([]mixedWorkflowResult{result}, "audit"),
+		summarizeMixedWorkflow([]mixedWorkflowResult{result}, []string{"audit"}),
+	} {
+		if totals.statements != 3 || totals.exchanges != 2 || totals.acquisitions != 1 ||
+			totals.acquireTime <= 0 || totals.heldTime <= 0 || totals.failed != 1 || len(tracer.held) != 0 {
+			t.Fatalf("failed operation lost its batch or connection cost: %+v", totals)
+		}
 	}
 }

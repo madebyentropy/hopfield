@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 	"time"
+
+	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestIntegrationConnectorPeerPairAuthorizationExpiryDuringWait(t *testing.T) {
@@ -180,10 +182,15 @@ func TestIntegrationConnectorPeerPairAuthorizationExpiryDuringWait(t *testing.T)
 				return
 			}
 			want := ErrServiceAccess
+			if test.action == "create" && test.authority == "subject" && test.gate == "run" {
+				// the run now precedes credential reads. expiry during its wait
+				// is rejected by the source reader, before a pair is created.
+				want = ErrVisitorPermission
+			}
 			if test.authority == "pair" && (test.action == "create-reply" || test.action == "replace-reply") && test.gate == "pair" {
 				want = ErrServiceConflict
 			}
-			if !errors.Is(err, want) || result.ID != "" || result.Key != "" || !bytes.Equal(before, saved()) {
+			if !failure.Only(err, want) || result.ID != "" || result.Key != "" || !bytes.Equal(before, saved()) {
 				t.Fatal("database wait revived authority or changed denied durable state", err)
 			}
 		})

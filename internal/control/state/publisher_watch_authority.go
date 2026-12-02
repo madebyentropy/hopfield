@@ -23,14 +23,15 @@ func (e *WatchBatchCloseFailure) Unwrap() []error {
 	return []error{e.OperationErr, e.CloseErr}
 }
 
-// watchAuthorizationReader prepends owner and service locks to the generated
-// exact-run read. PostgreSQL executes the three statements in order; all later
-// permission and expiry checks still use the ordinary transaction and queries.
-// only this first read is pipelined, never different runs or their commits.
+// watchAuthorizationReader pipelines owner -> service -> run -> credential.
+// the locked run supplies its immutable credential tuple. permission and expiry
+// are checked only after draining these waits, using the original clock.
+// different runs and their commits never share a batch.
 type watchAuthorizationReader struct {
 	pgx.Tx
 	activity  *queryActivity
 	serviceID string
+	runID     string
 	pending   bool
 }
 
@@ -43,8 +44,24 @@ func (r *watchAuthorizationReader) QueryRow(ctx context.Context, sql string, arg
 	batch.Queue(lockServiceOwnerSQL, r.serviceID, false)
 	batch.Queue(lockServiceRunAuthoritySQL, r.serviceID)
 	batch.Queue(sql, args...)
+	// guests retain their exclusive identity fence before grant and key locks.
+	batch.Queue(`SELECT publisher.id FROM control.publisher_identities publisher
+		JOIN control.service_runs run ON run.publisher_identity_id=publisher.id
+		WHERE run.id=$1 AND run.service_id=$2 AND run.guest_id IS NOT NULL
+		FOR UPDATE OF publisher`, r.runID, r.serviceID)
+	batch.Queue(`SELECT publisher.id FROM control.publisher_identities publisher
+		JOIN control.service_runs run ON run.publisher_identity_id=publisher.id
+		WHERE run.id=$1 AND run.service_id=$2 FOR SHARE OF publisher`, r.runID, r.serviceID)
+	batch.Queue(`SELECT grant_record.id FROM control.publisher_grants grant_record
+		JOIN control.service_runs run ON run.publisher_grant_id=grant_record.id
+			AND run.publisher_identity_id=grant_record.publisher_identity_id
+		WHERE run.id=$1 AND run.service_id=$2 FOR SHARE OF grant_record`, r.runID, r.serviceID)
+	batch.Queue(`SELECT signing.id FROM control.publisher_identity_keys signing
+		JOIN control.service_runs run ON run.publisher_key_id=signing.id
+			AND run.publisher_identity_id=signing.publisher_identity_id
+		WHERE run.id=$1 AND run.service_id=$2 FOR SHARE OF signing`, r.runID, r.serviceID)
 	// pgx batches have no individual query callbacks. the observed run-read
-	// duration includes its preceding owner/service locks and the whole exchange.
+	// duration includes the locks and the whole exchange.
 	query := ctx
 	if r.activity != nil {
 		query = r.activity.TraceQueryStart(ctx, r.Tx.Conn(), pgx.TraceQueryStartData{SQL: sql})
@@ -88,7 +105,23 @@ func (r *watchAuthorizationRow) Scan(dest ...any) (retErr error) {
 		}
 	}
 	// map a missing run before joining any independent batch-close error.
-	return publisherLookupError(r.results.QueryRow().Scan(dest...), ErrServiceAccess)
+	if err := publisherLookupError(r.results.QueryRow().Scan(dest...), ErrServiceAccess); err != nil {
+		return err
+	}
+	// zero rows is expected for the guest-only lock on a team-owned run.
+	if _, err := r.results.Exec(); err != nil {
+		return err
+	}
+	for range 3 {
+		tag, err := r.results.Exec()
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 1 {
+			return ErrServiceAccess
+		}
+	}
+	return nil
 }
 
 func repeatedWatchBatchError(operation, close error) bool {

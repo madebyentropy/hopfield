@@ -45,14 +45,25 @@ tasks:
       - go -C tools/testharness run . postgres -- go test -race -v {{.PACKAGES}} -run='{{.RUN}}' -count=1 -timeout=8m -args -tnl-test-tier=integration
 
   state:shard:
-    desc: Check control state with disposable PostgreSQL (optional SHARD=1/16, COUNT=1, FLAGS)
+    desc: Check control state with disposable PostgreSQL (optional SHARD=1/16, COUNT=1, FLAGS, TIMEOUT=20m)
     vars:
       SHARD: '{{default "1/1" .SHARD}}'
       RUN: '{{default "^TestIntegration" .RUN}}'
       COUNT: '{{default "1" .COUNT}}'
       FLAGS: '{{default "" .FLAGS}}'
+      TIMEOUT: '{{default "20m" .TIMEOUT}}'
     cmds:
-      - go -C tools/testharness run . --tnl-test-shard='{{.SHARD}}' postgres -- go test -race -v {{.FLAGS}} ./internal/control/state -run='{{.RUN}}' -count={{.COUNT}} -timeout=8m -args -tnl-test-tier=integration
+      - go -C tools/testharness run . --tnl-test-shard='{{.SHARD}}' postgres -- go test -race -v {{.FLAGS}} ./internal/control/state -run='{{.RUN}}' -count={{.COUNT}} -timeout='{{.TIMEOUT}}' -args -tnl-test-tier=integration
+
+  state:pooler:
+    desc: Check enrollment, audit, renewals, and turnover through disposable transaction-pooled PostgreSQL
+    vars:
+      RUN: '{{default "^TestIntegrationSharedPublisherReportingWorkflow" .RUN}}'
+      COUNT: '{{default "1" .COUNT}}'
+      FLAGS: '{{default "" .FLAGS}}'
+      TIMEOUT: '{{default "20m" .TIMEOUT}}'
+    cmds:
+      - go -C tools/testharness run . postgres-pooler -- go test -race -v {{.FLAGS}} ./internal/control/state -run='{{.RUN}}' -count={{.COUNT}} -timeout='{{.TIMEOUT}}' -args -tnl-test-tier=integration -tnl-workflow-pooler=true
 
   runtime:
     desc: Check separated and standalone runtime boundaries with disposable PostgreSQL and Pebble

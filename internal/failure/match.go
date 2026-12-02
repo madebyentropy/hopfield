@@ -8,11 +8,24 @@ import (
 // Only reports whether each cause chain reaches target. unlike errors.Is, a
 // matching cancellation cannot hide an independent failure in a joined error.
 func Only(err, target error) bool {
+	return OnlyAny(err, target)
+}
+
+// OnlyAny reports whether each cause chain reaches one of the explicit targets.
+// a known combination cannot hide a separate cause outside that set.
+func OnlyAny(err error, targets ...error) bool {
 	if err == nil {
-		return target == nil
+		for _, target := range targets {
+			if target == nil {
+				return true
+			}
+		}
+		return false
 	}
-	if target != nil && reflect.TypeOf(target).Comparable() && err == target {
-		return true
+	for _, target := range targets {
+		if target != nil && reflect.TypeOf(target).Comparable() && err == target {
+			return true
+		}
 	}
 	if joined, ok := err.(interface{ Unwrap() []error }); ok {
 		children := joined.Unwrap()
@@ -20,14 +33,19 @@ func Only(err, target error) bool {
 			return false
 		}
 		for _, child := range children {
-			if !Only(child, target) {
+			if !OnlyAny(child, targets...) {
 				return false
 			}
 		}
 		return true
 	}
 	if wrapped := errors.Unwrap(err); wrapped != nil {
-		return Only(wrapped, target)
+		return OnlyAny(wrapped, targets...)
 	}
-	return errors.Is(err, target)
+	for _, target := range targets {
+		if errors.Is(err, target) {
+			return true
+		}
+	}
+	return false
 }

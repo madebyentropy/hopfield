@@ -20,8 +20,9 @@ func newAuthorizationClock(now time.Time) authorizationClock {
 
 func (c authorizationClock) current() time.Time { return c.entered.Add(time.Since(c.started)) }
 
-// workloadAuthority is checked once under the team and source row locks. callers
-// check selected-service membership separately, without rereading source clocks.
+// workloadAuthority retains the original proof deadlines across every later
+// wait. admission callers acquire service/run parents before locking the session;
+// renewal and listing never acquire a service parent afterward.
 type workloadAuthority struct {
 	ID                                           string
 	PublicKey                                    []byte
@@ -29,9 +30,14 @@ type workloadAuthority struct {
 	ExpiresAt                                    *time.Time
 }
 
-// authentication never creates a ControlPrincipal. the team lock serializes
-// authorization with apply, including policy removal and service replacement.
-func lockWorkloadCredential(ctx context.Context, tx pgx.Tx, credential string, clock authorizationClock) (source workloadAuthority, err error) {
+func (source workloadAuthority) liveAt(now time.Time) bool {
+	return source.LeaseExpiresAt.After(now) && source.IdentityExpiresAt.After(now) &&
+		(source.ExpiresAt == nil || source.ExpiresAt.After(now))
+}
+
+// authentication never creates a ControlPrincipal. apply takes project/service
+// parents before changing the session and its captured service rights.
+func lockWorkloadCredential(ctx context.Context, tx pgx.Tx, credential, expectedTeam string, clock authorizationClock) (source workloadAuthority, err error) {
 	if len(credential) < 5 || len(credential) > 256 || credential[:4] != "wlc_" {
 		return source, ErrWorkloadDenied
 	}
@@ -40,6 +46,11 @@ func lockWorkloadCredential(ctx context.Context, tx pgx.Tx, credential string, c
 	err = tx.QueryRow(ctx, `SELECT id,team_id FROM control.workload_sessions WHERE credential_digest=$1`, digest[:]).Scan(&source.ID, &team)
 	if err != nil {
 		return workloadAuthority{}, publisherLookupError(err, ErrWorkloadDenied)
+	}
+	// a service caller already owns its team's authority. reject a foreign
+	// credential before attempting another team's guard and reversing team order.
+	if expectedTeam != "" && team != expectedTeam {
+		return workloadAuthority{}, ErrWorkloadDenied
 	}
 	if _, err = controlstatedb.New(tx).LockLocalTeamForSession(ctx, team); err != nil {
 		return workloadAuthority{}, publisherLookupError(err, ErrWorkloadDenied)

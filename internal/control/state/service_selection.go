@@ -166,6 +166,11 @@ func (d *Database) SelectVisitorServiceRun(ctx context.Context, serviceID string
 	result.Subject = subject
 	result.ServiceRunID, result.RunNumber, result.PairReady = selected.id, selected.number, selected.pair
 	result.ExpiresAt = minTime(selected.until, until)
+	if subject.Kind == tunnelv1.VisitorWorkloadSession || subject.Kind == tunnelv1.VisitorRegisteredKey {
+		// a credential observed after a service/session wait cannot borrow a
+		// later selection budget, even if another request renewed it meanwhile.
+		result.ExpiresAt = minTime(result.ExpiresAt, now.Add(90*time.Second))
+	}
 	result.ServiceMetadata, err = checkedServiceMetadata(service)
 	if err != nil {
 		return result, err

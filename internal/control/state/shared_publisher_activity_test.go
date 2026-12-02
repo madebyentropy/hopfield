@@ -3,6 +3,7 @@ package state
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -11,14 +12,162 @@ import (
 // state actors retain every request, including failures followed by recovery.
 // the HTTP composition suite separately checks batching and long-poll responses.
 type mixedPublisherActivity struct {
-	stopOnce sync.Once
-	stop     chan struct{}
-	workers  sync.WaitGroup
-	watches  []mixedWorkflowResult
-	renewals []mixedWorkflowResult
-	watched  chan error
-	renewed  chan error
-	margins  []time.Duration
+	stopOnce  sync.Once
+	stop      chan struct{}
+	workers   sync.WaitGroup
+	watches   []mixedWorkflowResult
+	renewals  []mixedWorkflowResult
+	watched   chan error
+	renewed   chan error
+	margins   []time.Duration
+	audits    []mixedWorkflowResult
+	reports   []mixedAuditReport
+	reported  chan error
+	overlapMu sync.Mutex
+	overlap   *mixedStartupOverlap
+}
+
+type mixedActivityContextKey struct{}
+type mixedOverlapContextKey struct{}
+
+type mixedOverlapCall struct {
+	barrier *mixedStartupOverlap
+	kind    string
+}
+
+// rendezvous after successful BEGIN, before any authority lock. only one
+// selected sibling pair is coordinated; the remaining burst/cohort workers
+// keep their original scheduling. no extra pool connections are added.
+// the original request deadlines include the rendezvous.
+type mixedStartupOverlap struct {
+	publisher, sibling      int
+	stage                   string
+	activity                *mixedPublisherActivity
+	mu                      sync.Mutex
+	begun                   map[string]time.Time
+	required                []string
+	renewal, ready, release chan struct{}
+	released                bool
+	err                     error
+}
+
+func (a *mixedPublisherActivity) armOverlap(publisher, sibling int, stage string, reporting bool) *mixedStartupOverlap {
+	b := &mixedStartupOverlap{publisher: publisher, sibling: sibling, stage: stage, activity: a,
+		begun: make(map[string]time.Time), required: []string{"renewal", "watch-recheck"},
+		renewal: make(chan struct{}), ready: make(chan struct{}), release: make(chan struct{})}
+	if reporting {
+		b.required = append(b.required, "audit")
+	}
+	a.overlapMu.Lock()
+	defer a.overlapMu.Unlock()
+	if a.overlap != nil {
+		panic("publisher activity already has a pending startup overlap")
+	}
+	a.overlap = b
+	return b
+}
+
+func (a *mixedPublisherActivity) overlapCall(name string) mixedOverlapCall {
+	a.overlapMu.Lock()
+	defer a.overlapMu.Unlock()
+	return mixedOverlapCall{barrier: a.overlap, kind: name}
+}
+
+func (a *mixedPublisherActivity) overlapWatchPending() bool {
+	call := a.overlapCall("watch-recheck")
+	if call.barrier == nil {
+		return false
+	}
+	b := call.barrier
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return !b.released && !b.begun["renewal"].IsZero() && b.begun["watch-recheck"].IsZero()
+}
+
+func (b *mixedStartupOverlap) begin(ctx context.Context, kind string) {
+	b.mu.Lock()
+	if b.released {
+		b.mu.Unlock()
+		return
+	}
+	if kind == "startup" {
+		if len(b.begun) != len(b.required) {
+			b.abortLocked(errors.New("sibling began before continuous transactions reached the barrier"))
+		} else {
+			b.begun[kind] = time.Now()
+			b.released = true
+			close(b.release)
+		}
+		b.mu.Unlock()
+		return
+	}
+	required := false
+	for _, name := range b.required {
+		required = required || name == kind
+	}
+	// reports and watches continue normally until a scheduled renewal begins.
+	// otherwise their shorter deadlines would be spent waiting for its timer.
+	if !required || (kind != "renewal" && b.begun["renewal"].IsZero()) || !b.begun[kind].IsZero() {
+		b.mu.Unlock()
+		return
+	}
+	b.begun[kind] = time.Now()
+	if kind == "renewal" {
+		close(b.renewal)
+	}
+	if len(b.begun) == len(b.required) {
+		close(b.ready)
+	}
+	b.mu.Unlock()
+	select {
+	case <-b.release:
+	case <-ctx.Done():
+		b.abort(context.Cause(ctx))
+	}
+}
+
+func (b *mixedStartupOverlap) abortLocked(err error) {
+	if b.released {
+		return
+	}
+	b.err, b.released = err, true
+	if len(b.begun) != len(b.required) {
+		close(b.ready)
+	}
+	close(b.release)
+}
+
+func (b *mixedStartupOverlap) abort(err error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.abortLocked(err)
+}
+
+func (b *mixedStartupOverlap) await(ctx context.Context) error {
+	select {
+	case <-b.ready:
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		return b.err
+	case <-ctx.Done():
+		b.abort(context.Cause(ctx))
+		return context.Cause(ctx)
+	}
+}
+
+func (b *mixedStartupOverlap) disarm() {
+	b.abort(errors.New("sibling stopped before opening its startup transaction"))
+	b.activity.overlapMu.Lock()
+	defer b.activity.overlapMu.Unlock()
+	if b.activity.overlap == b {
+		b.activity.overlap = nil
+	}
+}
+
+func mixedOverlapTransaction(ctx context.Context) {
+	if call, ok := ctx.Value(mixedOverlapContextKey{}).(mixedOverlapCall); ok && call.barrier != nil {
+		call.barrier.begin(ctx, call.kind)
+	}
 }
 
 // comparisons belong to a control, not to each publisher. share its one-second
@@ -140,6 +289,7 @@ func reportMixedWatchComparisons(t *testing.T, watches []*mixedPublisherWatches)
 
 func startMixedPublisherActivity(ctx context.Context, watches *mixedPublisherWatches, run ServiceRunState) *mixedPublisherActivity {
 	a := &mixedPublisherActivity{stop: make(chan struct{}), watched: make(chan error, 1), renewed: make(chan error, 1)}
+	ctx = context.WithValue(ctx, mixedActivityContextKey{}, a)
 	a.workers.Go(func() {
 		seen := ConnectorPeerWatchVersion{RunID: run.RunID, Revision: -1}
 		authorize := func(name string) error {
@@ -159,7 +309,7 @@ func startMixedPublisherActivity(ctx context.Context, watches *mixedPublisherWat
 		quiet := time.Now().Add(15 * time.Second)
 		for mixedActivityWait(ctx, a.stop, tick.C) {
 			current := watches.current(run.RunID)
-			if current == seen && time.Now().Before(quiet) {
+			if current == seen && time.Now().Before(quiet) && !a.overlapWatchPending() {
 				continue
 			}
 			if err := authorize("watch-recheck"); err != nil {
@@ -175,11 +325,19 @@ func startMixedPublisherActivity(ctx context.Context, watches *mixedPublisherWat
 
 func mixedActivityCall(ctx context.Context, results *[]mixedWorkflowResult, name string, budget time.Duration, operation func(context.Context) error) error {
 	result := mixedWorkflowResult{}
+	var overlap mixedOverlapCall
+	if activity, ok := ctx.Value(mixedActivityContextKey{}).(*mixedPublisherActivity); ok {
+		overlap = activity.overlapCall(name)
+		ctx = context.WithValue(ctx, mixedOverlapContextKey{}, overlap)
+	}
 	result.stage(ctx, name, budget, operation)
 	if _, ok := result.stages[name]; !ok {
 		result.stages = map[string]mixedStageResult{name: {}}
 	}
 	*results = append(*results, result)
+	if overlap.barrier != nil && result.stopErr != nil {
+		overlap.barrier.abort(result.stopErr)
+	}
 	return result.stopErr
 }
 
@@ -201,6 +359,7 @@ func mixedActivityWait(ctx context.Context, stop <-chan struct{}, tick <-chan ti
 }
 
 func (a *mixedPublisherActivity) renew(ctx context.Context, control *Database, run ServiceRunState, ready ServiceRunState) {
+	ctx = context.WithValue(ctx, mixedActivityContextKey{}, a)
 	a.workers.Go(func() {
 		state := ready
 		first := true
@@ -237,7 +396,52 @@ func (a *mixedPublisherActivity) renew(ctx context.Context, control *Database, r
 
 func (a *mixedPublisherActivity) join() {
 	a.stopOnce.Do(func() { close(a.stop) })
+	if call := a.overlapCall(""); call.barrier != nil {
+		call.barrier.abort(errors.New("continuous activity stopped before sibling startup"))
+	}
 	a.workers.Wait()
+}
+
+func mixedStagesOverlap(a, b mixedStageResult) bool {
+	return a.attempted && b.attempted && a.started.Before(b.started.Add(b.elapsed)) && b.started.Before(a.started.Add(a.elapsed))
+}
+
+func (b *mixedStartupOverlap) verify(workflows []mixedWorkflowResult) error {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.err != nil {
+		return b.err
+	}
+	startup := workflows[b.sibling].stages[b.stage]
+	began := b.begun["startup"]
+	if began.IsZero() || !startup.attempted || startup.err != nil ||
+		began.Before(startup.started) || !began.Before(startup.started.Add(startup.elapsed)) {
+		return errors.New("sibling startup did not complete its coordinated transaction")
+	}
+	for _, kind := range b.required {
+		var calls []mixedWorkflowResult
+		switch kind {
+		case "renewal":
+			calls = b.activity.renewals
+		case "audit":
+			calls = b.activity.audits
+		default:
+			calls = b.activity.watches
+		}
+		found := false
+		for _, call := range calls {
+			stage := call.stages[kind]
+			observed := b.begun[kind]
+			if !observed.IsZero() && stage.err == nil && mixedStagesOverlap(stage, startup) &&
+				!observed.Before(stage.started) && observed.Before(began) && began.Before(stage.started.Add(stage.elapsed)) {
+				found = true
+			}
+		}
+		if !found {
+			return fmt.Errorf("no successful %s transaction overlapped sibling %s", kind, b.stage)
+		}
+	}
+	return nil
 }
 
 func (a *mixedPublisherActivity) await(ctx context.Context) error {
@@ -273,8 +477,7 @@ func reportMixedActivities(t *testing.T, activities [][]*mixedPublisherActivity,
 								overlapped := false
 								for _, start := range []string{"initial-prepare", "initial-start", "recovery-prepare", "recovery-start"} {
 									starting := workflow.stages[start]
-									if stage.attempted && starting.attempted && stage.started.Before(starting.started.Add(starting.elapsed)) &&
-										starting.started.Before(stage.started.Add(stage.elapsed)) {
+									if mixedStagesOverlap(stage, starting) {
 										overlapped = true
 									}
 								}
@@ -311,6 +514,9 @@ func reportMixedActivities(t *testing.T, activities [][]*mixedPublisherActivity,
 	t.Logf("continuous_overlap_with_sibling_start: watch_requests=%d renewal_requests=%d minimum_renewal_deadline_margin=%s", watchOverlap, renewalOverlap, minimumMargin)
 	if watchOverlap == 0 {
 		t.Error("no continuous watch request overlapped a sibling startup or replacement")
+	}
+	if renewalOverlap == 0 {
+		t.Error("no continuous renewal request overlapped a sibling startup or replacement")
 	}
 }
 

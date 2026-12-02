@@ -270,15 +270,6 @@ type visitorAuthority struct {
 func (d *Database) visitorAuthorityForSource(ctx context.Context, tx pgx.Tx, scope visitorscope.Scope, source VisitorTokenSource, clock authorizationClock, hostnames ...string) (result visitorAuthority, retErr error) {
 	now := clock.entered
 	var err error
-	// workload authentication owns the team guard and fixed session facts. it
-	// deliberately cannot create a human control principal.
-	var workloadSource workloadAuthority
-	if workload, ok := source.(WorkloadTokenSource); ok {
-		workloadSource, err = lockWorkloadCredential(ctx, tx, workload.Credential, clock)
-		if err != nil {
-			return result, err
-		}
-	}
 	if browser, ok := source.(BrowserSessionTokenSource); ok {
 		digest, err := browserDigest(browser.Secret)
 		if err != nil || scope.Kind != visitorscope.Service {
@@ -291,6 +282,18 @@ func (d *Database) visitorAuthorityForSource(ctx context.Context, tx pgx.Tx, sco
 	resource, err := lockVisitorResource(ctx, tx, scope, now)
 	if err != nil {
 		return result, err
+	}
+	// a workload credential is a child of the selected service, never a way to
+	// acquire that service after holding the session against apply/revocation.
+	var workloadSource workloadAuthority
+	if workload, ok := source.(WorkloadTokenSource); ok {
+		if scope.Kind != visitorscope.Service || resource.TeamID == "" {
+			return result, ErrVisitorPermission
+		}
+		workloadSource, err = lockWorkloadCredential(ctx, tx, workload.Credential, resource.TeamID, clock)
+		if err != nil {
+			return result, err
+		}
 	}
 	q := controlstatedb.New(tx)
 	hostname, err := serviceHTTPHostnameSelection(hostnames)

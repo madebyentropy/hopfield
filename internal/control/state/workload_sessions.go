@@ -267,7 +267,7 @@ func (d *Database) RenewWorkloadSession(ctx context.Context, id, credential stri
 		return r, err
 	}
 	defer rollback(ctx, tx, "renew workload", &retErr)()
-	current, err := lockWorkloadCredential(ctx, tx, credential, clock)
+	current, err := lockWorkloadCredential(ctx, tx, credential, "", clock)
 	if err != nil {
 		return r, err
 	}
@@ -294,43 +294,61 @@ func (d *Database) RenewWorkloadSession(ctx context.Context, id, credential stri
 	if err != nil {
 		return r, err
 	}
+	if err = controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
+		return r, err
+	}
+	if _, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return r, err
+	}
+	if !current.liveAt(clock.current()) {
+		return r, ErrWorkloadDenied
+	}
 	r, err = d.workloadSession(ctx, tx, id, clock.current())
 	if err != nil {
 		return r, err
+	}
+	if !current.liveAt(clock.current()) || !r.LeaseExpiresAt.After(clock.current()) {
+		return WorkloadSession{}, ErrWorkloadDenied
 	}
 	return r, tx.Commit(ctx)
 }
 
 func (d *Database) RevokeWorkloadSession(ctx context.Context, id, credential string, now time.Time) (retErr error) {
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer rollback(ctx, tx, "revoke workload", &retErr)()
-	digest := sha256.Sum256([]byte(credential))
-	var team string
-	if err = tx.QueryRow(ctx, `SELECT team_id FROM control.workload_sessions WHERE id=$1 AND credential_digest=$2`, id, digest[:]).Scan(&team); err != nil {
-		return publisherLookupError(err, ErrWorkloadDenied)
-	}
-	if _, err = controlstatedb.New(tx).LockLocalTeamForMutation(ctx, team); err != nil {
-		return err
-	}
-	// retention may have removed the proof while this request waited for the
-	// team lock. authenticate again under a row lock before confirming deletion.
-	var authenticated string
-	if err = tx.QueryRow(ctx, `SELECT id FROM control.workload_sessions WHERE id=$1 AND credential_digest=$2 FOR UPDATE`, id, digest[:]).Scan(&authenticated); err != nil {
-		return publisherLookupError(err, ErrWorkloadDenied)
-	}
-	tag, err := tx.Exec(ctx, `UPDATE control.workload_sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL`, id, now)
-	if err != nil {
-		return err
-	}
-	if tag.RowsAffected() != 0 {
-		if err = workloadAudit(ctx, tx, id, "revoke", "", now); err != nil {
+	return retryCredentialFence(ctx, func() (retErr error) {
+		tx, err := d.pool.Begin(ctx)
+		if err != nil {
 			return err
 		}
-	}
-	return tx.Commit(ctx)
+		defer rollback(ctx, tx, "revoke workload", &retErr)()
+		digest := sha256.Sum256([]byte(credential))
+		var team string
+		if err = tx.QueryRow(ctx, `SELECT team_id FROM control.workload_sessions WHERE id=$1 AND credential_digest=$2`, id, digest[:]).Scan(&team); err != nil {
+			return publisherLookupError(err, ErrWorkloadDenied)
+		}
+		if _, err = controlstatedb.New(tx).LockLocalTeamForSession(ctx, team); err != nil {
+			return err
+		}
+		if err = lockWorkloadRevocationParents(ctx, tx, id); err != nil {
+			return err
+		}
+		// admission holds this exact session FOR SHARE, after its service/run
+		// parents. no publication parent is acquired after the revocation fence.
+		// retention may have removed the proof during the authority wait.
+		var authenticated string
+		if err = tx.QueryRow(ctx, `SELECT id FROM control.workload_sessions WHERE id=$1 AND credential_digest=$2 FOR UPDATE NOWAIT`, id, digest[:]).Scan(&authenticated); err != nil {
+			return publisherLookupError(credentialFenceWait(err), ErrWorkloadDenied)
+		}
+		tag, err := tx.Exec(ctx, `UPDATE control.workload_sessions SET revoked_at=$2 WHERE id=$1 AND revoked_at IS NULL`, id, now)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() != 0 {
+			if err = workloadAudit(ctx, tx, id, "revoke", "", now); err != nil {
+				return err
+			}
+		}
+		return tx.Commit(ctx)
+	})
 }
 
 type WorkloadServiceAuthorization struct {
@@ -361,10 +379,15 @@ func VisitorSubjectAccess(ctx context.Context, tx pgx.Tx, service string, subjec
 		}
 		return privateVisitorAccess(ctx, tx, service, subject.IdentityID, now)
 	}
+	clock := newAuthorizationClock(now)
+	if err := lockWorkloadAdmission(ctx, tx, subject.WorkloadSessionID); err != nil {
+		return time.Time{}, 0, publisherLookupError(err, ErrServiceAccess)
+	}
 	var until time.Time
 	var revision int64
 	var run, attempt, check string
-	err := tx.QueryRow(ctx, `SELECT LEAST(w.lease_expires_at,w.expires_at,w.identity_expires_at,$3::timestamptz+interval '90 seconds'),p.revision,COALESCE(w.run_id,''),COALESCE(w.run_attempt,''),COALESCE(w.check_run_id,'') FROM control.workload_sessions w JOIN control.workload_session_services rights ON rights.workload_session_id=w.id AND rights.service_id=$2 JOIN control.services s ON s.id=rights.service_id AND s.team_id=w.team_id AND s.enabled AND s.deleted_at IS NULL JOIN control.teams t ON t.id=w.team_id AND t.deleted_at IS NULL JOIN control.applied_projects p ON p.team_id=w.team_id AND p.project_key=w.project_key WHERE w.id=$1 AND w.revoked_at IS NULL AND w.lease_expires_at>$3 AND w.identity_expires_at>$3 AND (w.expires_at IS NULL OR w.expires_at>$3)`, subject.WorkloadSessionID, service, now).Scan(&until, &revision, &run, &attempt, &check)
+	err := tx.QueryRow(ctx, `SELECT LEAST(w.lease_expires_at,w.expires_at,w.identity_expires_at,$3::timestamptz+interval '90 seconds'),p.revision,COALESCE(w.run_id,''),COALESCE(w.run_attempt,''),COALESCE(w.check_run_id,'') FROM control.workload_sessions w JOIN control.workload_session_services rights ON rights.workload_session_id=w.id AND rights.service_id=$2 JOIN control.services s ON s.id=rights.service_id AND s.team_id=w.team_id AND s.enabled AND s.deleted_at IS NULL JOIN control.teams t ON t.id=w.team_id AND t.deleted_at IS NULL JOIN control.applied_projects p ON p.team_id=w.team_id AND p.project_key=w.project_key WHERE w.id=$1 AND w.revoked_at IS NULL AND w.lease_expires_at>$3 AND w.identity_expires_at>$3 AND (w.expires_at IS NULL OR w.expires_at>$3)`, subject.WorkloadSessionID, service, clock.current()).Scan(&until, &revision, &run, &attempt, &check)
+	until = minTime(until, now.Add(WorkloadLease))
 	if err == nil {
 		observability.WorkloadExecution(ctx, subject.WorkloadSessionID, run, attempt, check)
 	}
@@ -378,15 +401,29 @@ func (d *Database) CheckWorkloadService(ctx context.Context, credential, service
 		return r, err
 	}
 	defer rollback(ctx, tx, "check workload service", &retErr)()
-	source, err := lockWorkloadCredential(ctx, tx, credential, clock)
+	if err = lockServiceForRun(ctx, tx, service); err != nil {
+		return r, err
+	}
+	var team string
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(team_id,'') FROM control.services WHERE id=$1`, service).Scan(&team); err != nil {
+		return r, publisherLookupError(err, ErrWorkloadDenied)
+	}
+	if team == "" {
+		return r, ErrWorkloadDenied
+	}
+	source, err := lockWorkloadCredential(ctx, tx, credential, team, clock)
 	if err != nil {
 		return r, err
 	}
 	r.Subject = workloadSubject(source.ID)
 	r.ServiceID = service
-	r.ValidUntil, r.PolicyRevision, err = VisitorSubjectAccess(ctx, tx, service, r.Subject, now)
+	r.ValidUntil, r.PolicyRevision, err = VisitorSubjectAccess(ctx, tx, service, r.Subject, clock.current())
 	if err != nil {
 		return r, err
+	}
+	r.ValidUntil = minTime(r.ValidUntil, now.Add(WorkloadLease))
+	if !source.liveAt(clock.current()) || !r.ValidUntil.After(clock.current()) {
+		return WorkloadServiceAuthorization{}, ErrWorkloadDenied
 	}
 	return r, tx.Commit(ctx)
 }

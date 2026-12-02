@@ -54,6 +54,14 @@ func (d *Database) RebindConnectorPeerPair(ctx context.Context, serviceID, pairI
 		return result, err
 	}
 	defer rollback(ctx, tx, "rebind connector peer", &retErr)()
+	if err = lockServiceForRun(ctx, tx, serviceID); err != nil {
+		return result, err
+	}
+	q := controlstatedb.New(tx)
+	run, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: p.ServiceRunID, ServiceID: serviceID})
+	if err != nil {
+		return result, publisherLookupError(err, ErrServiceAccess)
+	}
 	authority, err := d.visitorAuthorityForSource(ctx, tx, visitorscope.Scope{Kind: visitorscope.Service, ID: serviceID}, r.Source, clock)
 	if err != nil {
 		return result, err
@@ -62,10 +70,8 @@ func (d *Database) RebindConnectorPeerPair(ctx context.Context, serviceID, pairI
 	if err != nil || subject != p.Subject || len(authority.PublicKey) != ed25519.PublicKeySize || !ed25519.Verify(authority.PublicKey, message, r.Signature) {
 		return result, ErrServiceAccess
 	}
-	q := controlstatedb.New(tx)
-	run, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: p.ServiceRunID, ServiceID: serviceID})
-	if err != nil {
-		return result, publisherLookupError(err, ErrServiceAccess)
+	if _, err = connectorPeerPublisherAuthority(ctx, tx, run, clock.current()); err != nil {
+		return result, err
 	}
 	pair, err := q.GetConnectorPeerPairForOwner(ctx, controlstatedb.GetConnectorPeerPairForOwnerParams{SubjectKind: subject.Kind, SubjectID: connectorPairSubjectID(subject), ServiceRunID: run.ID, OwnerKey: p.IdempotencyKey})
 	if err != nil {

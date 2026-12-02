@@ -15,9 +15,15 @@ type watchBatchResults struct {
 	scanErr, closeErr error
 	locked            int64
 	closed            bool
+	executed, failAt  int
+	execErr           error
 }
 
 func (b *watchBatchResults) Exec() (pgconn.CommandTag, error) {
+	b.executed++
+	if b.executed == b.failAt {
+		return pgconn.NewCommandTag("SELECT 0"), b.execErr
+	}
 	if b.locked == 0 {
 		return pgconn.NewCommandTag("SELECT 0"), nil
 	}
@@ -81,6 +87,34 @@ func TestPublisherWatchBatchDrainsAndPreservesIndependentFailure(t *testing.T) {
 				t.Fatal("one server error was misclassified as an independent batch failure", err)
 			} else if tc.want == ErrServiceAccess && err != ErrServiceAccess {
 				t.Fatal("clean denial lost its stable sentinel", err)
+			}
+		})
+	}
+}
+
+func TestPublisherWatchBatchCredentialFailuresDrainBeforeReturn(t *testing.T) {
+	conflict := &pgconn.PgError{Code: "40001", Routine: "ExecLockRows"}
+	cleanup := errors.New("credential batch close failed")
+	for _, lock := range []struct {
+		name string
+		step int
+	}{{"guest identity", 3}, {"identity", 4}, {"grant", 5}, {"key", 6}} {
+		t.Run(lock.name, func(t *testing.T) {
+			for _, closeErr := range []error{conflict, errors.Join(conflict, cleanup)} {
+				batch := &watchBatchResults{locked: 1, failAt: lock.step, execErr: conflict, closeErr: closeErr}
+				err := (&watchAuthorizationRow{results: batch}).Scan()
+				if !batch.closed || !errors.Is(err, conflict) {
+					t.Fatal("credential failure was lost or batch was not drained", err)
+				}
+				var independent *WatchBatchCloseFailure
+				if errors.Is(closeErr, cleanup) != errors.As(err, &independent) {
+					t.Fatal("credential cleanup failure was misclassified", err)
+				}
+			}
+			missing := &watchBatchResults{locked: 1, failAt: lock.step}
+			err := (&watchAuthorizationRow{results: missing}).Scan()
+			if !missing.closed || lock.step == 3 && err != nil || lock.step != 3 && err != ErrServiceAccess {
+				t.Fatal("missing credential was authorized or optional guest lock denied a team run", err)
 			}
 		})
 	}

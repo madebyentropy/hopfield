@@ -99,6 +99,9 @@ func (d *Database) ClaimConnectorPeerPairLeg(ctx context.Context, lease RelayLea
 			slot.RelayID.Valid && slot.RelayID.String == lease.RelayID && slot.RelayRunID.Valid && slot.RelayRunID.String == lease.RelayRunID &&
 			slot.RelayLeaseRevision.Valid && slot.RelayLeaseRevision.Int64 == int64(lease.RelayLeaseRevision)
 	}
+	if err = lockConnectorPairCredential(ctx, tx, proof.PairID); err != nil {
+		return result, publisherLookupError(err, ErrServiceAccess)
+	}
 	pair, err := q.LockConnectorPeerPairForLegClaim(ctx, proof.PairID)
 	if err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)

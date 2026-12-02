@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 	"time"
@@ -13,9 +14,30 @@ import (
 
 var ErrPublicationAdmissionFull = errors.New("controlstate: publication admission queue is full")
 
+// PublicationAdmissionConfig bounds selected calls per Database, independently
+// of connection capacity. zero values retain the pool-derived defaults.
+// Outstanding includes active calls. an explicit Active must leave the existing
+// two-connection headroom (or one active call for pools smaller than three).
+// this does not reserve connections or separate reporting from serving work.
+type PublicationAdmissionConfig struct {
+	Active, Outstanding int
+}
+
+func (c PublicationAdmissionConfig) admission(connections int32) (*publicationAdmission, error) {
+	a := newPublicationAdmission(connections)
+	if c == (PublicationAdmissionConfig{}) {
+		return a, nil
+	}
+	if c.Active < 1 || c.Active > a.concurrency || c.Outstanding < c.Active {
+		return nil, fmt.Errorf("controlstate: publication admission requires 1..%d active calls and at least as many outstanding calls", a.concurrency)
+	}
+	a.concurrency, a.capacity = c.Active, c.Outstanding
+	return a, nil
+}
+
 // publication admission owns only process-local scheduling, never authority.
-// keep at most pool_max_conns-2 selected transactions active (at least one),
-// with at most 64*pool_max_conns outstanding calls including active work.
+// defaults keep at most pool_max_conns-2 selected transactions active (at least
+// one), with at most 64*pool_max_conns outstanding calls including active work.
 // excess calls fail before acquiring a connection; queued calls retain their
 // original context and authorization clock. run renewals, enrollment creation,
 // and publisher revocation share this budget with lifecycle work and audit.

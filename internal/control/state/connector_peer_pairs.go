@@ -134,6 +134,16 @@ func (d *Database) authorizeConnectorPeerPair(ctx context.Context, r ConnectorPe
 		return result, err
 	}
 	defer rollback(ctx, tx, "prepare connector peer pair", &retErr)()
+	// select the exact run before either workload or registered credentials.
+	// retained delivery follows the same service -> run -> credential -> pair order.
+	if err = lockServiceForRun(ctx, tx, r.ServiceID); err != nil {
+		return result, err
+	}
+	q := controlstatedb.New(tx)
+	run, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: r.ServiceRunID, ServiceID: r.ServiceID})
+	if err != nil {
+		return result, publisherLookupError(err, ErrServiceAccess)
+	}
 	// the source reader owns current service visitor permission, including the
 	// session/credential deadline. it takes the team/service admission locks.
 	authority, err := d.visitorAuthorityForSource(ctx, tx, scope, r.Source, clock)
@@ -149,7 +159,6 @@ func (d *Database) authorizeConnectorPeerPair(ctx context.Context, r ConnectorPe
 	if len(key) != ed25519.PublicKeySize || !ed25519.Verify(key, message, r.Signature) {
 		return result, ErrServiceAccess
 	}
-	q := controlstatedb.New(tx)
 	var parentSession pgtype.Text
 	if subject.Kind == tunnelv1.VisitorHumanDevice {
 		principal, _ := ctx.Value(controlPrincipalKey{}).(ControlPrincipal)
@@ -157,10 +166,6 @@ func (d *Database) authorizeConnectorPeerPair(ctx context.Context, r ConnectorPe
 			return result, ErrServiceAccess
 		}
 		parentSession = text(principal.SessionID)
-	}
-	run, err := q.LockServiceRun(ctx, controlstatedb.LockServiceRunParams{ID: r.ServiceRunID, ServiceID: r.ServiceID})
-	if err != nil {
-		return result, publisherLookupError(err, ErrServiceAccess)
 	}
 	retainedRun := r.Action == "renew" && run.State == "starting" && run.ReadyAt.Valid
 	if run.RunNumber != r.RunNumber || run.PublisherIdentityID != r.PublisherIdentityID || (run.State != "ready" && !retainedRun) || !run.Healthy ||

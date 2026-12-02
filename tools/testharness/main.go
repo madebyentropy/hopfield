@@ -41,7 +41,7 @@ func parseHarnessArguments(arguments []string) (harnessArguments, error) {
 		RunE: func(*cobra.Command, []string) error { return errors.New("suite is required") }}
 	root.CompletionOptions.DisableDefaultCmd = true
 	root.PersistentFlags().StringVar(&parsed.TestShard, "tnl-test-shard", "", "Run one stable test-name shard, numbered 1/N through N/N.")
-	for _, suite := range []string{"postgres", "postgres-tls", "mysql", "mysql-tls", "redis", "deployment-database", "connector-wasm", "connections", "dns", "runtime", "publisher-install"} {
+	for _, suite := range []string{"postgres", "postgres-pooler", "postgres-tls", "mysql", "mysql-tls", "redis", "deployment-database", "connector-wasm", "connections", "dns", "runtime", "publisher-install"} {
 		root.AddCommand(&cobra.Command{Use: suite, RunE: func(cmd *cobra.Command, args []string) error {
 			parsed.Service = suite
 			switch suite {
@@ -51,7 +51,7 @@ func parseHarnessArguments(arguments []string) (harnessArguments, error) {
 				}
 			default:
 				if cmd.ArgsLenAtDash() != 0 || len(args) == 0 {
-					return errors.New("usage: testharness postgres|postgres-tls|mysql|mysql-tls|redis|connections -- go test [arguments...]")
+					return errors.New("usage: testharness postgres|postgres-pooler|postgres-tls|mysql|mysql-tls|redis|connections -- go test [arguments...]")
 				}
 				parsed.Command = args
 			}
