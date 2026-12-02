@@ -146,18 +146,18 @@ func (d *Database) RedeemScopedDeploymentPublisherEnrollment(ctx context.Context
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return result, err
 	}
-	var reused bool
-	if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.publisher_identity_keys WHERE public_key=$1)`, []byte(public)).Scan(&reused); err != nil {
+	reused, err := q.PublisherPublicKeyExists(ctx, public)
+	if err != nil {
 		return result, err
 	}
 	if reused {
 		return result, ErrDeploymentPublisher
 	}
-	var count int
-	if err = tx.QueryRow(ctx, `SELECT count(*) FROM control.deployment_publisher_members WHERE enrollment_id=$1`, parts[0]).Scan(&count); err != nil {
+	count, err := q.CountDeploymentPublisherEnrollmentMembers(ctx, parts[0])
+	if err != nil {
 		return result, err
 	}
-	if count >= maxMembers {
+	if count >= int64(maxMembers) {
 		return result, ErrDeploymentPublisher
 	}
 	if limit := d.projectPublisherLimits[team+"/"+project]; limit > 0 {

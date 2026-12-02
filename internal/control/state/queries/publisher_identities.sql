@@ -18,6 +18,10 @@ VALUES (sqlc.arg(id), sqlc.arg(publisher_identity_id), sqlc.arg(public_key), sql
 -- name: GetPublisherKey :one
 SELECT * FROM control.publisher_identity_keys WHERE id = sqlc.arg(id) AND publisher_identity_id = sqlc.arg(publisher_identity_id);
 
+-- name: PublisherPublicKeyExists :one
+-- reuse checks include retired keys and revoked publishers.
+SELECT EXISTS(SELECT 1 FROM control.publisher_identity_keys WHERE public_key=sqlc.arg(public_key));
+
 -- name: RetirePublisherKey :execrows
 UPDATE control.publisher_identity_keys SET retired_at = sqlc.arg(now) WHERE id = sqlc.arg(id) AND retired_at IS NULL;
 

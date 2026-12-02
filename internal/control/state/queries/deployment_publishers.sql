@@ -9,6 +9,10 @@ AND idempotency_key=sqlc.arg(idempotency_key)::text FOR UPDATE;
 -- name: ListDeploymentPublisherEnrollmentServices :many
 SELECT * FROM control.deployment_publisher_enrollment_services WHERE enrollment_id=sqlc.arg(enrollment_id) ORDER BY service;
 
+-- name: CountDeploymentPublisherEnrollmentMembers :one
+-- revoked members still consume the enrollment's original installation budget.
+SELECT count(*) FROM control.deployment_publisher_members WHERE enrollment_id=sqlc.arg(enrollment_id);
+
 -- name: DeploymentPublisherServiceAllowed :one
 SELECT EXISTS(SELECT 1 FROM control.deployment_publisher_members member
 JOIN control.deployment_publisher_enrollments enrollment ON enrollment.id=member.enrollment_id
