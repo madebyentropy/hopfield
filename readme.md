@@ -13,115 +13,20 @@
 
 Give your local app an HTTPS URL you can share, or connect to a service on a private network. It's like if Tailscale and Cloudflare Tunnel had a baby. And that baby came with a great devex.
 
-Read the [documentation](https://tnl.dev/docs) for setup, commands, and server operation.
-
-## `tnl` where?
-
-### in dev
-
-`tnl` gives every Git worktree its own unique HTTPS URL. Traffic stays encrypted from the browser to your laptop.
-
-For example, Chase works at Hooli. He leaves the `hooli/nucleus` app running in his main checkout while he tests a compression speedup in a `perf` worktree. Each checkout gets its own URL:
-
-```text
-                               your browser
-                                     |
-                       https://*.chase.tnl.hooli.xyz
-                                     v
-                                tnl ingress
-                           (hosted/self-hosted)
-                                     |
-                  +------------------+------------------+
-                  |                                     |
-             direct UDP                             tnl relay
-          (when possible)                           (fallback)
-                  |                                     |
-                  +------------------+------------------+
-                                     |
-+------------------------------------v------------------------------------+
-|                               your laptop                               |
-|                                    |                                    |
-|                  +-----------------+----------------+                   |
-|                  v                                  v                   |
-|         tnl (main checkout)                tnl (perf worktree)          |
-|   app-nucleus.chase.tnl.hooli.xyz  app-nucleus-perf.chase.tnl.hooli.xyz |
-|                  |                                  |                   |
-|                  v                                  v                   |
-|           localhost:5173                     localhost:5174             |
-+-------------------------------------------------------------------------+
-```
-
-The Next.js and Vite plugins automatically handle port conflicts. And OAuth and webhooks get one consistent URL that works across all worktrees.
-
-### in prod
-
-Connect to your services from anywhere (laptop, CI, etc.).
-
-For instance, you can run a `tnl` publisher inside your VPC. Traffic between the `tnl` client and publisher uses end-to-end [post-quantum encryption](https://tnl.dev/docs/security#post-quantum-encryption) based on publicly trusted TLS certificates (from Let's Encrypt).
-
-The connection will attempt P2P hole-punched UDP and fall back to using relays (which can't read your encrypted traffic). Your db or Kubernetes API aren't publicly exposed:
-
-```text
-    tnl (your laptop)    tnl (GitHub Actions)      tnl (JS/Python)
-            |                      |                      |
-            +----------------------+----------------------+
-                                   |
-                +------------------+------------------+
-                |                                     |
-           direct UDP                             tnl relay
-        (when possible)                           (fallback)
-                |                                     |
-                +------------------+------------------+
-                                   |
-+----------------------------------v----------------------------------+
-|                           your private vpc                          |
-|                                  |                                  |
-|                            tnl publisher                            |
-|                                  |                                  |
-|                 +----------------+-----------------+                |
-|                 v                                  v                |
-|           db (e.g. RDS)                  kubernetes (e.g. EKS)      |
-+---------------------------------------------------------------------+
-```
-
-If you can't install `tnl` on a client, you can give your service a public hostname and port instead. For example, Hooli could enable a public endpoint for `orders` in its `prod` deployment:
-
-```text
-               your app or database client
-                            |
-      orders.prod.nucleus.deploy.tnl.hooli.xyz:15443
-                            v
-                       tnl ingress
-                            |
-                +-----------+-----------+
-                |                       |
-           direct UDP               tnl relay
-        (when possible)             (fallback)
-                |                       |
-                +-----------+-----------+
-                            |
-+---------------------------v---------------------------+
-|                     your private VPC                  |
-|                            |                          |
-|                      tnl publisher                    |
-|                            |                          |
-|                            v                          |
-|                        API or db                      |
-+-------------------------------------------------------+
-```
-
-Browsers/HTTP clients can use sign-in, a share link, or a token. PostgreSQL and MySQL clients use a `tnl`-issued client certificate alongside their normal database credentials.
+| in dev                                                                                                            | in prod                                                                                                 |
+| ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `tnl` gives every Git worktree its own unique HTTPS URL. Traffic stays encrypted from the browser to your laptop. | Connect to private databases, Kubernetes APIs, and other services from your laptop, CI, or application. |
 
 ## start developing
 
-First, install the package with pnpm and initialize your project:
+Install the package and initialize your project:
 
 ```bash
 pnpm add -D @madebyentropy/tnl
 pnpm exec tnl init
 ```
 
-For example, with Vite, `pnpm exec tnl init` adds `tnl()` alongside your existing plugins:
+`pnpm exec tnl init` creates `tnl.config.ts` and adds your framework integration. For example, with Vite, it adds `tnl()` alongside your existing plugins:
 
 ```ts
 // vite.config.ts
@@ -133,41 +38,15 @@ export default defineConfig({
 });
 ```
 
-It also creates a project configuration:
-
-```ts
-// tnl.config.ts
-import { defineConfig } from "@madebyentropy/tnl/config";
-
-export default defineConfig({
-  team: "hooli",
-  feedback: true,
-  services: { app: {} },
-  deployments: {
-    local: { targets: { app: { public: true } } },
-  },
-});
-```
-
-Start your app (for example, `vite dev`). It runs locally without a `tnl` account - you can [connect to local dependencies](https://tnl.dev/docs/local-services) without opening a tunnel.
-
-To get a public URL, sign in:
-
-```bash
-pnpm exec tnl auth login
-```
-
-By default, visitors need a sign-in, share link, or token. Hot reloading, WebSockets, SSE, and streaming responses are all supported.
+Start your app (for example, with `vite dev`). It runs locally without a `tnl` account. Sign in with `pnpm exec tnl auth login` to get a public URL. By default, visitors need a sign-in, share link, or token. Hot reloading, WebSockets, SSE, and streaming responses are supported.
 
 Already have an app listening on port 3000? Run `pnpm exec tnl publish 3000`.
-Use `--hostname` to select an exact public hostname or restart at a saved address.
 
-See [installation options](https://tnl.dev/docs/installation), the
-[quickstart](https://tnl.dev/docs), and [framework integrations](https://tnl.dev/docs/frameworks).
+See [Vite setup](https://tnl.dev/docs/vite#add-the-vite-plugin), [other frameworks](https://tnl.dev/docs/frameworks), and [installation options](https://tnl.dev/docs/installation).
 
 ## run worktrees side by side
 
-Once your `tnl` setup is committed to Git, you can leave the app running in your main checkout, and in another terminal, create a worktree and start the app there too:
+Commit your `tnl` setup, then leave the app running in your main checkout. In another terminal, create a worktree and start the app:
 
 ```bash
 git worktree add ../perf
@@ -176,43 +55,71 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-This would end up looking like:
-
 ```text
-your browser
-|
-+-- https://app-nucleus.chase.tnl.hooli.xyz
-|          |
-|          v
-|   main checkout -> localhost:5173
-|
-+-- https://app-nucleus-perf.chase.tnl.hooli.xyz
-           |
-           v
-    perf worktree -> localhost:5174
+┌──[ one repo, two worktrees ]────┐
+│                                 │
+│           your browser          │
+│                │                │
+│       HTTPS: *.example.com      │
+│                ↓                │
+│           tnl ingress           │
+│     (hosted or self-hosted)     │
+│                │                │
+│       direct UDP or relay       │
+│                ↓                │
+│           your laptop           │
+│                │                │
+│        ┌───────┴───────┐        │
+│        ↓               ↓        │
+│    tnl (main)      tnl (perf)   │
+│     app-demo     app-demo-perf  │
+│        │               │        │
+│        ↓               ↓        │
+│  localhost:5173 localhost:5174  │
+│                                 │
+└─────────────────────────────────┘
 ```
 
-Vite and Next.js can choose another port when the preferred one is taken, and `tnl` will publish the port they actually open. Restarting either checkout reuses its URL. Read [more about worktrees](https://tnl.dev/docs/development#develop-in-parallel-worktrees).
+Vite and Next.js can choose another port when the preferred one is taken, and `tnl` publishes the port they actually open. Restarting either checkout reuses its URL. See [worktree setup](https://tnl.dev/docs/development#develop-in-parallel-worktrees).
 
 ## share it and get feedback
 
-You can leave inline feedback in your app for your agent to review. Or, send someone on your team a link:
+With your app running, create a share link from its project directory:
 
 ```bash
 pnpm exec tnl share --expires-in 7d
 ```
 
-The link expires after a week and can be revoked early. Similar to how Vercel comments work, reviewers can leave inline feedback:
+The link expires after a week and can be revoked early. Keep your app running while reviewers use it.
+
+Add `feedback: true` to `tnl.config.ts` and restart your app to enable inline feedback. You can also leave notes for your coding agent:
 
 ```text
-share link -> your app -> click an element -> leave feedback
+┌──[ inline feedback ]──┐
+│                       │
+│  open the share link  │
+│           │           │
+│           ↓           │
+│     visit the app     │
+│           │           │
+│           ↓           │
+│    pick an element    │
+│           │           │
+│           ↓           │
+│     leave feedback    │
+│                       │
+└───────────────────────┘
 ```
 
-Then you (or your agent) can use `pnpm exec tnl feedback list` to read feedback from the CLI. See [reading and resolving feedback](https://tnl.dev/docs/sharing#read-and-resolve-feedback).
+```bash
+pnpm exec tnl feedback list
+```
+
+You or your agent can read and resolve feedback from the CLI. See [sharing and feedback](https://tnl.dev/docs/sharing#read-and-resolve-feedback).
 
 ## register your callbacks once
 
-To add OAuth or webhook support, add the following to your config:
+Enable OAuth callbacks, declare webhooks, or use both in `tnl.config.ts`:
 
 ```ts
 export default defineConfig({
@@ -229,83 +136,77 @@ export default defineConfig({
 });
 ```
 
-The OAuth and webhook URLs do not change when you work across multiple checkouts. They "just work" across all your worktrees.
-
-OAuth automatically returns the browser to the worktree that started login:
+Register one OAuth callback URL with your provider. It stays the same across worktrees and returns the browser to the worktree that started login:
 
 ```text
-              https://app-nucleus-perf.chase.tnl.hooli.xyz
-                                   |
-                                   | start login
-                                   v
-                                 GitHub
-                                   |
-                                   v
-+--[ oauth callback url ]---------------------------------------------+
-|    https://oauth-nucleus-k7n2p9.chase.tnl.hooli.xyz/auth/callback   |
-+---------------------------------------------------------------------+
-                                   |
-                                   | redirect browser
-                                   v
-              https://app-nucleus-perf.chase.tnl.hooli.xyz
+┌──[ one OAuth callback ]─────────┐
+│                                 │
+│   perf      GitHub    callback  │
+│  worktree             (shared)  │
+│     │          │          │     │
+│     │ 1. login │          │     │
+│     ├─────────→│          │     │
+│     │          │ 2. back  │     │
+│     │          ├─────────→│     │
+│     │          │          │     │
+│     │ 3. back to perf     │     │
+│     │←─────────┼──────────┤     │
+│     │          │          │     │
+│                                 │
+│  shared by all worktrees:       │
+│  oauth-demo.example.com         │
+│  /auth/callback                 │
+│                                 │
+└─────────────────────────────────┘
 ```
 
-Or, for webhooks, the same event fans out to all running worktrees:
+Webhooks also use one stable URL. Each event goes to all running worktrees:
 
 ```text
-                           webhook (e.g. Stripe)
-                                     |
-                                     v
-+--[ webhook url ]--------------------------------------------------------+
-| https://hooks-nucleus-m5p7v2k4t3q6a.chase.tnl.hooli.xyz/webhooks/stripe |
-+-------------------------------------------------------------------------+
-                                     |
-                         +-----------+-----------+
-                         |                       |
-                         v                       v
-                   main checkout            perf worktree
+┌──[ one webhook, all worktrees ]─┐
+│                                 │
+│          Stripe webhook         │
+│                │                │
+│                ↓                │
+│      hooks-demo.example.com     │
+│         /webhooks/stripe        │
+│                │                │
+│        ┌───────┴───────┐        │
+│        ↓               ↓        │
+│  main checkout   perf worktree  │
+│                                 │
+└─────────────────────────────────┘
 ```
 
-You can also select a single webhook receiver, instead of fanning out. See [OAuth setup](https://tnl.dev/docs/oauth#register-one-oauth-callback-for-your-worktrees)
-and [webhook providers](https://tnl.dev/docs/webhooks).
+You can also select a single webhook receiver. See [OAuth setup](https://tnl.dev/docs/oauth#register-one-oauth-callback-for-your-worktrees) and [webhook providers](https://tnl.dev/docs/webhooks).
 
 ## connect to prod
 
-### from your laptop
+Run a `tnl` publisher inside your private network. Traffic between the `tnl` client and publisher uses end-to-end [post-quantum encryption](https://tnl.dev/docs/security#post-quantum-encryption). It takes a direct UDP path when possible and falls back to relays, which can't read the traffic. Your database or Kubernetes API stays private:
 
-For example, connect to a private PostgreSQL instance in Amazon RDS:
-
-```ts
-export default defineConfig({
-  // ...existing config
-  services: {
-    orders: { protocol: "postgres" },
-  },
-  deployments: {
-    production: {
-      targets: {
-        orders: {
-          address: {
-            type: "rds",
-            instance: "orders",
-            region: "us-east-1",
-          },
-          access: { team: true },
-        },
-      },
-    },
-  },
-});
+```text
+┌──[ private services ]──────────┐
+│                                │
+│      your laptop / CI / app    │
+│                │               │
+│        ┌───────┴───────┐       │
+│        ↓               ↓       │
+│    direct UDP      tnl relay   │
+│  when possible      fallback   │
+│        │               │       │
+│        └───────┬───────┘       │
+│                │               │
+│                ↓               │
+│    tnl publisher in your VPC   │
+│                │               │
+│        ┌───────┴───────┐       │
+│        ↓               ↓       │
+│    PostgreSQL  Kubernetes API  │
+│                                │
+└────────────────────────────────┘
 ```
 
-Use your RDS instance name and region. Save the deployment and approve a publisher for this service:
-
-```bash
-pnpm exec tnl apply --deployment production
-pnpm exec tnl publisher setup --deployment production --service orders
-```
-
-Deliver the enrollment key privately to a `production` publisher in your VPC. From your laptop:
+Once a publisher is running in your network and a PostgreSQL service named `orders` is configured in your `production` deployment, connect from your project's directory:
 
 ```bash
 pnpm exec tnl connect orders --deployment production
@@ -313,116 +214,60 @@ pnpm exec tnl connect orders --deployment production
 
 Team members use the printed connection settings with `psql` or their database driver and their normal database credentials. Kubernetes works with `kubectl` and your cluster's existing credentials.
 
-Read about [setting up private services](https://tnl.dev/docs/private-services) or [running a publisher in AWS](https://tnl.dev/docs/aws-publishers).
+See [private-service setup](https://tnl.dev/docs/private-services) and [running a publisher in AWS](https://tnl.dev/docs/aws-publishers).
 
-### or from ci
+### or from CI
 
-Let a GitHub Actions workflow connect to `orders`:
-
-```ts
-export default defineConfig({
-  // ...existing config
-  workloads: {
-    migrate: {
-      provider: "github",
-      deployment: "production",
-      services: ["orders"],
-      github: {
-        workflow: ".github/workflows/deploy.yml",
-        branch: "main",
-        events: ["push"],
-      },
-    },
-  },
-});
-```
-
-Apply with `pnpm exec tnl apply --deployment production`, then add the action to your deploy job. For example, with Drizzle:
+Use GitHub OIDC for short-lived access to your private database. Add `tnl` before your migration step:
 
 ```yaml
-# .github/workflows/deploy.yml
+# .github/workflows/migrate.yml
 permissions:
   contents: read
   id-token: write
 steps:
-  # git checkout or package installation...
+  # after checkout and dependency installation
   - uses: madebyentropy/tnl/connect@<sha>
     with:
       workload: migrate
   - run: pnpm exec drizzle-kit migrate
-    env:
-      DB_PASSWORD: ${{ secrets.DB_PASSWORD }}
 ```
 
-The action uses GitHub's OIDC with secure, short-lived tokens to connect to the `orders` service. Then, in your Drizzle config:
+Follow [GitHub Actions setup](https://tnl.dev/docs/github-actions) to let this workflow connect to `orders`. Then configure Drizzle with `tnl`'s [connection settings](https://tnl.dev/docs/node-connections#use-another-driver-or-orm).
 
-```ts
-// drizzle.config.ts
-import { defineConfig } from "drizzle-kit";
-import { connect, deployment } from "@madebyentropy/tnl/node";
+## questions
 
-const production = deployment("production", {
-  project: "hooli/nucleus",
-  services: { orders: { protocol: "postgres" } },
-});
-const database = await connect(production, "orders");
+### how is it different from tailscale or cloudflare tunnel?
 
-export default defineConfig({
-  dialect: "postgresql",
-  dbCredentials: {
-    ...database,
-    user: "postgres",
-    database: "orders",
-    password: process.env.DB_PASSWORD!,
-  },
-});
-```
+Tailscale connects devices; `tnl` connects services, with worktree URLs, shared callbacks, and feedback. Cloudflare Tunnel terminates public HTTPS in the cloud. You can also [self-host](https://tnl.dev/docs/self-hosting) `tnl`.
 
-See [GitHub Actions setup](https://tnl.dev/docs/github-actions).
+### does `tnl` use post-quantum encryption?
 
-## custom domains or self-hosting
+Yes. `tnl` connections use [post-quantum encryption](https://tnl.dev/docs/security#post-quantum-encryption); web previews use it when the browser supports it. Traffic stays encrypted to your laptop or server.
 
-You can also add a subdomain you own. Here’s how hostnames under `tnl.hooli.xyz` look for personal/org teams:
+### does it deploy my software?
 
-| Team        | Developer | Hostname                  |
-| ----------- | --------- | ------------------------- |
-| Personal    | Chase     | `app.tnl.chaseadams.dev`  |
-| Org (Hooli) | Chase     | `app.chase.tnl.hooli.xyz` |
-| Org (Hooli) | Gavin     | `app.gavin.tnl.hooli.xyz` |
+No. Your app stays on your laptop or server. `tnl` lets other people reach it.
 
-Use `tnl domain claim` to get the DNS records to add; once verified, `tnl` manages its public URL DNS and certificates. See [setting up a custom domain](https://tnl.dev/docs/domains).
+### do visitors need to install `tnl`?
 
-Or, you can even run the whole stack yourself (control, ingress, and relays), forever free. See [running your own server](https://tnl.dev/docs/self-hosting).
+Web previews need only a browser. For private services, use the `tnl` client or SDK, or enable a [public hostname and port](https://tnl.dev/docs/configuration#choose-public-endpoint-access) for supported clients. Access rules apply either way.
 
-## how much does it cost?
+### who can connect?
+
+People you allow. Use sign-in, share links, or tokens to [control access](https://tnl.dev/docs/service-access).
+
+### can i use my own domain?
+
+Yes. Run `tnl domain claim`, then add the DNS records it gives you. Once verified, `tnl` manages service DNS and certificates. See [custom domains](https://tnl.dev/docs/domains).
+
+### can i self-host?
+
+Yes. You can [run the whole stack yourself](https://tnl.dev/docs/self-hosting), for free forever.
+
+### how much does it cost?
 
 tnl.dev is free during private beta. Accounts and teams keep a free plan if paid plans arrive.
-
-## how does it compare?
-
-Here's how `tnl` compares to Tailscale, Cloudflare, and ngrok.
-
-### in dev
-
-|                                                    | tnl                             | tailscale             | cloudflare        | ngrok                              |
-| -------------------------------------------------- | ------------------------------- | --------------------- | ----------------- | ---------------------------------- |
-| Open your app in a browser w/o installing a client | Yes                             | w/ Funnel             | Yes               | Yes                                |
-| Control who can visit                              | Sign-in, share links, or tokens | Access rules w/ Serve | Cloudflare Access | OAuth/passwords                    |
-| Where TLS is terminated                            | Your device                     | Your device           | Cloudflare        | Your device (but you manage certs) |
-| Unique worktree URLs                               | Yes                             | Set up yourself       | Set up yourself   | Set up yourself                    |
-| One dynamic OAuth callback URL across worktrees    | Yes                             | Set up yourself       | Set up yourself   | Set up yourself                    |
-| Send one webhook event to all worktrees            | Yes                             | Set up yourself       | Set up yourself   | Set up yourself                    |
-| Leave inline feedback and read it from the CLI     | Yes                             | Set up yourself       | Set up yourself   | Set up yourself                    |
-
-### in prod
-
-|                                               | tnl                     | tailscale              | cloudflare                   | ngrok                   |
-| --------------------------------------------- | ----------------------- | ---------------------- | ---------------------------- | ----------------------- |
-| Connect without a publicly reachable endpoint | `tnl connect`           | WireGuard mesh network | Cloudflare One/`cloudflared` | `ngrokd` or Kubernetes  |
-| Use your own domain for public HTTPS          | Yes                     | No, only `*.ts.net`    | Yes                          | Yes                     |
-| Built-in web firewall (WAF)                   | Yes                     | No                     | Yes                          | Yes                     |
-| Run the server infrastructure yourself        | Yes                     | w/ Headscale           | No                           | No                      |
-| Route a whole subnet                          | No, individual services | Yes                    | Yes                          | No, individual services |
 
 ## contributing
 
