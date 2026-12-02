@@ -61,19 +61,17 @@ func (d *Database) IngestServiceRunObservations(ctx context.Context, serviceID, 
 	defer release()
 	// a conflicting insert is rolled back as a whole. recheck the original
 	// run and batch before comparing stored IDs; never retry an ambiguous commit.
-	result, err = d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, clock, true)
-	var cleanup *RollbackFailure
-	var duplicate *pgconn.PgError
-	if !errors.As(err, &cleanup) && errors.As(err, &duplicate) && duplicate.Code == "23505" && duplicate.TableName == "service_audit_events" && duplicate.ConstraintName == "service_audit_events_id_key" && ctx.Err() == nil {
-		return d.publisherAuditAttempt(ctx, serviceID, runID, digest[:], number, batch, clock, false)
+	result, err = d.publisherAuditAttemptReceived(ctx, serviceID, runID, digest[:], number, batch, clock, now, true)
+	if retryPublisherAuditDuplicate(ctx, err) {
+		return d.publisherAuditAttemptReceived(ctx, serviceID, runID, digest[:], number, batch, clock, now, false)
 	}
 	return result, err
 }
 
-func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID string, digest []byte, number int64, batch serviceaudit.Batch, clock authorizationClock, fresh bool) (result ServiceObservationResult, retErr error) {
+func (d *Database) publisherAuditAttemptReceived(ctx context.Context, serviceID, runID string, digest []byte, number int64, batch serviceaudit.Batch, clock authorizationClock, receipt time.Time, fresh bool) (result ServiceObservationResult, retErr error) {
 	// receipt time stays fixed across the known-duplicate retry. admission,
 	// connection, lock, and rollback waits all spend the original delivery grace.
-	now := clock.entered
+	now := receipt
 	conn, err := d.pool.Acquire(ctx)
 	if err != nil {
 		return result, err
@@ -103,72 +101,9 @@ func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID s
 		return result, ErrServiceAccess
 	}
 	q := controlstatedb.New(tx)
-	events := make([]serviceaudit.Event, 0, len(batch.Events))
-	for _, o := range batch.Events {
-		if o.ServiceKind != "service" || o.ServiceID != serviceID || o.RunID != runID || o.RunNumber != number {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		e := observationEvent(o)
-		e.TeamID, e.PublisherIdentityID = run.TeamID.String, run.PublisherIdentityID
-		if run.Protocol == "http" && o.PairID == "" {
-			// the HTTP frontend reports requests and public connection lifetime
-			// under its exact run credential. it supplies no actor identity.
-			deadline := until
-			if o.EventType == "connection.close" || o.EventType == "connection.open" && o.Outcome != "allowed" {
-				deadline = deadline.Add(serviceObservationDeliveryGrace)
-			}
-			if o.DeliveryGeneration != 0 || o.OccurredAt.Before(run.CreatedAt.Add(-time.Second)) || o.OccurredAt.After(deadline) {
-				return ServiceObservationResult{}, ErrServiceAuditAccess
-			}
-			events = append(events, e)
-			continue
-		}
-		if o.EventType == "http.decision" {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		if o.PairID == "" || o.EventType != "connection.open" && o.EventType != "connection.close" {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		var created, expires time.Time
-		var retired pgtype.Timestamptz
-		source, err := netip.ParseAddr(o.SourceIP)
-		if err != nil {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		sourceDigest, err := d.serviceIPDigest(ctx, q, serviceID, "connector-audit-binding", source)
-		if err != nil {
-			return ServiceObservationResult{}, err
-		}
-		// installation checked both claims and their immutable source agreement.
-		// its credential-free audit scope survives replacing or removing the pair.
-		err = tx.QueryRow(ctx, `SELECT created_at,expires_at,identity_id,device_id,retired_at
-			FROM control.connector_peer_audit_bindings
-			WHERE pair_id=$1 AND service_id=$2 AND service_run_id=$3 AND run_number=$4
-			AND publisher_identity_id=$5 AND source_digest=$6 AND delivery_generation=$7`,
-			o.PairID, serviceID, runID, number, run.PublisherIdentityID, sourceDigest, o.DeliveryGeneration).
-			Scan(&created, &expires, (*nullableAuditString)(&e.ActorIdentityID), (*nullableAuditString)(&e.DeviceID), &retired)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		if err != nil {
-			return ServiceObservationResult{}, err
-		}
-		deadline := minTime(until, expires)
-		if retired.Valid && o.EventType == "connection.open" && o.Outcome == "allowed" {
-			deadline = minTime(deadline, retired.Time)
-		}
-		if o.EventType == "connection.close" || o.Outcome != "allowed" {
-			if retired.Valid {
-				deadline = until
-			}
-			// physical cleanup and denial can follow the authority deadline;
-			// neither event claims permission to send application bytes.
-			deadline = deadline.Add(serviceObservationDeliveryGrace)
-		}
-		if o.OccurredAt.Before(created.Add(-time.Second)) || o.OccurredAt.After(deadline) {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
-		}
-		events = append(events, e)
+	events, err := d.publisherObservationEvents(ctx, tx, serviceID, runID, number, batch, run)
+	if err != nil {
+		return result, err
 	}
 	if fresh {
 		checked, err := d.checkedObservationEvents(ctx, tx, events)
@@ -194,12 +129,87 @@ func (d *Database) publisherAuditAttempt(ctx context.Context, serviceID, runID s
 		return ServiceObservationResult{}, ErrServiceAccess
 	}
 	if err := tx.Commit(ctx); err != nil {
-		return ServiceObservationResult{}, err
+		return ServiceObservationResult{}, &PublisherObservationCommitError{cause: err}
 	}
 	committed = true
 	d.activity.metrics.Load().ServiceAuditCount("accepted", uint64(result.Accepted))
 	d.activity.metrics.Load().ServiceAuditCount("duplicate", uint64(result.Duplicates))
 	return result, nil
+}
+
+// both direct and combined writes derive event authority from the same run and
+// installed connector facts. the caller retains their locks through commit.
+func (d *Database) publisherObservationEvents(ctx context.Context, tx pgx.Tx, serviceID, runID string, number int64, batch serviceaudit.Batch, run publisherAuditRun) ([]serviceaudit.Event, error) {
+	q := controlstatedb.New(tx)
+	until := run.Until
+	events := make([]serviceaudit.Event, 0, len(batch.Events))
+	for _, o := range batch.Events {
+		if o.ServiceKind != "service" || o.ServiceID != serviceID || o.RunID != runID || o.RunNumber != number {
+			return nil, ErrServiceAuditAccess
+		}
+		e := observationEvent(o)
+		e.TeamID, e.PublisherIdentityID = run.TeamID.String, run.PublisherIdentityID
+		if run.Protocol == "http" && o.PairID == "" {
+			// the HTTP frontend reports requests and public connection lifetime
+			// under its exact run credential. it supplies no actor identity.
+			deadline := until
+			if o.EventType == "connection.close" || o.EventType == "connection.open" && o.Outcome != "allowed" {
+				deadline = deadline.Add(serviceObservationDeliveryGrace)
+			}
+			if o.DeliveryGeneration != 0 || o.OccurredAt.Before(run.CreatedAt.Add(-time.Second)) || o.OccurredAt.After(deadline) {
+				return nil, ErrServiceAuditAccess
+			}
+			events = append(events, e)
+			continue
+		}
+		if o.EventType == "http.decision" {
+			return nil, ErrServiceAuditAccess
+		}
+		if o.PairID == "" || o.EventType != "connection.open" && o.EventType != "connection.close" {
+			return nil, ErrServiceAuditAccess
+		}
+		var created, expires time.Time
+		var retired pgtype.Timestamptz
+		source, err := netip.ParseAddr(o.SourceIP)
+		if err != nil {
+			return nil, ErrServiceAuditAccess
+		}
+		sourceDigest, err := d.serviceIPDigest(ctx, q, serviceID, "connector-audit-binding", source)
+		if err != nil {
+			return nil, err
+		}
+		// installation checked both claims and their immutable source agreement.
+		// its credential-free audit scope survives replacing or removing the pair.
+		err = tx.QueryRow(ctx, `SELECT created_at,expires_at,identity_id,device_id,retired_at
+			FROM control.connector_peer_audit_bindings
+			WHERE pair_id=$1 AND service_id=$2 AND service_run_id=$3 AND run_number=$4
+			AND publisher_identity_id=$5 AND source_digest=$6 AND delivery_generation=$7`,
+			o.PairID, serviceID, runID, number, run.PublisherIdentityID, sourceDigest, o.DeliveryGeneration).
+			Scan(&created, &expires, (*nullableAuditString)(&e.ActorIdentityID), (*nullableAuditString)(&e.DeviceID), &retired)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrServiceAuditAccess
+		}
+		if err != nil {
+			return nil, err
+		}
+		deadline := minTime(until, expires)
+		if retired.Valid && o.EventType == "connection.open" && o.Outcome == "allowed" {
+			deadline = minTime(deadline, retired.Time)
+		}
+		if o.EventType == "connection.close" || o.Outcome != "allowed" {
+			if retired.Valid {
+				deadline = until
+			}
+			// physical cleanup and denial can follow the authority deadline;
+			// neither event claims permission to send application bytes.
+			deadline = deadline.Add(serviceObservationDeliveryGrace)
+		}
+		if o.OccurredAt.Before(created.Add(-time.Second)) || o.OccurredAt.After(deadline) {
+			return nil, ErrServiceAuditAccess
+		}
+		events = append(events, e)
+	}
+	return events, nil
 }
 
 //go:embed batch/read_publisher_audit_run.sql

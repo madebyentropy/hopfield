@@ -34,18 +34,19 @@ func (q *Queries) CleanupServiceAuditEvents(ctx context.Context, arg CleanupServ
 const insertServiceAuditEvents = `-- name: InsertServiceAuditEvents :many
 INSERT INTO control.service_audit_events(id,team_id,guest_id,service_id,event_type,occurred_at,received_at,
     actor_identity_id,device_id,publisher_identity_id,run_id,visitor_connection_id,source_digest,outcome,reason,configuration_revision)
-SELECT e.id,NULLIF(e.team,''),s.guest_id,s.id,e.kind,e.happened,$1,
+SELECT e.id,NULLIF(e.team,''),s.guest_id,s.id,e.kind,e.happened,e.received,
     NULLIF(e.actor,''),NULLIF(e.device,''),NULLIF(e.publisher,''),NULLIF(e.run,''),NULLIF(e.visitor,''),
     NULLIF(e.source,''),NULLIF(e.outcome,''),NULLIF(e.reason,''),NULLIF(e.revision,0)
 FROM control.services s CROSS JOIN (
-    SELECT unnest($2::text[]) AS id,unnest($3::text[]) AS team,
-        unnest($4::text[]) AS service,unnest($5::text[]) AS kind,
-        unnest($6::timestamptz[]) AS happened,unnest($7::text[]) AS actor,
+    SELECT unnest($1::text[]) AS id,unnest($2::text[]) AS team,
+        unnest($3::text[]) AS service,unnest($4::text[]) AS kind,
+        unnest($5::timestamptz[]) AS happened,unnest($6::timestamptz[]) AS received,
+        unnest($7::text[]) AS actor,
         unnest($8::text[]) AS device,unnest($9::text[]) AS publisher,
         unnest($10::text[]) AS run,unnest($11::text[]) AS visitor,
         unnest($12::text[]) AS source,unnest($13::text[]) AS outcome,
         unnest($14::text[]) AS reason,unnest($15::bigint[]) AS revision,
-        generate_subscripts($2::text[],1) AS position
+        generate_subscripts($1::text[],1) AS position
 ) e
 WHERE s.id=e.service
 ORDER BY e.position
@@ -54,33 +55,33 @@ RETURNING id
 `
 
 type InsertServiceAuditEventsParams struct {
-	ReceivedAt pgtype.Timestamptz
-	Ids        []string
-	Teams      []string
-	Services   []string
-	Kinds      []string
-	Times      []pgtype.Timestamptz
-	Actors     []string
-	Devices    []string
-	Publishers []string
-	Runs       []string
-	Visitors   []string
-	Sources    []string
-	Outcomes   []string
-	Reasons    []string
-	Revisions  []int64
+	Ids           []string
+	Teams         []string
+	Services      []string
+	Kinds         []string
+	Times         []pgtype.Timestamptz
+	ReceivedTimes []pgtype.Timestamptz
+	Actors        []string
+	Devices       []string
+	Publishers    []string
+	Runs          []string
+	Visitors      []string
+	Sources       []string
+	Outcomes      []string
+	Reasons       []string
+	Revisions     []int64
 }
 
 // cursors retain insertion order within this batch. they are pagination
 // bookmarks; concurrent transactions may commit in a different order.
 func (q *Queries) InsertServiceAuditEvents(ctx context.Context, arg InsertServiceAuditEventsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, insertServiceAuditEvents,
-		arg.ReceivedAt,
 		arg.Ids,
 		arg.Teams,
 		arg.Services,
 		arg.Kinds,
 		arg.Times,
+		arg.ReceivedTimes,
 		arg.Actors,
 		arg.Devices,
 		arg.Publishers,

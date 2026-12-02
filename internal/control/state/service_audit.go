@@ -125,8 +125,37 @@ func insertServiceAudit(ctx context.Context, tx pgx.Tx, e serviceaudit.Event, no
 }
 
 func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaudit.Event, now time.Time) (ServiceObservationResult, error) {
-	if len(events) == 0 || len(events) > serviceaudit.MaxBatch {
-		return ServiceObservationResult{}, serviceaudit.ErrInvalid
+	results, err := insertServiceAuditReportBatches(ctx, tx, [][]serviceaudit.Event{events}, []time.Time{now})
+	if err != nil {
+		return ServiceObservationResult{}, err
+	}
+	return results[0], nil
+}
+
+// preserve report order, original receipts, and first-occurrence attribution.
+// conflicting content rejects the entire transaction, including fresh neighbors.
+func insertServiceAuditReportBatches(ctx context.Context, tx pgx.Tx, reports [][]serviceaudit.Event, receipts []time.Time) ([]ServiceObservationResult, error) {
+	if len(reports) == 0 || len(reports) != len(receipts) {
+		return nil, serviceaudit.ErrInvalid
+	}
+	count := 0
+	for _, events := range reports {
+		count += len(events)
+		if len(events) == 0 || count > serviceaudit.MaxBatch {
+			return nil, serviceaudit.ErrInvalid
+		}
+	}
+	results := make([]ServiceObservationResult, len(reports))
+	events := make([]serviceaudit.Event, 0, count)
+	reportForID := make(map[string]int, count)
+	for report, batch := range reports {
+		results[report].Duplicates = len(batch)
+		for _, event := range batch {
+			events = append(events, event)
+			if _, exists := reportForID[event.ID]; !exists {
+				reportForID[event.ID] = report
+			}
+		}
 	}
 	// validation and duplicate comparisons use PostgreSQL's timestamp precision,
 	// just as single-event pgx parameters do. never change the caller's slice.
@@ -136,21 +165,21 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 	var serviceIDs []string
 	for _, event := range events {
 		if event.SourceIP != "" {
-			return ServiceObservationResult{}, serviceaudit.ErrInvalid
+			return nil, serviceaudit.ErrInvalid
 		}
 		traffic := event.EventType == "connection.open" || event.EventType == "connection.close" || event.EventType == "http.decision"
 		if traffic != (event.SourceDigest != "") {
-			return ServiceObservationResult{}, serviceaudit.ErrInvalid
+			return nil, serviceaudit.ErrInvalid
 		}
 		if event.SourceDigest != "" {
 			if _, err := ippolicy.ParseDigest(event.SourceDigest); err != nil {
-				return ServiceObservationResult{}, err
+				return nil, err
 			}
 		}
 		event.OccurredAt = event.OccurredAt.Truncate(time.Microsecond)
 		if previous, found := byID[event.ID]; found {
 			if !sameServiceAuditEvent(previous, event) {
-				return ServiceObservationResult{}, ErrServiceAuditAccess
+				return nil, ErrServiceAuditAccess
 			}
 			continue
 		}
@@ -164,10 +193,10 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 	q := controlstatedb.New(tx)
 	owners, err := q.ListServiceAuditOwners(ctx, serviceIDs)
 	if err != nil {
-		return ServiceObservationResult{}, err
+		return nil, err
 	}
 	if len(owners) != len(serviceIDs) {
-		return ServiceObservationResult{}, ErrServiceAuditAccess
+		return nil, ErrServiceAuditAccess
 	}
 	guests := make(map[string]pgtype.Text, len(owners))
 	teams := make(map[string]pgtype.Text, len(owners))
@@ -180,16 +209,29 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 	}
 	for _, event := range unique {
 		if teams[event.ServiceID].String != event.TeamID {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
+			return nil, ErrServiceAuditAccess
 		}
 	}
-	sort.SliceStable(unique, func(i, j int) bool { return order[unique[i].ServiceID] < order[unique[j].ServiceID] })
-	inserted, err := q.InsertServiceAuditEvents(ctx, auditInsertParams(unique, now))
+	sort.SliceStable(unique, func(i, j int) bool {
+		a, b := reportForID[unique[i].ID], reportForID[unique[j].ID]
+		if a != b {
+			return a < b
+		}
+		return order[unique[i].ServiceID] < order[unique[j].ServiceID]
+	})
+	times := make([]time.Time, len(unique))
+	for i, event := range unique {
+		times[i] = receipts[reportForID[event.ID]]
+	}
+	inserted, err := q.InsertServiceAuditEvents(ctx, auditInsertParams(unique, times))
 	if err != nil {
-		return ServiceObservationResult{}, err
+		return nil, err
 	}
 	for _, id := range inserted {
 		delete(byID, id)
+		report := reportForID[id]
+		results[report].Accepted++
+		results[report].Duplicates--
 	}
 	if len(byID) != 0 {
 		ids := make([]string, 0, len(byID))
@@ -200,10 +242,10 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 		// concurrent insertion, including a conflicting ID from another owner.
 		saved, err := q.ListServiceAuditEventsByID(ctx, ids)
 		if err != nil {
-			return ServiceObservationResult{}, err
+			return nil, err
 		}
 		if len(saved) != len(ids) {
-			return ServiceObservationResult{}, ErrServiceAuditAccess
+			return nil, ErrServiceAuditAccess
 		}
 		for _, row := range saved {
 			event := serviceaudit.Event{TeamID: row.TeamID.String, ServiceID: row.ServiceID, EventType: row.EventType,
@@ -211,18 +253,18 @@ func insertServiceAuditBatch(ctx context.Context, tx pgx.Tx, events []serviceaud
 				Outcome: row.Outcome.String, Reason: row.Reason.String, OccurredAt: row.OccurredAt.Time}
 			event.SourceDigest = row.SourceDigest.String
 			if row.GuestID != guests[row.ServiceID] || !sameServiceAuditEvent(byID[row.ID], event) {
-				return ServiceObservationResult{}, ErrServiceAuditAccess
+				return nil, ErrServiceAuditAccess
 			}
 		}
 	}
-	return ServiceObservationResult{Accepted: len(inserted), Duplicates: len(events) - len(inserted)}, nil
+	return results, nil
 }
 
-func auditInsertParams(events []serviceaudit.Event, now time.Time) controlstatedb.InsertServiceAuditEventsParams {
+func auditInsertParams(events []serviceaudit.Event, receipts []time.Time) controlstatedb.InsertServiceAuditEventsParams {
 	n := len(events)
 	p := controlstatedb.InsertServiceAuditEventsParams{
-		ReceivedAt: timestamptz(now),
-		Ids:        make([]string, n), Teams: make([]string, n), Services: make([]string, n),
+		ReceivedTimes: make([]pgtype.Timestamptz, n),
+		Ids:           make([]string, n), Teams: make([]string, n), Services: make([]string, n),
 		Kinds: make([]string, n), Times: make([]pgtype.Timestamptz, n),
 		Actors: make([]string, n), Devices: make([]string, n), Publishers: make([]string, n),
 		Runs: make([]string, n), Visitors: make([]string, n), Sources: make([]string, n),
@@ -230,6 +272,7 @@ func auditInsertParams(events []serviceaudit.Event, now time.Time) controlstated
 	}
 	for i, e := range events {
 		p.Ids[i], p.Teams[i], p.Services[i] = e.ID, e.TeamID, e.ServiceID
+		p.ReceivedTimes[i] = timestamptz(receipts[i])
 		p.Kinds[i], p.Times[i] = e.EventType, timestamptz(e.OccurredAt)
 		p.Actors[i], p.Devices[i], p.Publishers[i] = e.ActorIdentityID, e.DeviceID, e.PublisherIdentityID
 		p.Runs[i], p.Visitors[i], p.Sources[i] = e.RunID, e.VisitorConnectionID, e.SourceDigest

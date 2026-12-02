@@ -35,15 +35,43 @@ func publisherAuditFixtureBatch(t *testing.T, f servicePublicationFixture) servi
 
 type auditAuthorityTracer struct {
 	*connectionTracer
-	begins atomic.Int64
+	begins                                                atomic.Int64
+	batches, guards, reads, inserts, owners, privacyReads atomic.Int64
 }
 
 func (r *auditAuthorityTracer) TraceQueryStart(ctx context.Context, conn *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
+	r.countAuditStatement(data.SQL)
 	if strings.EqualFold(strings.TrimSpace(data.SQL), "begin") {
 		r.begins.Add(1)
 	}
 	return r.connectionTracer.TraceQueryStart(ctx, conn, data)
 }
+
+func (r *auditAuthorityTracer) countAuditStatement(sql string) {
+	switch diagnosticQueryName(sql) {
+	case "LockServiceRunForAudit":
+		r.guards.Add(1)
+	case "ReadPublisherAuditRun":
+		r.reads.Add(1)
+	case "InsertServiceAuditEvents", "AppendFreshPublisherAudit":
+		r.inserts.Add(1)
+	case "ListServiceAuditOwners":
+		r.owners.Add(1)
+	case "ReadServiceIPKey":
+		r.privacyReads.Add(1)
+	}
+}
+
+func (r *auditAuthorityTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
+	r.batches.Add(1)
+	return ctx
+}
+
+func (r *auditAuthorityTracer) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	r.countAuditStatement(data.SQL)
+}
+
+func (*auditAuthorityTracer) TraceBatchEnd(context.Context, *pgx.Conn, pgx.TraceBatchEndData) {}
 
 func openAuditAuthorityReader(t *testing.T, f servicePublicationFixture) (*Database, *auditAuthorityTracer) {
 	t.Helper()

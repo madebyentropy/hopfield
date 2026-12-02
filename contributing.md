@@ -122,6 +122,12 @@ Stage reports include client statement and exchange counts, pool acquisitions,
 and time waiting for and holding connections, including failed calls. These
 counts exclude work inside PostgreSQL triggers.
 
+To isolate publisher observation writes, use the same target with
+`RUN='^TestLoadPublisherObservationWrites$'` and `AUDIT_EVENTS=1`, `16`, or `256`.
+It alternates direct and combined writes over 32 reports; it does not measure
+concurrent publisher lifecycles. `RUN='^TestLoadPublisherObservationMemoryStages$'`
+records live Go heap while real writes pause at each measured phase.
+
 `POOLER=true` puts serving pools behind a digest-pinned PgBouncer in transaction
 mode, with a shared 45-backend limit per database and no reserve pool. Migrations
 and fixture checks use a separate direct connection. For the smaller race-enabled
