@@ -171,6 +171,9 @@ func (r *mixedWorkflowTracer) TraceQueryEnd(ctx context.Context, conn *pgx.Conn,
 		r.conflicts.Add(1)
 	}
 	r.queryDelayTracer.TraceQueryEnd(ctx, conn, data)
+	if data.Err == nil && data.CommandTag.String() == "BEGIN" {
+		mixedOverlapTransaction(ctx)
+	}
 }
 
 // each worker owns a complete sequence, including recovery and retirement.
@@ -306,6 +309,15 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	activities := make([][]*mixedPublisherActivity, publishers)
 	members := make([]DeploymentPublisherIdentity, publishers)
 	runs := make([][]ServiceRunState, publishers)
+	overlapStages := []string{"initial-prepare"}
+	if options.enrollEach {
+		overlapStages = append([]string{"enrollment-create"}, overlapStages...)
+	}
+	if cohorts {
+		overlapStages = append(overlapStages, "recovery-prepare")
+	}
+	overlaps := make([]*mixedStartupOverlap, len(overlapStages))
+	overlapWaits := make([]mixedWorkflowResult, len(overlapStages))
 	type interleaving struct{ initial, recovery, ready, revoked, finished chan struct{} }
 	gates := make([]interleaving, publishers)
 	for index := range gates {
@@ -398,6 +410,7 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 						return other.RevokeDeploymentPublisher(call, scope, enrollment.DeploymentID, member.PublisherIdentityID, time.Now())
 					})
 				}()
+				var startupOverlap *mixedStartupOverlap
 				step := func(name string, operation func(context.Context) error) bool {
 					deadline := 10 * time.Second
 					if name == "initial-policy" || name == "initial-alias-policy" || name == "recovery-policy" || name == "recovery-alias-policy" ||
@@ -411,7 +424,13 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 						name == "sibling-initial" || name == "sibling-recovery" {
 						deadline = 2 * time.Minute
 					}
-					return result.stage(ctx, name, deadline, operation)
+					return result.stage(ctx, name, deadline, func(call context.Context) error {
+						if startupOverlap != nil && startupOverlap.stage == name {
+							defer startupOverlap.disarm()
+							call = context.WithValue(call, mixedOverlapContextKey{}, mixedOverlapCall{barrier: startupOverlap, kind: "startup"})
+						}
+						return operation(call)
+					})
 				}
 				waitSibling := func(call context.Context, partner int, ready <-chan struct{}) error {
 					if partner >= publishers {
@@ -431,7 +450,10 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 						return call.Err()
 					}
 				}
-				if cohorts && index%2 != 0 {
+				// retain a burst of the other offered publishers, but keep one
+				// sibling back so even a fast initial burst has live activity
+				// during new enrollment and startup. cohorts retain every pair.
+				if index == 1 || (cohorts && index%2 != 0) {
 					if err := waitSibling(ctx, index^1, gates[index^1].initial); err != nil {
 						result.stopErr, result.stopped = err, true
 						return
@@ -460,6 +482,29 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 				}()
 				if err := acquireStart(ctx); err != nil {
 					result.stopErr, result.stopped = err, true
+					return
+				}
+				coordinateStartup := func(stage string, donor int) bool {
+					position := 0
+					for overlapStages[position] != stage {
+						position++
+					}
+					activity := activities[donor][0]
+					startupOverlap = activity.armOverlap(donor, index, stage, options.reportEvents > 0)
+					overlaps[position] = startupOverlap
+					if !overlapWaits[position].stage(ctx, "startup-activity-barrier", 2*time.Minute, startupOverlap.await) {
+						result.stopErr, result.stopped = overlapWaits[position].stopErr, true
+						startupOverlap.disarm()
+						return false
+					}
+					return true
+				}
+				defer func() {
+					if startupOverlap != nil {
+						startupOverlap.disarm()
+					}
+				}()
+				if index == 1 && options.enrollEach && !coordinateStartup("enrollment-create", 0) {
 					return
 				}
 				if options.enrollEach && !step("enrollment-create", func(call context.Context) error {
@@ -559,6 +604,12 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 					var prepared ServiceRunPreparation
 					var activity *mixedPublisherActivity
 					previous := run
+					if (prefix == "initial" && index == 1) || (prefix == "recovery" && cohorts && index == 0) {
+						donor := index ^ 1
+						if !coordinateStartup(prefix+"-prepare", donor) {
+							return
+						}
+					}
 					if !step(prefix+"-prepare", func(call context.Context) error {
 						var err error
 						prepared, err = control.PrepareServiceRun(call, assignment.ServiceID, access.PublisherIdentity,
@@ -657,7 +708,7 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 					}
 					activity.renew(ctx, other, run, ready)
 					if options.reportEvents > 0 {
-						activity.report(ctx, other, run, options.reportEvents)
+						activity.report(context.WithValue(ctx, mixedActivityContextKey{}, activity), other, run, options.reportEvents)
 						if !step(prefix+"-audit-initial", activity.awaitReport) {
 							return
 						}
@@ -739,6 +790,20 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	logMixedStage(t, "workflow", summarizeMixedWorkflow(results, names))
 	logMixedStage(t, "offered-to-ready", summarizeMixedStage(readiness, "offered-to-ready"))
 	reportMixedActivities(t, activities, results)
+	for index, stage := range overlapStages {
+		logMixedStage(t, "overlap-barrier-"+stage, summarizeMixedStage(overlapWaits[index:index+1], "startup-activity-barrier"))
+		if overlaps[index] == nil {
+			t.Errorf("stage=%s never coordinated continuous activity with sibling startup", stage)
+			continue
+		}
+		b := overlaps[index]
+		err := b.verify(results)
+		if err != nil {
+			t.Errorf("publisher=%d sibling=%d stage=%s activity overlap: %v", b.publisher, b.sibling, stage, err)
+		}
+		t.Logf("publisher=%d sibling=%d stage=%s coordinated_activity=%v transaction_overlap_verified=%t",
+			b.publisher, b.sibling, stage, b.required, err == nil)
+	}
 	if options.reportEvents > 0 {
 		reportMixedAudits(t, d, activities, results, members, request.TeamID)
 	}
@@ -833,6 +898,9 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 		publishers, min(parallel, publishers), peakStarts.Load(), controlCount, poolConns, cohorts, publishers/2, delay, conflicts, observations,
 		options.enrollEach, options.reportEvents, options.history, options.ordinary, options.pooled)
 	t.Log("workflow latency spans first through last attempted stage, including authority barriers; queue time, fixture setup and independent cleanup are excluded")
+	t.Log("one sibling pair rendezvous at successful BEGIN with scheduled renewal, watch recheck and optional audit; barrier waits retain a startup slot and are reported separately, and call deadlines are unchanged")
+	t.Logf("application_pool_connections_per_control=%d application_pool_connections_total=%d transaction_pooler=%t; application reservations do not reserve PgBouncer backends",
+		poolConns, controlCount*poolConns, options.pooled)
 	if workLimits != (WorkPoolConfig{}) {
 		t.Logf("work_pool_mode=%s general_admission_active=6 serving_active=2 reporting_active=2 finalization_active=1 outstanding_per_class=512 total_pool_connections=%d",
 			options.workPools, poolConns)
