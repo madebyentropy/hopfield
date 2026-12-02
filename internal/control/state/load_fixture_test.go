@@ -27,7 +27,10 @@ var (
 	loadStarts            = flag.Int("tnl-load-start-parallel", 32, "maximum concurrent shared-service publisher startups")
 	loadControls          = flag.Int("tnl-load-controls", 2, "serving controls in the complete publisher workflow")
 	loadPoolConns         = flag.Int("tnl-load-pool-conns", 8, "connections per complete-workflow control; admission remains six")
+	loadAuditEvents       = flag.Int("tnl-load-audit-events", 16, "events per report in the reporting publisher workflow")
 	loadRetiredPublishers = flag.Int("tnl-load-retired-publishers", 0, "retired publishers populated before publisher database workloads")
+	loadOrdinary          = flag.Bool("tnl-load-ordinary", false, "disable prepared statements in the reporting workflow")
+	workflowPooler        = flag.Bool("tnl-workflow-pooler", false, "run publisher workflow serving pools through the disposable transaction pooler")
 )
 
 type controlLoadFixture struct {

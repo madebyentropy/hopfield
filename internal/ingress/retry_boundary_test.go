@@ -8,6 +8,7 @@ import (
 	"io"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -279,11 +280,47 @@ func TestIngressStalledAttemptLeavesFallbackBudget(t *testing.T) {
 	}
 }
 
+type pendingDrainListener struct {
+	net.Listener
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (l *pendingDrainListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return &pendingDrainConn{Conn: conn, closed: func() { l.once.Do(func() { close(l.closed) }) }}, nil
+}
+
+type pendingDrainConn struct {
+	net.Conn
+	closed func()
+}
+
+func (c *pendingDrainConn) Close() error {
+	err := c.Conn.Close()
+	c.closed()
+	return err
+}
+
 func TestForcedDrainCancelsPendingOpen(t *testing.T) {
 	entered := make(chan struct{})
-	config := serviceIngressConfig(t, waitingServiceRelay(entered))
+	publicClosed := make(chan struct{})
+	config := serviceIngressConfig(t, func(ctx context.Context, _ tunnelv1.ServiceForwardingHeader, _ func(context.Context) error) (net.Conn, error) {
+		close(entered)
+		<-ctx.Done()
+		// stopping admission can end setup without forced close. retain this
+		// owned opener until its public socket closes, so Drain must force
+		// and join cleanup rather than race an already completed handler.
+		<-publicClosed
+		return nil, ctx.Err()
+	})
 	config.OpenTimeout = 2 * time.Second
-	server, address := startIngress(t, config)
+	server, address := startIngress(t, config, func(s *Server) {
+		s.listener = &pendingDrainListener{Listener: s.listener, closed: publicClosed}
+	})
 	client := ingressClient(t, address, "route.example", "192.0.2.4:42000")
 	handshake := ingressWorker(t, func() { _ = client.Close() }, client.Handshake)
 	ingressAwait(t, entered)
@@ -293,6 +330,7 @@ func TestForcedDrainCancelsPendingOpen(t *testing.T) {
 		t.Fatal(err)
 	}
 	ingressAwait(t, handshake)
+	ingressAwait(t, publicClosed)
 	joined := make(chan struct{})
 	go func() { server.active.Wait(); close(joined) }()
 	t.Cleanup(func() { ingressAwait(t, joined) })

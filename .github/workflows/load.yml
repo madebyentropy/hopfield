@@ -49,6 +49,24 @@ jobs:
           PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
         run: task go:test:load:database RUN='^TestProfileServiceRunEndpointReadiness$' DELAY=0ms PUBLIC_URLS="$PUBLIC_URLS"
 
+  database-pooler:
+    name: Transaction-pooled database workload
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up tools
+        uses: ./.github/actions/setup # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
+        with:
+          go-cache: build
+
+      - name: Check mixed reporting and turnover through PgBouncer
+        run: task go:test:integration:state:pooler
+
   runtime:
     name: Runtime workload (${{ matrix.scenario }})
     runs-on: ubuntu-latest
@@ -130,7 +148,7 @@ jobs:
   load:
     name: Load tests
     if: always()
-    needs: [database, runtime, runtime-extended]
+    needs: [database, database-pooler, runtime, runtime-extended]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
@@ -142,6 +160,6 @@ jobs:
         run: |
           jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
           jq --exit-status --argjson extended "$EXTENDED_REQUIRED" '
-            .database.result == "success" and .runtime.result == "success" and
+            .database.result == "success" and .["database-pooler"].result == "success" and .runtime.result == "success" and
             .["runtime-extended"].result == (if $extended then "success" else "skipped" end)
           ' <<< "$RESULTS" > /dev/null

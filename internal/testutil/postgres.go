@@ -27,8 +27,9 @@ const (
 )
 
 var (
-	testTier        = flag.String("tnl-test-tier", string(TestTierRoutine), "tnl test tier")
-	testPostgresURL = flag.String("tnl-test-postgres-url", "", "disposable PostgreSQL administration URL")
+	testTier              = flag.String("tnl-test-tier", string(TestTierRoutine), "tnl test tier")
+	testPostgresURL       = flag.String("tnl-test-postgres-url", "", "disposable PostgreSQL administration URL")
+	testPostgresPooledURL = flag.String("tnl-test-postgres-pooled-url", "", "disposable transaction-pooled PostgreSQL URL")
 )
 
 // RequireTestTier skips a test unless its suite is selected.
@@ -113,6 +114,47 @@ func PostgresURL(t testing.TB) string {
 		t.Fatal("selected test tier requires -tnl-test-postgres-url")
 	}
 	return directURL
+}
+
+// PooledPostgresDatabaseURL selects the same disposable database through the
+// harness's pooler. migrations and cleanup retain their direct connection.
+func PooledPostgresDatabaseURL(t testing.TB, directURL string) string {
+	t.Helper()
+	RequireOneOfTestTiers(t, TestTierIntegration, TestTierDatabaseLoad)
+	if *testPostgresPooledURL == "" {
+		t.Fatal("transaction-pooler test requires -tnl-test-postgres-pooled-url")
+	}
+	return pooledPostgresDatabaseURL(t, directURL, *testPostgresPooledURL)
+}
+
+// PooledPostgresDatabaseRoleURL keeps an explicit role and password while using
+// the disposable pooler's endpoint and settings. the pooler authenticates this
+// role against PostgreSQL; it is not the fixture owner's pooled identity.
+func PooledPostgresDatabaseRoleURL(t testing.TB, directURL string) string {
+	t.Helper()
+	return pooledPostgresDatabaseRoleURL(t, directURL, PooledPostgresDatabaseURL(t, directURL))
+}
+
+func pooledPostgresDatabaseRoleURL(t testing.TB, directURL, pooledURL string) string {
+	t.Helper()
+	database := parsePostgresTestURL(t, directURL)
+	if database.User == nil || database.User.Username() == "" {
+		t.Fatal("role-preserving pooler URL requires an explicit database role")
+	}
+	if password, found := database.User.Password(); !found || password == "" {
+		t.Fatal("role-preserving pooler URL requires an explicit database password")
+	}
+	pooled := parsePostgresTestURL(t, pooledPostgresDatabaseURL(t, directURL, pooledURL))
+	pooled.User = database.User
+	return pooled.String()
+}
+
+func pooledPostgresDatabaseURL(t testing.TB, directURL, pooledURL string) string {
+	t.Helper()
+	database := parsePostgresTestURL(t, directURL)
+	pooled := parsePostgresTestURL(t, pooledURL)
+	pooled.Path, pooled.RawPath = database.Path, ""
+	return pooled.String()
 }
 
 func selectedTestTier(t testing.TB) TestTier {
