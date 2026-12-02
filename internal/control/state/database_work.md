@@ -162,6 +162,13 @@ after a queue wait. The original ingress entrypoint supplies one instant for
 both. Ingress flushes final publications before rechecking its fixed lease
 deadline, rather than allowing a publication wait to extend that lease.
 
+The default single publisher-report path also spends one original delivery
+clock across admission, locks, and its known-duplicate retry. Fresh insertion
+pipelines final publication instead of commit; fresh and duplicate attempts
+check grace again before committing. Receipt and event times stay unchanged.
+This adds a separate commit after the final check; it is not an asynchronous
+acknowledgement or a longer grace period.
+
 ## deadlines and measurements
 
 State operations use the supplied context and authorization clock. API clients,
