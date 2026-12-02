@@ -11,6 +11,18 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const countDeploymentPublisherEnrollmentMembers = `-- name: CountDeploymentPublisherEnrollmentMembers :one
+SELECT count(*) FROM control.deployment_publisher_members WHERE enrollment_id=$1
+`
+
+// revoked members still consume the enrollment's original installation budget.
+func (q *Queries) CountDeploymentPublisherEnrollmentMembers(ctx context.Context, enrollmentID string) (int64, error) {
+	row := q.db.QueryRow(ctx, countDeploymentPublisherEnrollmentMembers, enrollmentID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const deploymentManagementPublisherAllowed = `-- name: DeploymentManagementPublisherAllowed :one
 SELECT control.deployment_management_publisher_allowed($1::text,$2::text)::boolean
 `

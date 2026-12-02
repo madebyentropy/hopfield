@@ -126,6 +126,17 @@ one/two-control and prepared/ordinary matrix:
 mise exec -- task go:test:integration:state:pooler
 ```
 
+For isolated enrollment-count and publisher-key query profiles:
+
+```sh
+mise exec -- task go:test:load:database RUN='^TestLoadPublisherHistoryLookups$' RETIRED_PUBLISHERS=10000 CONTROLS=1
+```
+
+Repeat with `RETIRED_PUBLISHERS=100000`. These profiles keep two target members
+and add synthetic revoked publisher, key, and member history. They record the
+actual named queries, plans, lookup times, and fixture insertion times; they do
+not run visitor traffic or publisher turnover.
+
 For queue-backed HTTP audit acknowledgements, including one/two controls,
 prepared/ordinary statements, and shared/reserved pools:
 
