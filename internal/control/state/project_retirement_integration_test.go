@@ -101,8 +101,16 @@ func TestIntegrationProjectRetirement(t *testing.T) {
 		t.Fatal("retired status lost identity or retained publications", status, err)
 	}
 	assertAppliedPrivateRetired(t, d, r, appliedPrivateResource{record: service, runs: []ServiceRunState{run}})
-	if _, err = d.CheckWorkloadService(ctx, workload.Credential, workload.ServiceIDs[0], now.Add(time.Second)); !errors.Is(err, ErrWorkloadDenied) {
-		t.Fatal("retirement retained workload access", err)
+	// the retired service now denies admission before the credential fence.
+	authorization, err := d.CheckWorkloadService(ctx, workload.Credential, workload.ServiceIDs[0], now.Add(time.Second))
+	requireRestoredOnlyError(t, err, ErrServiceAccess)
+	if authorization != (WorkloadServiceAuthorization{}) {
+		t.Fatal("retirement retained workload authorization")
+	}
+	var workloadRevoked bool
+	if err := d.pool.QueryRow(ctx, `SELECT revoked_at IS NOT NULL FROM control.workload_sessions WHERE id=$1`,
+		workload.ID).Scan(&workloadRevoked); err != nil || !workloadRevoked {
+		t.Fatal("retirement retained the workload credential", workloadRevoked, err)
 	}
 	var activeDeployments, activeEnrollments, realizations int
 	if err = d.pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM control.deployments WHERE team_id=$1 AND project_key=$2 AND deleted_at IS NULL),(SELECT count(*) FROM control.deployment_publisher_enrollments WHERE deployment_id=$3 AND revoked_at IS NULL),(SELECT count(*) FROM control.local_project_services WHERE team_id=$1 AND project_key=$2)`, r.TeamID, r.ProjectKey, applied.Deployments[0].ID).Scan(&activeDeployments, &activeEnrollments, &realizations); err != nil || activeDeployments+activeEnrollments+realizations != 0 {

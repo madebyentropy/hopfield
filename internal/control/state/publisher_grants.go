@@ -10,6 +10,7 @@ import (
 )
 
 func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGrantRequest) (result string, retErr error) {
+	clock := newAuthorizationClock(r.Now)
 	if r.ExpiresAt != nil && !r.ExpiresAt.After(r.Now) {
 		return "", ErrPublisherIdentity
 	}
@@ -52,7 +53,7 @@ func (d *Database) CreatePublisherGrant(ctx context.Context, r CreatePublisherGr
 	if err != nil {
 		return "", err
 	}
-	return g.ID, tx.Commit(ctx)
+	return g.ID, commitPublisherScope(ctx, tx, r.Scope, r.EditorID, r.EditorMembershipID, r.PolicyRevision, clock, r.ExpiresAt)
 }
 
 func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor string, now time.Time) (retErr error) {
@@ -66,6 +67,12 @@ func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor
 		return err
 	}
 	defer release()
+	return retryPublisherRevocation(ctx, func() error {
+		return d.revokePublisherIdentityAttempt(ctx, team, id, editor, now)
+	})
+}
+
+func (d *Database) revokePublisherIdentityAttempt(ctx context.Context, team, id, editor string, now time.Time) (retErr error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -75,16 +82,28 @@ func (d *Database) RevokePublisherIdentity(ctx context.Context, team, id, editor
 		return err
 	}
 	q := controlstatedb.New(tx)
-	if _, err := q.LockLocalTeamForMutation(ctx, team); err != nil {
+	if _, err := q.LockLocalTeamForSession(ctx, team); err != nil {
 		return publisherLookupError(err, ErrPublisherIdentity)
 	}
-	if err = lockPublisherPublications(ctx, tx, team, id, ""); err != nil {
+	parents, err := publisherRevocationParents(ctx, tx, team, id, "", true)
+	if err != nil {
 		return err
 	}
 	if err := authorizePublisherManagement(ctx, q, team, id, editor); err != nil {
 		return err
 	}
+	if current, err := publisherRevocationParents(ctx, tx, team, id, "", false); err != nil {
+		return err
+	} else if current != parents {
+		return errPublisherRevocationInventoryChanged
+	}
 	if err = revokePublisherIdentity(ctx, tx, q, team, id, editor, now); err != nil {
+		return err
+	}
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if err := authorizePublisherManagement(ctx, q, team, id, editor); err != nil {
 		return err
 	}
 	return tx.Commit(ctx)
@@ -121,6 +140,12 @@ func (d *Database) RevokePublisherGrant(ctx context.Context, team, id, grant, ed
 		return err
 	}
 	defer release()
+	return retryPublisherRevocation(ctx, func() error {
+		return d.revokePublisherGrantAttempt(ctx, team, id, grant, editor, now)
+	})
+}
+
+func (d *Database) revokePublisherGrantAttempt(ctx context.Context, team, id, grant, editor string, now time.Time) (retErr error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
@@ -130,14 +155,20 @@ func (d *Database) RevokePublisherGrant(ctx context.Context, team, id, grant, ed
 		return err
 	}
 	q := controlstatedb.New(tx)
-	if _, err := q.LockLocalTeamForMutation(ctx, team); err != nil {
+	if _, err := q.LockLocalTeamForSession(ctx, team); err != nil {
 		return publisherLookupError(err, ErrPublisherIdentity)
 	}
-	if err = lockPublisherPublications(ctx, tx, team, id, grant); err != nil {
+	parents, err := publisherRevocationParents(ctx, tx, team, id, grant, true)
+	if err != nil {
 		return err
 	}
 	if err := authorizePublisherManagement(ctx, q, team, id, editor); err != nil {
 		return err
+	}
+	if current, err := publisherRevocationParents(ctx, tx, team, id, grant, false); err != nil {
+		return err
+	} else if current != parents {
+		return errPublisherRevocationInventoryChanged
 	}
 	_, err = q.GetPublisherGrant(ctx, controlstatedb.GetPublisherGrantParams{ID: grant, PublisherIdentityID: id})
 	if err != nil {
@@ -155,6 +186,12 @@ func (d *Database) RevokePublisherGrant(ctx context.Context, team, id, grant, ed
 	}
 	if n != 1 {
 		return ErrPublisherIdentity
+	}
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if err := authorizePublisherManagement(ctx, q, team, id, editor); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

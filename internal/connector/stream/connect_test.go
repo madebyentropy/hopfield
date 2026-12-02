@@ -643,7 +643,8 @@ func TestManagedConnectorReadinessAcrossReachabilityAndProtocols(t *testing.T) {
 							wantPaths = 0
 						}
 						if f.application.Load() != 0 || f.assignments[0].Load() != wantPaths || f.assignments[1].Load() != wantPaths {
-							t.Fatal("readiness sent application bytes or bypassed the two assigned paths")
+							t.Fatalf("readiness sent application bytes or bypassed the two assigned paths: application=%d, assignments=%d/%d",
+								f.application.Load(), f.assignments[0].Load(), f.assignments[1].Load())
 						}
 						if outcome != "ready" {
 							reason, _ := failure.ReasonOf(f.serveErr)

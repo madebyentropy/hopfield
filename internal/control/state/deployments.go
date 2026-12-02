@@ -86,13 +86,31 @@ func lockDeploymentManager(ctx context.Context, tx pgx.Tx, scope DeploymentScope
 	return row, publisherLookupError(err, ErrDeploymentNotFound)
 }
 
-func commitDeployment(ctx context.Context, tx pgx.Tx, scope DeploymentScope) error {
-	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
+func commitDeployment(ctx context.Context, tx pgx.Tx, scope DeploymentScope, clock authorizationClock, deadlines ...time.Time) error {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		return err
 	}
 	// locks may have waited beyond a session's deadline or an identity change.
-	if err := serviceManager(ctx, tx, scope.TeamID, scope.ActorID); err != nil {
+	// renames retain signed management support even though registered deployment
+	// manager entrypoints reject those proofs. never consume the assertion twice.
+	var identity *OIDCIdentity
+	if proof, signed := serviceActor(ctx); signed {
+		if err := validateServiceActorProof(proof, clock.current()); err != nil {
+			return err
+		}
+		identity = &proof.identity
+	}
+	member, err := currentServiceMembership(ctx, tx, scope.TeamID, scope.ActorID, identity, clock.current())
+	if err != nil {
 		return err
+	}
+	if err := member.requireAdministrator(ctx); err != nil {
+		return err
+	}
+	for _, until := range deadlines {
+		if !until.After(clock.current()) {
+			return ErrDeploymentCredentialUnavailable
+		}
 	}
 	return tx.Commit(ctx)
 }
@@ -159,6 +177,13 @@ func (d *Database) CreateDeployment(ctx context.Context, r CreateDeploymentReque
 	c := ProjectConfiguration{Settings: &DeploymentSettings{}, Services: snapshot.Services}
 	c, err = resolveDeploymentDomain(ctx, tx, r.TeamID, r.ProjectKey, r.Name, c)
 	if err != nil {
+		return result, err
+	}
+	namespace, err := d.deploymentNamespaceName(ctx, tx, r.TeamID, project.ProjectLabel, c.Settings.DomainID, r.Name)
+	if err != nil {
+		return result, err
+	}
+	if err = lockDeploymentConfigurationNames(ctx, tx, namespace, c); err != nil {
 		return result, err
 	}
 	id, err = opaqueid.New("dpl_")
@@ -285,7 +310,7 @@ func (d *Database) UpdateDeployment(ctx context.Context, r UpdateDeploymentReque
 	if err = access.setAuditActor(ctx, tx); err != nil {
 		return result, err
 	}
-	if err = lockAppliedProjectPublications(ctx, tx, r.TeamID, r.ProjectKey); err != nil {
+	if err = lockDeploymentPublications(ctx, tx, row.ID, sortedProjectKeys(requested.Services)); err != nil {
 		return result, err
 	}
 	if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {
@@ -425,7 +450,7 @@ func (d *Database) DeleteDeployment(ctx context.Context, scope DeploymentScope, 
 	if err = access.setAuditActor(ctx, tx); err != nil {
 		return err
 	}
-	if err = lockAppliedProjectPublications(ctx, tx, scope.TeamID, scope.ProjectKey); err != nil {
+	if err = lockDeploymentPublications(ctx, tx, row.ID, nil); err != nil {
 		return err
 	}
 	if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {

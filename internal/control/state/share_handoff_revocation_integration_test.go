@@ -76,10 +76,7 @@ func TestIntegrationShareHandoffRevocationRequiresCurrentOwner(t *testing.T) {
 			case "foreign owner":
 				// even a replacement claim naming the actor cannot authorize
 				// revocation for the foreign-owned service captured by the share.
-				if _, err := d.pool.Exec(ctx, `UPDATE control.service_namespace_claims SET membership_id=$2 WHERE namespace=$1`,
-					replacement.Endpoint.Hostname, f.member.ID); err != nil {
-					t.Fatal(err)
-				}
+				corruptTestNamespaceMembership(t, d, replacement.Endpoint.Hostname, f.member.ID)
 			case "removed membership", "replaced membership":
 				if err := d.RemoveMembership(ctx, f.owner, f.team, f.member.ID, f.now); err != nil {
 					t.Fatal(err)

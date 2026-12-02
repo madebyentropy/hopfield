@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/httpjson"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -32,11 +33,11 @@ type PublisherIdentityStore interface {
 }
 
 func publisherProblem(ctx context.Context, w http.ResponseWriter, operation string, err error) {
-	if errors.Is(err, controlstate.ErrAuthorityConflict) {
+	if failure.Only(err, controlstate.ErrAuthorityConflict) {
 		writeProblem(w, http.StatusConflict, controlv1.Conflict, "publisher grant already exists")
 		return
 	}
-	if errors.Is(err, controlstate.ErrPublisherIdentity) || errors.Is(err, controlstate.ErrPublisherEnrollment) || errors.Is(err, pgx.ErrNoRows) {
+	if failure.Only(err, controlstate.ErrPublisherIdentity) || failure.Only(err, controlstate.ErrPublisherEnrollment) || failure.Only(err, pgx.ErrNoRows) {
 		writeBearerProblem(w)
 		return
 	}

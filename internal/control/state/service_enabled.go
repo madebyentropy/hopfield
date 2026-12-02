@@ -57,7 +57,11 @@ func (d *Database) SetServiceEnabled(ctx context.Context, serviceID, actorID str
 	if err = serviceSource(ctx, q, &result); err != nil {
 		return result, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	var deadlines []time.Time
+	if enabled && service.ExpiresAt.Valid {
+		deadlines = append(deadlines, service.ExpiresAt.Time)
+	}
+	if err = commitManagedService(ctx, tx, service, actorID, clock, deadlines...); err != nil {
 		return ServiceRecord{}, err
 	}
 	return result, nil

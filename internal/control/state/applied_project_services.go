@@ -14,7 +14,7 @@ import (
 )
 
 // apply can close or update several named services and local realizations. the
-// team guard keeps their identity set stable. acquire the complete parent set
+// project/source guards keep their identity set stable. acquire the complete parent set
 // before any mutation can publish audit/routing or change slot reservations;
 // expiration holds one parent before those same clocks. new rows are private to
 // this transaction and cannot be held by a concurrent run worker.
@@ -22,8 +22,11 @@ func lockAppliedProjectPublications(ctx context.Context, tx pgx.Tx, team, projec
 	_, err := tx.Exec(ctx, `SELECT service.id FROM control.services service
 		WHERE service.id IN (
 			SELECT service_id FROM control.applied_project_services WHERE team_id=$1 AND project_key=$2
-			UNION SELECT service_id FROM control.local_project_services WHERE team_id=$1 AND project_key=$2)
-		ORDER BY service.id FOR UPDATE OF service`, team, project)
+			UNION SELECT service_id FROM control.local_project_services WHERE team_id=$1 AND project_key=$2
+			UNION SELECT allocation.service_id FROM control.publisher_namespace_allocations allocation
+			  JOIN control.deployments deployment ON deployment.id=allocation.deployment_id
+			  WHERE deployment.team_id=$1 AND deployment.project_key=$2)
+		ORDER BY service.id COLLATE "C" FOR UPDATE OF service`, team, project)
 	return err
 }
 

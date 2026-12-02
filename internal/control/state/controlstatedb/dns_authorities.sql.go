@@ -74,6 +74,30 @@ func (q *Queries) ClaimDNSAuthorityWork(ctx context.Context, arg ClaimDNSAuthori
 	return i, err
 }
 
+const dNSAuthorityLocalMutationRequired = `-- name: DNSAuthorityLocalMutationRequired :one
+SELECT EXISTS (
+    SELECT 1 FROM control.domains AS domains
+    JOIN control.teams AS teams ON teams.id=domains.team_id
+    WHERE domains.dns_authority_reference=$1
+      AND (domains.state IS DISTINCT FROM $2::text
+        OR $2::text='ready' AND (domains.verified_at IS NULL
+          OR domains.make_default_when_ready AND teams.default_domain_id IS DISTINCT FROM domains.id AND teams.deleted_at IS NULL)
+        OR $2::text='released' AND (domains.released_at IS NULL OR domains.reusable_after IS NULL))
+)::boolean
+`
+
+type DNSAuthorityLocalMutationRequiredParams struct {
+	AuthorityReference pgtype.Text
+	State              string
+}
+
+func (q *Queries) DNSAuthorityLocalMutationRequired(ctx context.Context, arg DNSAuthorityLocalMutationRequiredParams) (bool, error) {
+	row := q.db.QueryRow(ctx, dNSAuthorityLocalMutationRequired, arg.AuthorityReference, arg.State)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const dNSAuthorityReleaseReady = `-- name: DNSAuthorityReleaseReady :one
 SELECT
     NOT EXISTS (
@@ -156,6 +180,39 @@ func (q *Queries) GetDNSAuthority(ctx context.Context, authorityReference string
 	return i, err
 }
 
+const getDNSAuthorityLocalScope = `-- name: GetDNSAuthorityLocalScope :many
+SELECT id,team_id FROM control.domains
+WHERE dns_authority_reference=$1
+ORDER BY id
+`
+
+type GetDNSAuthorityLocalScopeRow struct {
+	ID     string
+	TeamID pgtype.Text
+}
+
+// delegation polls share authority; readiness/default changes use the writer
+// above. classify before taking children, then recheck under the chosen guard.
+func (q *Queries) GetDNSAuthorityLocalScope(ctx context.Context, authorityReference pgtype.Text) ([]GetDNSAuthorityLocalScopeRow, error) {
+	rows, err := q.db.Query(ctx, getDNSAuthorityLocalScope, authorityReference)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetDNSAuthorityLocalScopeRow
+	for rows.Next() {
+		var i GetDNSAuthorityLocalScopeRow
+		if err := rows.Scan(&i.ID, &i.TeamID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockDNSAuthority = `-- name: LockDNSAuthority :one
 SELECT id, authority_reference, team_id, domain_id, canonical_domain, create_idempotency_key, create_request_digest, release_idempotency_key, provider, provider_zone_id, state, nameservers, delegation_set_id, nameserver_domain, claim_proof_name, claim_proof_value, claim_proof_verified_at, claim_expires_at, work_revision, work_owner, work_epoch, work_expires_at, attempts, available_at, last_error, created_at, updated_at
 FROM control.dns_authorities
@@ -229,6 +286,27 @@ FOR NO KEY UPDATE OF teams
 
 func (q *Queries) LockDNSAuthorityLocalTeam(ctx context.Context, authorityReference pgtype.Text) error {
 	_, err := q.db.Exec(ctx, lockDNSAuthorityLocalTeam, authorityReference)
+	return err
+}
+
+const observeDNSAuthorityLocalTeam = `-- name: ObserveDNSAuthorityLocalTeam :exec
+WITH guard AS MATERIALIZED (
+    SELECT teams.id,
+        pg_advisory_xact_lock_shared(hashtextextended('tnl:local-team:' || teams.id, 0))
+    FROM control.teams AS teams
+    JOIN control.domains AS domains ON domains.team_id = teams.id
+    WHERE domains.dns_authority_reference = $1
+    ORDER BY teams.id
+)
+SELECT teams.id
+FROM control.teams AS teams
+JOIN guard ON guard.id = teams.id
+ORDER BY teams.id
+FOR SHARE OF teams
+`
+
+func (q *Queries) ObserveDNSAuthorityLocalTeam(ctx context.Context, authorityReference pgtype.Text) error {
+	_, err := q.db.Exec(ctx, observeDNSAuthorityLocalTeam, authorityReference)
 	return err
 }
 
@@ -377,6 +455,9 @@ SET state = $1,
     END,
     updated_at = $2
 WHERE dns_authority_reference = $3
+  AND (state IS DISTINCT FROM $1::text
+    OR $1::text='ready' AND verified_at IS NULL
+    OR $1::text='released' AND (released_at IS NULL OR reusable_after IS NULL))
 RETURNING id, team_id, make_default_when_ready
 `
 

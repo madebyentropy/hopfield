@@ -56,6 +56,7 @@ func (d *Database) ListTeamInvitations(
 	identityID, teamID string,
 	now time.Time,
 ) (result []Invitation, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !validStateText(identityID) || !validStateText(teamID) || now.IsZero() {
 		return nil, ErrAuthorityInvalid
 	}
@@ -68,7 +69,7 @@ func (d *Database) ListTeamInvitations(
 	}
 	defer rollback(ctx, tx, "list team invitations", &retErr)()
 	queries := controlstatedb.New(tx)
-	actor, err := lockTeamActor(ctx, queries, identityID, teamID)
+	actor, err := observeTeamActor(ctx, queries, identityID, teamID)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +91,7 @@ func (d *Database) ListTeamInvitations(
 			row.State, row.CreatedAt, row.ExpiresAt, row.PersonalAccountException,
 		)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamActor(ctx, tx, teamID, identityID, clock); err != nil {
 		return nil, fmt.Errorf("controlstate: list team invitations: commit: %w", err)
 	}
 	return result, nil
@@ -225,6 +226,7 @@ func (d *Database) RevokeTeamInvitation(
 	identityID, teamID, invitationID string,
 	now time.Time,
 ) (retErr error) {
+	clock := newAuthorizationClock(now)
 	if !validStateText(identityID) || !validStateText(teamID) || !validStateText(invitationID) || now.IsZero() {
 		return ErrAuthorityInvalid
 	}
@@ -237,7 +239,7 @@ func (d *Database) RevokeTeamInvitation(
 	}
 	defer rollback(ctx, tx, "revoke team invitation", &retErr)()
 	queries := controlstatedb.New(tx)
-	actor, err := lockTeamActor(ctx, queries, identityID, teamID)
+	actor, err := observeTeamActor(ctx, queries, identityID, teamID)
 	if err != nil {
 		return err
 	}
@@ -259,7 +261,7 @@ func (d *Database) RevokeTeamInvitation(
 	}
 	state := InvitationState(invitation.State)
 	if state == InvitationRevoked {
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamActor(ctx, tx, teamID, identityID, clock); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: commit replay: %w", err)
 		}
 		return nil
@@ -273,7 +275,7 @@ func (d *Database) RevokeTeamInvitation(
 		}); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: release expired slug: %w", err)
 		}
-		if err := tx.Commit(ctx); err != nil {
+		if err := commitTeamActor(ctx, tx, teamID, identityID, clock); err != nil {
 			return fmt.Errorf("controlstate: revoke team invitation: commit expiration: %w", err)
 		}
 		return ErrAuthorityConflict
@@ -299,10 +301,20 @@ func (d *Database) RevokeTeamInvitation(
 	if updated != 1 {
 		return ErrAuthorityConflict
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitTeamActor(ctx, tx, teamID, identityID, clock); err != nil {
 		return fmt.Errorf("controlstate: revoke team invitation: commit: %w", err)
 	}
 	return nil
+}
+
+func commitTeamActor(ctx context.Context, tx pgx.Tx, team, actor string, clock authorizationClock) error {
+	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if _, err := currentServiceMembership(ctx, tx, team, actor, nil, clock.current()); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }
 
 func (d *Database) AcceptInvitation(

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -16,19 +17,24 @@ import (
 // historical names remain bound to this ID so a stale deployment cannot enroll
 // into an unrelated deployment merely because its old key was reused.
 func (d *Database) RenameDeployment(ctx context.Context, team, project, old, name, actor string, expected int64, now time.Time) (result AppliedProjectConfiguration, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !naming.ValidProjectKey(project) || !naming.ValidServiceName(old) && !opaqueid.Valid(old, "dpl_") || !naming.ValidServiceName(name) || name == "local" || old == "local" || expected < 1 || expected == 1<<63-1 {
 		return result, ErrProjectConfigurationInvalid
 	}
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "rename deployment", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, team); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, team); err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
 	}
-	if err = serviceManager(ctx, tx, team, actor); err != nil {
+	member, err := serviceMembershipUnderTeamGuard(ctx, tx, team, actor, clock)
+	if err != nil {
+		return result, err
+	}
+	if err = member.requireAdministrator(ctx); err != nil {
 		return result, err
 	}
 	row, err := q.LockAppliedProject(ctx, controlstatedb.LockAppliedProjectParams{TeamID: team, ProjectKey: project})
@@ -50,7 +56,7 @@ func (d *Database) RenameDeployment(ctx context.Context, team, project, old, nam
 		if err != nil {
 			return result, err
 		}
-		return result, tx.Commit(ctx)
+		return result, commitDeployment(ctx, tx, DeploymentScope{TeamID: team, ProjectKey: project, ActorID: actor}, clock)
 	}
 	if current != old && id != old || row.Revision != expected {
 		return result, ErrProjectConfigurationStale
@@ -99,5 +105,5 @@ func (d *Database) RenameDeployment(ctx context.Context, team, project, old, nam
 	if err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commitDeployment(ctx, tx, DeploymentScope{TeamID: team, ProjectKey: project, ActorID: actor}, clock)
 }

@@ -55,29 +55,31 @@ func TestHTTPAccountingUsesVisitorLimitInsteadOfNativeClass(t *testing.T) {
 func TestRestrictedHTTPAccountingSkipsOrdinaryExhaustionWithoutQuotaDebit(t *testing.T) {
 	for _, reason := range []string{"service_connections", "service_connection_total", "service_connection_rate"} {
 		t.Run(reason, func(t *testing.T) {
-			server, lease, runs := cachedSelectionServer(t, 2, false)
-			exhaustSelectionRun(t, server, runs[0], reason)
-			capacity := server.newServiceAdmission()
-			defer capacity.close()
-			deadline := capacity.deadline
-			selected, err := selectCachedService(t.Context(), server, lease, capacity)
-			if err != nil || selected.runID != runs[1].ServiceRunId || !deadline.Equal(capacity.deadline) {
-				t.Fatal("restricted selection did not skip the exhausted run within its original deadline", selected, err)
-			}
-			if pending, active := publicServiceAdmissionCounts(server); pending != 1 || active != 0 {
-				t.Fatal("restricted selection reserved ordinary process quota", pending, active)
-			}
-			server.traffic.mu.Lock()
-			run := server.traffic.runs[selectionRunKey(runs[1])]
-			exhaustedPending := server.traffic.pendingRuns[selectionRunKey(runs[0])]
-			server.traffic.mu.Unlock()
-			if run != nil || exhaustedPending != nil || capacity.metered {
-				t.Fatal("availability check debited ordinary quota or spent a skipped run's pending budget")
-			}
-			capacity.close()
-			if pending, active := publicServiceAdmissionCounts(server); pending != 0 || active != 0 {
-				t.Fatal("closing selected pending capacity retained its process slot", pending, active)
-			}
+			synctest.Test(t, func(t *testing.T) {
+				server, lease, runs := cachedSelectionServer(t, 2, false)
+				exhaustSelectionRun(t, server, runs[0], reason)
+				capacity := server.newServiceAdmission()
+				defer capacity.close()
+				deadline := capacity.deadline
+				selected, err := selectCachedService(t.Context(), server, lease, capacity)
+				if err != nil || selected.runID != runs[1].ServiceRunId || !deadline.Equal(capacity.deadline) {
+					t.Fatal("restricted selection did not skip the exhausted run within its original deadline", selected, err)
+				}
+				if pending, active := publicServiceAdmissionCounts(server); pending != 1 || active != 0 {
+					t.Fatal("restricted selection reserved ordinary process quota", pending, active)
+				}
+				server.traffic.mu.Lock()
+				run := server.traffic.runs[selectionRunKey(runs[1])]
+				exhaustedPending := server.traffic.pendingRuns[selectionRunKey(runs[0])]
+				server.traffic.mu.Unlock()
+				if run != nil || exhaustedPending != nil || capacity.metered {
+					t.Fatal("availability check debited ordinary quota or spent a skipped run's pending budget")
+				}
+				capacity.close()
+				if pending, active := publicServiceAdmissionCounts(server); pending != 0 || active != 0 {
+					t.Fatal("closing selected pending capacity retained its process slot", pending, active)
+				}
+			})
 		})
 	}
 }

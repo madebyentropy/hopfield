@@ -10,7 +10,16 @@ markers such as `Deprecated:`.
 
 Public product, client, and operator docs live in the sibling `../tnl.dev`
 repository, under `apps/accounts/src/content/docs/`. The repository README and
-npm package README link there. Update the relevant docs alongside behavior changes.
+npm package README link there.
+
+Open a docs PR when a change affects what a user or operator needs to know or do:
+commands, API behavior, supported settings, compatibility, or upgrade and recovery
+steps. Keep the docs focused on those actions and promises.
+
+Internal refactors and performance tuning do not need companion docs PRs unless
+they change that public behavior. Keep lock order, queue mechanics, internal retry
+counts, query counts, benchmarks, and test details beside the code or in the PR.
+Do not turn current implementation choices into operator instructions.
 
 Update [contributing.md](contributing.md) when setup, common check commands,
 generation, or the local development workflow changes. It is a quick start for
@@ -488,8 +497,9 @@ owner and retain its Task selector, tier, fixtures, and execution evidence.
 - Routine work shares authority locks; authority changes take exclusive locks.
   Prefer unique constraints and conditional writes to inventory-wide locks.
 - Use a documented lock order. Keep transactions short and network I/O outside
-  them. Acquire shared counter and cursor locks at final publication, preserving
-  commit order so watches and pagination cannot skip changes.
+  them. Acquire shared watch and routing counter locks at final publication.
+  Audit cursors retain insertion order and are pagination bookmarks, not
+  gap-free incremental-feed checkpoints; late commits may require a fresh query.
 - Recheck authorization and credential and lease deadlines after waits, before
   commit.
 - Test independent progress and conflicting exclusion, including expiration

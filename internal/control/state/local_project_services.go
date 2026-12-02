@@ -119,6 +119,7 @@ func checkLocalProjectSource(ctx context.Context, tx pgx.Tx, team, project, sour
 // realization owns only this worktree's service. it neither evaluates nor applies
 // remote declarations. service IDs are allocated here, never supplied or adopted.
 func (d *Database) RealizeLocalProjectService(ctx context.Context, r RealizeLocalProjectServiceRequest) (result LocalProjectService, retErr error) {
+	clock := newAuthorizationClock(r.Now)
 	if !validLocalProjectServiceScope(r.ProjectKey, r.SourceFingerprint, r.Service, r.WorktreeKey) {
 		return result, ErrProjectConfigurationInvalid
 	}
@@ -142,17 +143,20 @@ func (d *Database) RealizeLocalProjectService(ctx context.Context, r RealizeLoca
 		return result, err
 	}
 	s = localServiceDeclaration(s)
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "realize local project service", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, r.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, r.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
 	}
-	member, err := serviceMembershipForActor(ctx, tx, r.TeamID, r.ActorID, time.Now())
+	member, err := serviceMembershipUnderTeamGuard(ctx, tx, r.TeamID, r.ActorID, clock)
 	if err != nil {
+		return result, err
+	}
+	if err = lockProjectSource(ctx, tx, r.TeamID, r.ProjectKey); err != nil {
 		return result, err
 	}
 	if !member.administrator() {
@@ -284,7 +288,7 @@ func (d *Database) RealizeLocalProjectService(ctx context.Context, r RealizeLoca
 	if err = reconcileLocalVisitorGrant(ctx, tx, entry, r.WorktreeKey, r.ActorID, oldGrant, s.Access != nil && s.Access.Team, r.Now); err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, finishServiceCreation(ctx, tx, r.TeamID, r.ActorID, member, nil, clock)
 }
 
 // only local project bindings use this projection. standalone saved services and

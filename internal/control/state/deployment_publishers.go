@@ -83,7 +83,10 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		return result, err
 	}
 	defer rollback(ctx, tx, "create deployment publisher enrollment", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, clock.current(), deploymentMutation)
+	// issuing an enrollment captures existing bindings; it does not change team
+	// authority or project configuration. shared parent guards still exclude
+	// revocation and apply, without queuing unrelated runs behind this request.
+	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, clock.current(), deploymentRead)
 	if err != nil {
 		return result, err
 	}
@@ -92,6 +95,8 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		return result, err
 	}
 	q := controlstatedb.New(tx)
+	// retain the deployment's exclusive lock for idempotency and captured
+	// bindings. older writers take exclusive parents first, in the same order.
 	deployment, err := q.LockDeployment(ctx, controlstatedb.LockDeploymentParams{TeamID: r.TeamID, ProjectKey: r.ProjectKey, Selector: r.Selector})
 	if err != nil {
 		return result, publisherLookupError(err, ErrDeploymentNotFound)
@@ -104,11 +109,11 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		if !bytes.Equal(row.RequestDigest, digest[:]) {
 			return result, ErrServiceConflict
 		}
-		var consumed int
-		if err = tx.QueryRow(ctx, `SELECT count(*) FROM control.deployment_publisher_members WHERE enrollment_id=$1`, row.ID).Scan(&consumed); err != nil {
+		consumed, err := q.CountDeploymentPublisherEnrollmentMembers(ctx, row.ID)
+		if err != nil {
 			return result, err
 		}
-		if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(clock.current()) || consumed >= int(row.MaxMembers) {
+		if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(clock.current()) || consumed >= int64(row.MaxMembers) {
 			return result, ErrPublisherEnrollment
 		}
 		services, err := d.currentPublisherEnrollmentServices(ctx, q, row, deployment)
@@ -157,8 +162,13 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		if access.grantID != "" && access.expiresAt.Before(until) {
 			until = access.expiresAt
 		}
-		if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {
-			return result, err
+		// protect the management credential before publishing audit facts.
+		// enrollment creates no grants on this identity and needs no
+		// inventory-wide lock on its existing publications.
+		if access.grantID != "" {
+			if err = observeDeploymentCredential(ctx, tx, access.principalID, access.grantID); err != nil {
+				return result, err
+			}
 		}
 		result, err = d.issueDeploymentPublisherEnrollment(ctx, tx, deployment.ID, r.ActorID, access.principalID, r.MaxMembers, until, r.IdempotencyKey, digest[:], scopes, clock.current())
 		if err != nil {
@@ -361,18 +371,24 @@ func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope Deployme
 		return err
 	}
 	defer release()
+	return retryPublisherRevocation(ctx, func() error {
+		return d.revokeDeploymentPublisherAttempt(ctx, scope, selector, publisher, now, clock)
+	})
+}
+
+func (d *Database) revokeDeploymentPublisherAttempt(ctx context.Context, scope DeploymentScope, selector, publisher string, now time.Time, clock authorizationClock) (retErr error) {
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "revoke deployment publisher", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, clock.current(), deploymentMutation)
+	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, clock.current(), deploymentRead)
 	if err != nil {
 		return err
 	}
 	scope.ActorID = access.actorID
 	q := controlstatedb.New(tx)
-	deployment, err := q.LockDeployment(ctx, controlstatedb.LockDeploymentParams{TeamID: scope.TeamID, ProjectKey: scope.ProjectKey, Selector: selector})
+	deployment, err := q.ObserveDeployment(ctx, controlstatedb.ObserveDeploymentParams{TeamID: scope.TeamID, ProjectKey: scope.ProjectKey, Selector: selector})
 	if err != nil {
 		return publisherLookupError(err, ErrDeploymentNotFound)
 	}
@@ -388,10 +404,23 @@ func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope Deployme
 	if err = access.setAuditActor(ctx, tx); err != nil {
 		return err
 	}
-	if err = lockPublisherPublications(ctx, tx, scope.TeamID, publisher, ""); err != nil {
+	parents, err := publisherRevocationParents(ctx, tx, scope.TeamID, publisher, "", true)
+	if err != nil {
 		return err
 	}
-	if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {
+	if err = lockDeploymentRevocationPublishers(ctx, tx, access, publisher); err != nil {
+		return err
+	}
+	if current, err := publisherRevocationParents(ctx, tx, scope.TeamID, publisher, "", false); err != nil {
+		return err
+	} else if current != parents {
+		return errPublisherRevocationInventoryChanged
+	}
+	if access.grantID == "" {
+		if err := serviceManager(ctx, tx, scope.TeamID, access.actorID); err != nil {
+			return err
+		}
+	} else if _, err := d.authenticatePublisherAccess(ctx, q, access.scope.AccessToken, "", clock.current(), false); err != nil {
 		return err
 	}
 	auditPerson, _ := access.auditActor()

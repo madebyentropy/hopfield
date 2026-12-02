@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -76,8 +75,8 @@ func TestIntegrationIngressSelectionDenialAuditRequiresItsAdmissionReceipt(t *te
 			t.Fatal(err)
 		}
 		defer rollbackTestTransaction(t, gate)
-		if err := controlstatedb.New(gate).LockServiceAuditClock(wait,
-			controlstatedb.LockServiceAuditClockParams{TeamID: text(service.TeamID)}); err != nil {
+		if err := holdAuditWrites(wait, gate,
+			auditWriteOwner{TeamID: text(service.TeamID)}); err != nil {
 			t.Fatal(err)
 		}
 		event := observation

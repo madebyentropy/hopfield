@@ -246,6 +246,7 @@ type policyConflictTracer struct {
 	failures chan policyQueryFailure
 }
 type policyConflictQueryKey struct{}
+type policyConflictBatchKey struct{}
 
 func (r *policyConflictTracer) TraceQueryStart(ctx context.Context, _ *pgx.Conn, data pgx.TraceQueryStartData) context.Context {
 	return context.WithValue(ctx, policyConflictQueryKey{}, diagnosticQueryName(data.SQL))
@@ -256,10 +257,21 @@ func (r *policyConflictTracer) TraceQueryEnd(ctx context.Context, _ *pgx.Conn, d
 }
 
 func (*policyConflictTracer) TraceBatchStart(ctx context.Context, _ *pgx.Conn, _ pgx.TraceBatchStartData) context.Context {
-	return ctx
+	return context.WithValue(ctx, policyConflictBatchKey{}, make(map[pgconn.PgError]bool))
 }
 
-func (r *policyConflictTracer) TraceBatchQuery(_ context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+func (r *policyConflictTracer) TraceBatchQuery(ctx context.Context, _ *pgx.Conn, data pgx.TraceBatchQueryData) {
+	// ordinary execution repeats one server error for each skipped statement.
+	// count that exact error once per batch; a different error remains visible.
+	var pgErr *pgconn.PgError
+	if errors.As(data.Err, &pgErr) && pgErr != nil {
+		seen := ctx.Value(policyConflictBatchKey{}).(map[pgconn.PgError]bool)
+		if seen[*pgErr] {
+			r.t.Logf("skipped batch statement repeated SQLSTATE=%s", pgErr.Code)
+			return
+		}
+		seen[*pgErr] = true
+	}
 	r.record(diagnosticQueryName(data.SQL), data.Err)
 }
 
@@ -276,5 +288,25 @@ func (r *policyConflictTracer) record(operation string, err error) {
 				r.t.Error("policy conflict recorder exhausted")
 			}
 		}
+	}
+}
+
+func TestPublisherPolicyConflictTracerRetainsDifferentBatchErrors(t *testing.T) {
+	failures := make(chan policyQueryFailure, 4)
+	tracer := &policyConflictTracer{t: t, failures: failures}
+	ctx := tracer.TraceBatchStart(t.Context(), nil, pgx.TraceBatchStartData{})
+	first := &pgconn.PgError{Code: "40001", Routine: "ExecLockRows"}
+	repeated, independent := *first, *first
+	independent.Routine = "different"
+	for _, err := range []error{first, &repeated, &independent} {
+		tracer.TraceBatchQuery(ctx, nil, pgx.TraceBatchQueryData{SQL: "-- name: ObserveServiceRun :one", Err: err})
+	}
+	if len(failures) != 2 {
+		t.Fatal("batch recorder discarded a distinct server failure or counted a repeated error twice")
+	}
+	ctx = tracer.TraceBatchStart(t.Context(), nil, pgx.TraceBatchStartData{})
+	tracer.TraceBatchQuery(ctx, nil, pgx.TraceBatchQueryData{SQL: "-- name: ObserveServiceRun :one", Err: first})
+	if len(failures) != 3 {
+		t.Fatal("batch recorder reused another attempt's errors")
 	}
 }

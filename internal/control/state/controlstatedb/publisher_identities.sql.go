@@ -579,6 +579,18 @@ func (q *Queries) LockPublisherIdentity(ctx context.Context, id string) (Control
 	return i, err
 }
 
+const publisherPublicKeyExists = `-- name: PublisherPublicKeyExists :one
+SELECT EXISTS(SELECT 1 FROM control.publisher_identity_keys WHERE public_key=$1)
+`
+
+// reuse checks include retired keys and revoked publishers.
+func (q *Queries) PublisherPublicKeyExists(ctx context.Context, publicKey []byte) (bool, error) {
+	row := q.db.QueryRow(ctx, publisherPublicKeyExists, publicKey)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const publisherScopeAvailable = `-- name: PublisherScopeAvailable :one
 SELECT EXISTS (
     SELECT 1 FROM control.publisher_grants g

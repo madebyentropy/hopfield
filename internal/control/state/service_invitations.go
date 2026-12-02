@@ -30,6 +30,7 @@ func privateInvitationRecord(row controlstatedb.ControlServiceInvitation) Servic
 }
 
 func (d *Database) InviteServiceVisitor(ctx context.Context, serviceID, actorID, key, email string, expires, now time.Time) (result ServiceInvitation, retErr error) {
+	clock := newAuthorizationClock(now)
 	email, err := normalizeEmailRestriction(email)
 	if err != nil || email == "" || !opaqueid.Valid(serviceID, opaqueid.ServicePrefix) || len(key) < 1 || len(key) > 128 {
 		return result, ErrServiceAccess
@@ -51,7 +52,7 @@ func (d *Database) InviteServiceVisitor(ctx context.Context, serviceID, actorID,
 			return result, ErrServiceConflict
 		}
 		// signed management checks consume the current one-use actor proof.
-		if err = tx.Commit(ctx); err != nil {
+		if err = commitManagedService(ctx, tx, service, actorID, clock); err != nil {
 			return result, err
 		}
 		return result, &CredentialDeliveryUnavailable{ResourceID: existing.ID}
@@ -87,7 +88,10 @@ func (d *Database) InviteServiceVisitor(ctx context.Context, serviceID, actorID,
 	if err = auditPrivateMutation(ctx, tx, serviceID, actorID, "invitation.create", row.ID, now); err != nil {
 		return result, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if !expires.After(clock.current()) {
+		return result, ErrServiceAccess
+	}
+	if err = commitManagedService(ctx, tx, service, actorID, clock, expires); err != nil {
 		return result, err
 	}
 	result = privateInvitationRecord(row)
@@ -257,6 +261,7 @@ type ServiceInvitationPreview struct {
 }
 
 func (d *Database) RevokeServiceInvitation(ctx context.Context, serviceID, actorID, invitationID string, now time.Time) (retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(invitationID, opaqueid.ServiceInvitationPrefix) {
 		return ErrServiceAccess
 	}
@@ -265,7 +270,8 @@ func (d *Database) RevokeServiceInvitation(ctx context.Context, serviceID, actor
 		return err
 	}
 	defer rollback(ctx, tx, "revoke service invitation", &retErr)()
-	if _, err = lockManagedService(ctx, tx, serviceID, actorID); err != nil {
+	service, err := lockManagedService(ctx, tx, serviceID, actorID)
+	if err != nil {
 		return err
 	}
 	q := controlstatedb.New(tx)
@@ -292,5 +298,5 @@ func (d *Database) RevokeServiceInvitation(ctx context.Context, serviceID, actor
 	if err = auditPrivateMutation(ctx, tx, serviceID, actorID, "invitation.revoke", invitationID, now); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return commitManagedService(ctx, tx, service, actorID, clock)
 }

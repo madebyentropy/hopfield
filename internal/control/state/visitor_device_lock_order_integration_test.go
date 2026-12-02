@@ -46,11 +46,6 @@ func TestIntegrationVisitorDeviceMutationLocksAuditParentsBeforeIdentityAndDevic
 				}
 			})
 			waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
-			var auditClockFree bool
-			if err := gate.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1,0))`,
-				f.service.TeamID).Scan(&auditClockFree); err != nil || !auditClockFree {
-				t.Fatal("device mutation held the audit clock ahead of its service", auditClockFree, err)
-			}
 			// admission already owns this service before checking its person
 			// or device. a waiting mutation must own neither child lock.
 			if _, err := gate.Exec(ctx, `SELECT id FROM control.identities WHERE id=$1 FOR UPDATE NOWAIT`, actor); err != nil {

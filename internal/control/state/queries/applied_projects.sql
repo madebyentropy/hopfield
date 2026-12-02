@@ -1,4 +1,6 @@
 -- name: LockAppliedProject :one
+-- creators first reserve the project/source key, including absent rows. this
+-- row then excludes declaration and deployment mutations for the saved project.
 SELECT * FROM control.applied_projects WHERE team_id=sqlc.arg(team_id) AND project_key=sqlc.arg(project_key) FOR UPDATE;
 
 -- name: ObserveAppliedProject :one

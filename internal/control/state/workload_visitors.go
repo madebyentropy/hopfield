@@ -34,7 +34,7 @@ func (d *Database) ListWorkloadServices(ctx context.Context, credential string, 
 		return nil, err
 	}
 	defer rollback(ctx, tx, "list workload services", &retErr)()
-	source, err := lockWorkloadCredential(ctx, tx, credential, clock)
+	source, err := lockWorkloadCredential(ctx, tx, credential, "", clock)
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +63,9 @@ func (d *Database) ListWorkloadServices(ctx context.Context, credential string, 
 				return nil, err
 			}
 		}
+	}
+	if !source.liveAt(clock.current()) {
+		return nil, ErrWorkloadDenied
 	}
 	return result, tx.Commit(ctx)
 }
@@ -93,7 +96,17 @@ func (d *Database) IssueWorkloadServiceClientCertificate(ctx context.Context, cr
 		return result, err
 	}
 	defer rollback(ctx, tx, "issue workload service certificate", &retErr)()
-	source, err := lockWorkloadCredential(ctx, tx, credential, clock)
+	if err = lockServiceForRun(ctx, tx, service); err != nil {
+		return result, err
+	}
+	var team string
+	if err = tx.QueryRow(ctx, `SELECT COALESCE(team_id,'') FROM control.services WHERE id=$1`, service).Scan(&team); err != nil {
+		return result, publisherLookupError(err, ErrWorkloadDenied)
+	}
+	if team == "" {
+		return result, ErrWorkloadDenied
+	}
+	source, err := lockWorkloadCredential(ctx, tx, credential, team, clock)
 	if err != nil {
 		return result, err
 	}
@@ -133,6 +146,12 @@ func (d *Database) IssueWorkloadServiceClientCertificate(ctx context.Context, cr
 		return result, err
 	}
 	result.ServiceID, result.CertificatePEM, result.IssuerPEM = service, string(certificate), string(issuer.CertificatePEM())
+	if _, err = tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return ServiceClientCertificate{}, err
+	}
+	if !source.liveAt(clock.current()) {
+		return ServiceClientCertificate{}, ErrWorkloadDenied
+	}
 	return result, tx.Commit(ctx)
 }
 

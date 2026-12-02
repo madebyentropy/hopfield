@@ -20,6 +20,7 @@ import (
 )
 
 func (d *Database) IssuePublisherEnrollment(ctx context.Context, r CreatePublisherEnrollmentRequest) (result PublisherEnrollment, retErr error) {
+	clock := newAuthorizationClock(r.Now)
 	if !naming.ValidServiceName(r.Name) || r.Kind != "installed" && r.Kind != "automation" && r.Kind != "run" {
 		return result, ErrPublisherEnrollment
 	}
@@ -68,7 +69,7 @@ func (d *Database) IssuePublisherEnrollment(ctx context.Context, r CreatePublish
 	if err != nil {
 		return result, err
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitPublisherScope(ctx, tx, r.Scope, r.EditorID, r.EditorMembershipID, r.PolicyRevision, clock, &until); err != nil {
 		return result, err
 	}
 	return PublisherEnrollment{ID: id, Key: key, Scope: s, Until: until, Protocols: protocols}, nil

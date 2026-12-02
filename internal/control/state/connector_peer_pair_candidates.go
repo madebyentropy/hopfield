@@ -120,6 +120,15 @@ func (d *Database) ListConnectorPeerPairs(ctx context.Context, serviceID, runID,
 	if err != nil {
 		return result, err
 	}
+	// one listing may inspect several subjects. fence all positive credentials
+	// before the first pair, not pair A -> credential B during the loop.
+	for _, row := range rows[:min(len(rows), 64)] {
+		if !row.RetiredAt.Valid && includeCandidates {
+			if err := lockConnectorPairCredential(ctx, tx, row.ID); err != nil && !connectorPeerAuthorityDenied(publisherLookupError(err, ErrServiceAccess)) {
+				return ConnectorPeerPairCandidates{}, err
+			}
+		}
+	}
 	result.Items = make([]ConnectorPeerPairCandidate, 0, min(len(rows), 64))
 	for _, row := range rows[:min(len(rows), 64)] {
 		candidate := ConnectorPeerPairCandidate{PairID: row.ID, DeliveryGeneration: row.DeliveryGeneration, OwnerRevision: row.OwnerRevision}

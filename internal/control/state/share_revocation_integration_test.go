@@ -166,10 +166,7 @@ func TestIntegrationShareAndTeamAccessRevocationRetainsUnavailableServiceOwnersh
 			assertShareSources(t, f, share, raw[:], redeemed.CookieSecret, f.now, false)
 			// an original endpoint must still agree with its source owner. after
 			// handoff, a replacement's namespace claim cannot change that owner.
-			if _, err := d.pool.Exec(t.Context(), `UPDATE control.service_namespace_claims SET membership_id=$2 WHERE namespace=$1`,
-				api.Endpoint.Hostname, outsider.ID); err != nil {
-				t.Fatal(err)
-			}
+			corruptTestNamespaceMembership(t, d, api.Endpoint.Hostname, outsider.ID)
 			var want error
 			if state == "disabled" || state == "deleted" {
 				want = ErrServiceAccess
@@ -188,10 +185,7 @@ func TestIntegrationShareAndTeamAccessRevocationRetainsUnavailableServiceOwnersh
 			if err != nil || savedShare.RevokedAt == nil || !savedShare.RevokedAt.Equal(*revoked.RevokedAt) {
 				t.Fatal("denied revocation changed the share", err)
 			}
-			if _, err := d.pool.Exec(t.Context(), `UPDATE control.service_namespace_claims SET membership_id=$2 WHERE namespace=$1`,
-				api.Endpoint.Hostname, creator.ID); err != nil {
-				t.Fatal(err)
-			}
+			corruptTestNamespaceMembership(t, d, api.Endpoint.Hostname, creator.ID)
 			if state == "disabled" {
 				if _, err := d.SetServiceEnabled(creatorCtx, api.ID, creator.IdentityID, true, f.now); err != nil {
 					t.Fatal(err)

@@ -8,13 +8,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 )
 
 func TestIntegrationPublicationAdmissionBoundsAuditMutationRenewalChain(t *testing.T) {
-	for _, mutation := range []string{"enrollment", "revocation"} {
+	for _, mutation := range []string{"enrollment", "previous-revocation", "revocation"} {
 		for _, completion := range []string{"cancel", "commit"} {
 			t.Run(mutation+"/"+completion, func(t *testing.T) {
 				testPublicationAdmissionLockChain(t, mutation, completion)
@@ -46,7 +48,7 @@ func TestIntegrationPublicationAdmissionEnrollmentBurstLeavesOtherTeamLive(t *te
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, gate)
-	if _, err := controlstatedb.New(gate).LockLocalTeamForSession(ctx, f.service.TeamID); err != nil {
+	if _, err := controlstatedb.New(gate).LockLocalTeamForMutation(ctx, f.service.TeamID); err != nil {
 		t.Fatal(err)
 	}
 	before := caller.pool.Stat().AcquireCount()
@@ -112,9 +114,9 @@ func TestIntegrationPublicationAdmissionEnrollmentBurstLeavesOtherTeamLive(t *te
 	}
 }
 
-// an audit waiting at commit holds shared team authority. a queued exclusive
-// mutation then blocks independent runs' shared authority locks. renewals must
-// join admission before borrowing connections, not consume the watch headroom.
+// previous revocation writers retain exclusive team authority, so admission
+// still bounds their queue of sibling renewals. current direct revocation and
+// enrollment share team authority: they may wait, but unrelated siblings renew.
 func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string) {
 	t.Helper()
 	f := newServicePublicationFixture(t)
@@ -170,8 +172,8 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 		t.Fatal(err)
 	}
 	defer rollbackTestTransaction(t, blocker)
-	if err := controlstatedb.New(blocker).LockServiceAuditClock(ctx,
-		controlstatedb.LockServiceAuditClockParams{TeamID: text(f.service.TeamID)}); err != nil {
+	if err := holdAuditWrites(ctx, blocker,
+		auditWriteOwner{TeamID: text(f.service.TeamID)}); err != nil {
 		t.Fatal(err)
 	}
 	workers := newIntegrationWorkers(t, cancel)
@@ -195,11 +197,30 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 		if mutation == "enrollment" {
 			_, err := caller.CreateDeploymentPublisherEnrollment(writerContext, enrollment)
 			writerDone <- err
+		} else if mutation == "previous-revocation" {
+			writerDone <- func() (retErr error) {
+				release, err := caller.admitPublication(writerContext, observability.ControlAdmissionRevoke, "publisher", f.publisher.ID)
+				if err != nil {
+					return err
+				}
+				defer release()
+				tx, err := stagePreviousPublisherRevocation(writerContext, caller, f, "identity", actor)
+				if err != nil {
+					return err
+				}
+				defer rollback(writerContext, tx, "previous admitted publisher revocation", &retErr)()
+				return tx.Commit(writerContext)
+			}()
 		} else {
 			writerDone <- caller.RevokePublisherIdentity(writerContext, f.service.TeamID, f.publisher.ID, actor, now)
 		}
 	})
-	writerPID := waitForPostgresBlock(t, ctx, db, auditPID, writerDone)
+	var writerPID int32
+	if mutation == "enrollment" {
+		writerPID = waitForEnrollmentAuditWrite(t, ctx, db, int32(blocker.Conn().PgConn().PID()), auditPID, writerDone)
+	} else {
+		writerPID = waitForPostgresBlock(t, ctx, db, auditPID, writerDone)
+	}
 	renewDone := make(chan error, len(siblings))
 	for _, s := range siblings {
 		workers.Go(func() {
@@ -208,11 +229,22 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			renewDone <- err
 		})
 	}
-	waitForPublicationRenewalChain(t, ctx, db, caller, writerPID, len(siblings))
-	if acquired := caller.pool.Stat().AcquiredConns(); acquired != 6 {
-		t.Fatalf("audit, mutation, and renewals consumed watch headroom: acquired=%d, want 6", acquired)
+	if mutation != "previous-revocation" {
+		for range siblings {
+			if err := awaitIntegrationResult(t, ctx, renewDone); err != nil {
+				t.Fatal("shared-authority mutation waiting on its audit excluded a sibling renewal", err)
+			}
+		}
+		if acquired := caller.pool.Stat().AcquiredConns(); acquired != 2 {
+			t.Fatalf("blocked audit and mutation retained sibling connections: acquired=%d, want 2", acquired)
+		}
+	} else {
+		waitForPublicationRenewalChain(t, ctx, db, caller, writerPID, len(siblings))
+		if acquired := caller.pool.Stat().AcquiredConns(); acquired != 6 {
+			t.Fatalf("audit, mutation, and renewals consumed watch headroom: acquired=%d, want 6", acquired)
+		}
+		waitForPublicationAdmissionPending(t, ctx, caller.publicationAdmission, 2)
 	}
-	waitForPublicationAdmissionPending(t, ctx, caller.publicationAdmission, 2)
 	budget, stop := context.WithTimeout(ctx, time.Second)
 	_, watchErr := caller.CompareConnectorPeerWatchVersions(budget, watched)
 	stop()
@@ -244,9 +276,11 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			t.Fatal("queued mutation failed after audit commit", err)
 		}
 	}
-	for range siblings {
-		if err := awaitIntegrationResult(t, ctx, renewDone); err != nil {
-			t.Fatal("independent run renewal did not finish", err)
+	if mutation == "previous-revocation" {
+		for range siblings {
+			if err := awaitIntegrationResult(t, ctx, renewDone); err != nil {
+				t.Fatal("independent run renewal did not finish", err)
+			}
 		}
 	}
 	if _, err := caller.CompareConnectorPeerWatchVersions(ctx, watched); err != nil {
@@ -262,7 +296,7 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 			t.Fatal(err)
 		}
 		if err := awaitIntegrationResult(t, ctx, auditDone); err != nil {
-			t.Fatal("audit failed after mutation cancellation and clock release", err)
+			t.Fatal("audit failed after mutation cancellation and persistence release", err)
 		}
 	}
 	workers.Wait()
@@ -270,6 +304,40 @@ func testPublicationAdmissionLockChain(t *testing.T, mutation, completion string
 	if err := caller.pool.QueryRow(ctx, `SELECT count(*) FROM control.service_audit_events WHERE id=$1`, event.EventID).
 		Scan(&stored); err != nil || stored != 1 {
 		t.Fatal("audit was lost or duplicated across the lock queue", stored, err)
+	}
+	if mutation == "enrollment" {
+		want := 1
+		if completion == "cancel" {
+			want = 0
+		}
+		if err := caller.pool.QueryRow(ctx, `SELECT count(*) FROM control.deployment_publisher_enrollments
+			WHERE idempotency_key=$1`, enrollment.IdempotencyKey).Scan(&stored); err != nil || stored != want {
+			t.Fatal("enrollment did not retain its commit or rollback outcome", stored, want, err)
+		}
+	}
+}
+
+func waitForEnrollmentAuditWrite(t *testing.T, ctx context.Context, observer *Database, gate, audit int32, done <-chan error) int32 {
+	t.Helper()
+	tick := time.NewTicker(time.Millisecond)
+	defer tick.Stop()
+	for {
+		var pid int32
+		err := observer.pool.QueryRow(ctx, `SELECT pid FROM pg_stat_activity
+			WHERE datname=current_database() AND pid<>$2 AND $1=ANY(pg_blocking_pids(pid))`, gate, audit).Scan(&pid)
+		if err == nil {
+			return pid
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			t.Fatal(err)
+		}
+		select {
+		case err := <-done:
+			t.Fatal("enrollment ended before reaching its audit persistence wait", err)
+		case <-ctx.Done():
+			t.Fatal("enrollment queued behind team authority instead of sharing it", ctx.Err())
+		case <-tick.C:
+		}
 	}
 }
 

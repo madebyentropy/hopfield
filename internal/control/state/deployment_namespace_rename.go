@@ -26,19 +26,24 @@ type RenameDeploymentNamespaceRequest struct {
 // transaction. a retry returns the original encrypted response, even after a
 // later mutation. selector rename is deliberately a separate operation.
 func (d *Database) RenameDeploymentNamespace(ctx context.Context, r RenameDeploymentNamespaceRequest) (result AppliedProjectConfiguration, retErr error) {
+	clock := newAuthorizationClock(r.Now)
 	if !naming.ValidProjectKey(r.ProjectKey) || !naming.ValidServiceName(r.Deployment) && !opaqueid.Valid(r.Deployment, "dpl_") || r.Deployment == "local" || !naming.ValidServiceName(r.NamespaceLabel) || r.ExpectedRevision < 1 || r.ExpectedRevision == 1<<63-1 || !validStateText(r.IdempotencyKey) || len(r.IdempotencyKey) > 256 {
 		return result, ErrProjectConfigurationInvalid
 	}
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "rename publisher DNS namespace", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, r.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, r.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
 	}
-	if err = serviceManager(ctx, tx, r.TeamID, r.ActorID); err != nil {
+	member, err := serviceMembershipUnderTeamGuard(ctx, tx, r.TeamID, r.ActorID, clock)
+	if err != nil {
+		return result, err
+	}
+	if err = member.requireAdministrator(ctx); err != nil {
 		return result, err
 	}
 	row, err := q.LockAppliedProject(ctx, controlstatedb.LockAppliedProjectParams{TeamID: r.TeamID, ProjectKey: r.ProjectKey})
@@ -65,7 +70,7 @@ func (d *Database) RenameDeploymentNamespace(ctx context.Context, r RenameDeploy
 		if err = json.Unmarshal(data, &result); err != nil {
 			return result, err
 		}
-		return result, tx.Commit(ctx)
+		return result, commitDeployment(ctx, tx, DeploymentScope{TeamID: r.TeamID, ProjectKey: r.ProjectKey, ActorID: r.ActorID}, clock)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return result, err
@@ -91,6 +96,16 @@ func (d *Database) RenameDeploymentNamespace(ctx context.Context, r RenameDeploy
 		return result, ErrProjectConfigurationInvalid
 	}
 	if err = SetServiceAuditActor(ctx, tx, r.ActorID); err != nil {
+		return result, err
+	}
+	if err = lockDeploymentPublications(ctx, tx, id, nil); err != nil {
+		return result, err
+	}
+	nextNamespace, err := d.deploymentNamespaceName(ctx, tx, r.TeamID, row.ProjectLabel, snapshot.Settings.DomainID, r.NamespaceLabel)
+	if err != nil {
+		return result, err
+	}
+	if err = lockDeploymentConfigurationNames(ctx, tx, nextNamespace, ProjectConfiguration{Services: snapshot.Services}, namespace); err != nil {
 		return result, err
 	}
 	if err = retireServiceNamespace(ctx, tx, id, r.Now); err != nil {
@@ -151,5 +166,5 @@ func (d *Database) RenameDeploymentNamespace(ctx context.Context, r RenameDeploy
 	if _, err = tx.Exec(ctx, `INSERT INTO control.deployment_namespace_renames(team_id,project_key,idempotency_key,request_digest,response_ciphertext,storage_key_id) VALUES($1,$2,$3,$4,$5,$6)`, r.TeamID, r.ProjectKey, r.IdempotencyKey, digest[:], ciphertext, d.storageKey.CurrentID()); err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commitDeployment(ctx, tx, DeploymentScope{TeamID: r.TeamID, ProjectKey: r.ProjectKey, ActorID: r.ActorID}, clock)
 }

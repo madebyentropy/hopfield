@@ -97,6 +97,46 @@ connections per pool while lifecycle admission stays at six calls per control.
 network RTT. State comparisons share one bounded pass per control. Separate HTTP
 integration covers actual request batching; neither suite qualifies visitor transport.
 
+For isolated enrollment-count and publisher-key query profiles:
+
+```sh
+mise exec -- task go:test:load:database RUN='^TestLoadPublisherHistoryLookups$' RETIRED_PUBLISHERS=10000 CONTROLS=1
+```
+
+Repeat with `RETIRED_PUBLISHERS=100000`. These profiles keep two target members
+and add synthetic revoked publisher, key, and member history. They record the
+actual named queries, plans, lookup times, and fixture insertion times; they do
+not run visitor traffic or publisher turnover.
+
+To include a new enrollment for every publisher and continuous audit reporting:
+
+```sh
+mise exec -- task go:test:load:database RUN='^TestLoadSharedPublisherReportingWorkflow$' WORKFLOWS=32 CONTROLS=1 POOL_CONNS=8 AUDIT_EVENTS=16 RETIRED_PUBLISHERS=100 ORDINARY=true POOLER=true DELAY=5ms
+```
+
+`AUDIT_EVENTS` selects 1–256 events per report. `RETIRED_PUBLISHERS` creates
+closed runs, revoked publishers, keys, and enrollments before measurements begin;
+it does not increase the live population. `ORDINARY=true` disables prepared
+statements. Reports keep their five-second deadline and have no traffic-loop
+retries. A separate replay checks duplicate handling, and the test verifies
+acknowledged events after cleanup.
+Stage reports include client statement and exchange counts, pool acquisitions,
+and time waiting for and holding connections, including failed calls. These
+counts exclude work inside PostgreSQL triggers.
+
+`POOLER=true` puts serving pools behind a digest-pinned PgBouncer in transaction
+mode, with a shared 45-backend limit per database and no reserve pool. Migrations
+and fixture checks use a separate direct connection. For the smaller race-enabled
+one/two-control and prepared/ordinary matrix:
+
+```sh
+mise exec -- task go:test:integration:state:pooler
+```
+
+The state shard and pooler tasks default to `TIMEOUT=20m` for the complete
+workflow matrix. Override `TIMEOUT` for repeated runs; individual request and
+workflow deadlines stay fixed.
+
 ## edit generated sources
 
 Edit the source, then regenerate and format:

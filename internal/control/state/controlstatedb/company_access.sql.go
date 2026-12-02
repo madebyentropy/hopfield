@@ -44,6 +44,17 @@ func (q *Queries) ActiveTeamSubject(ctx context.Context, arg ActiveTeamSubjectPa
 	return column_1, err
 }
 
+const authenticationSeedApplied = `-- name: AuthenticationSeedApplied :one
+SELECT EXISTS(SELECT 1 FROM control.authentication_seeds WHERE seed_key=$1)::boolean
+`
+
+func (q *Queries) AuthenticationSeedApplied(ctx context.Context, seedKey string) (bool, error) {
+	row := q.db.QueryRow(ctx, authenticationSeedApplied, seedKey)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const companySessionAuthorized = `-- name: CompanySessionAuthorized :one
 SELECT control.company_session_authorized($1::text, $2::text, $3::text, $4::timestamptz)::boolean
 `
@@ -242,6 +253,39 @@ func (q *Queries) GetCurrentIdentityConnection(ctx context.Context, teamID strin
 	return i, err
 }
 
+const getIdentityConnection = `-- name: GetIdentityConnection :one
+SELECT id, team_id, issuer, source_id, admission, state, revision, provisioning_digest, setup_digest, setup_expires_at, activated_at, replaces_id, replaces_revision, created_by_identity_id, created_at, updated_at FROM control.identity_connections WHERE team_id=$1 AND id=$2
+`
+
+type GetIdentityConnectionParams struct {
+	TeamID string
+	ID     string
+}
+
+func (q *Queries) GetIdentityConnection(ctx context.Context, arg GetIdentityConnectionParams) (ControlIdentityConnection, error) {
+	row := q.db.QueryRow(ctx, getIdentityConnection, arg.TeamID, arg.ID)
+	var i ControlIdentityConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TeamID,
+		&i.Issuer,
+		&i.SourceID,
+		&i.Admission,
+		&i.State,
+		&i.Revision,
+		&i.ProvisioningDigest,
+		&i.SetupDigest,
+		&i.SetupExpiresAt,
+		&i.ActivatedAt,
+		&i.ReplacesID,
+		&i.ReplacesRevision,
+		&i.CreatedByIdentityID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getVisitorPolicyRevision = `-- name: GetVisitorPolicyRevision :one
 SELECT COALESCE((SELECT policy_revision FROM control.teams WHERE id=$1),0)::bigint
 `
@@ -311,6 +355,22 @@ func (q *Queries) InsertCompanySessionContext(ctx context.Context, arg InsertCom
 	return err
 }
 
+const lockCompanyEligibilitySubject = `-- name: LockCompanyEligibilitySubject :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'tnl:company-eligibility:' || jsonb_build_array($1::text,$2::text)::text,0))
+`
+
+type LockCompanyEligibilitySubjectParams struct {
+	ConnectionID string
+	IdentityID   string
+}
+
+// the missing-row case needs the same fence as an existing eligibility row.
+func (q *Queries) LockCompanyEligibilitySubject(ctx context.Context, arg LockCompanyEligibilitySubjectParams) error {
+	_, err := q.db.Exec(ctx, lockCompanyEligibilitySubject, arg.ConnectionID, arg.IdentityID)
+	return err
+}
+
 const lockCompanyLoginIntent = `-- name: LockCompanyLoginIntent :one
 SELECT id, team_id, identity_connection_id, connection_revision, issuer, client_id, redirect_uri, nonce, binding_digest, created_at, expires_at, consumed_at FROM control.company_login_intents WHERE id=$1 FOR UPDATE
 `
@@ -346,6 +406,41 @@ type LockIdentityConnectionParams struct {
 
 func (q *Queries) LockIdentityConnection(ctx context.Context, arg LockIdentityConnectionParams) (ControlIdentityConnection, error) {
 	row := q.db.QueryRow(ctx, lockIdentityConnection, arg.TeamID, arg.ID)
+	var i ControlIdentityConnection
+	err := row.Scan(
+		&i.ID,
+		&i.TeamID,
+		&i.Issuer,
+		&i.SourceID,
+		&i.Admission,
+		&i.State,
+		&i.Revision,
+		&i.ProvisioningDigest,
+		&i.SetupDigest,
+		&i.SetupExpiresAt,
+		&i.ActivatedAt,
+		&i.ReplacesID,
+		&i.ReplacesRevision,
+		&i.CreatedByIdentityID,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const observeIdentityConnection = `-- name: ObserveIdentityConnection :one
+SELECT id, team_id, issuer, source_id, admission, state, revision, provisioning_digest, setup_digest, setup_expires_at, activated_at, replaces_id, replaces_revision, created_by_identity_id, created_at, updated_at FROM control.identity_connections WHERE team_id=$1 AND id=$2 FOR SHARE
+`
+
+type ObserveIdentityConnectionParams struct {
+	TeamID string
+	ID     string
+}
+
+// routine provisioning pins its source without serializing unrelated subjects.
+// authority writers still take the exclusive team guard before this row.
+func (q *Queries) ObserveIdentityConnection(ctx context.Context, arg ObserveIdentityConnectionParams) (ControlIdentityConnection, error) {
+	row := q.db.QueryRow(ctx, observeIdentityConnection, arg.TeamID, arg.ID)
 	var i ControlIdentityConnection
 	err := row.Scan(
 		&i.ID,

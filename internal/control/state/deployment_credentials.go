@@ -123,6 +123,9 @@ func (d *Database) RegisterDeploymentCredential(ctx context.Context, r RegisterD
 		if !bytes.Equal(approval.RequestDigest, digest[:]) {
 			return result, ErrServiceConflict
 		}
+		if err := observeDeploymentCredential(ctx, tx, recovered.PublisherIdentityID, approval.GrantID); err != nil {
+			return result, err
+		}
 		identity, _, err := d.livePublisher(ctx, q, recovered.PublisherIdentityID, approval.GrantID, "", clock.current())
 		if err != nil {
 			if errors.Is(err, ErrPublisherIdentity) {
@@ -198,7 +201,7 @@ func (d *Database) RegisterDeploymentCredential(ctx context.Context, r RegisterD
 	if len(selected["publish"]) > 0 || r.TemporaryPublication != "" {
 		result.Permissions.Publish = &DeploymentPublishApproval{Services: selected["publish"], Temporary: r.TemporaryPublication}
 	}
-	if err = commitDeployment(ctx, tx, r.DeploymentScope); err != nil {
+	if err = commitDeployment(ctx, tx, r.DeploymentScope, clock, result.ExpiresAt); err != nil {
 		return DeploymentCredential{}, err
 	}
 	return result, nil
@@ -338,9 +341,9 @@ func (a deploymentAccess) servicesAllowed(names []string) error {
 
 func (d *Database) commitDeploymentAccess(ctx context.Context, tx pgx.Tx, a deploymentAccess) error {
 	if a.grantID == "" {
-		return commitDeployment(ctx, tx, a.scope)
+		return commitDeployment(ctx, tx, a.scope, a.clock)
 	}
-	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
 		return err
 	}
 	if a.mode == deploymentRead {

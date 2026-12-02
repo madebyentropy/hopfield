@@ -139,48 +139,57 @@ func normalizeProjectWorkloads(c *ProjectConfiguration) error {
 	return nil
 }
 
-// apply and exchange take the same team mutation lock. narrowing deletes rights,
-// never adds rights to an already issued execution session.
-func reconcileWorkloadPolicies(ctx context.Context, tx pgx.Tx, r ApplyProjectConfigurationRequest, c ProjectConfiguration) error {
-	rows, err := tx.Query(ctx, `SELECT id,workload_name,claims FROM control.workload_sessions WHERE team_id=$1 AND project_key=$2 AND revoked_at IS NULL FOR UPDATE`, r.TeamID, r.ProjectKey)
+type workloadPolicySession struct {
+	id, name string
+	claims   []byte
+}
+
+// apply owns project and service/namespace parents before sessions. previous
+// issuers can still own session -> service, and previous assertion attachments own
+// session -> project. take this fence before any publication edits: never wait
+// on a session or carry another mutation's locks into its old parent order.
+func lockWorkloadPolicySessions(ctx context.Context, tx pgx.Tx, team, project string) ([]workloadPolicySession, error) {
+	rows, err := tx.Query(ctx, `SELECT id,workload_name,claims FROM control.workload_sessions WHERE team_id=$1 AND project_key=$2 AND revoked_at IS NULL ORDER BY id COLLATE "C" FOR UPDATE NOWAIT`, team, project)
 	if err != nil {
-		return err
+		return nil, workloadPolicySessionLockError(err)
 	}
-	type saved struct {
-		id, name string
-		claims   []byte
-	}
-	var sessions []saved
+	var sessions []workloadPolicySession
 	for rows.Next() {
-		var s saved
+		var s workloadPolicySession
 		if err = rows.Scan(&s.id, &s.name, &s.claims); err != nil {
 			rows.Close()
-			return err
+			return nil, workloadPolicySessionLockError(err)
 		}
 		sessions = append(sessions, s)
 	}
 	err = rows.Err()
 	rows.Close()
 	if err != nil {
-		return err
+		return nil, workloadPolicySessionLockError(err)
 	}
+	return sessions, nil
+}
+
+// the project writer excludes exchanges while this captured session inventory is
+// locked. narrowing deletes rights, never adds rights to an issued execution.
+func reconcileWorkloadPolicies(ctx context.Context, tx pgx.Tx, r ApplyProjectConfigurationRequest, c ProjectConfiguration, sessions []workloadPolicySession) error {
 	for _, s := range sessions {
 		p, found := c.Workloads[s.name]
 		var claims oidc.WorkloadExecution
-		if err = json.Unmarshal(s.claims, &claims); err != nil {
+		if err := json.Unmarshal(s.claims, &claims); err != nil {
 			return err
 		}
 		if !found || !p.matches(claims) {
-			if _, err = tx.Exec(ctx, `UPDATE control.workload_sessions SET revoked_at=$2 WHERE id=$1`, s.id, r.Now); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE control.workload_sessions SET revoked_at=$2 WHERE id=$1`, s.id, r.Now); err != nil {
 				return err
 			}
 			continue
 		}
-		if _, err = tx.Exec(ctx, `DELETE FROM control.workload_session_services right_ WHERE right_.workload_session_id=$1 AND NOT EXISTS(SELECT 1 FROM control.applied_project_services applied JOIN control.deployments deployment ON deployment.id=applied.deployment_id AND deployment.deleted_at IS NULL WHERE applied.team_id=$2 AND applied.project_key=$3 AND applied.service=ANY($4::text[]) AND applied.service_id=right_.service_id AND deployment.name=$5)`, s.id, r.TeamID, r.ProjectKey, p.Services, p.Deployment); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM control.workload_session_services right_ WHERE right_.workload_session_id=$1 AND NOT EXISTS(SELECT 1 FROM control.applied_project_services applied JOIN control.deployments deployment ON deployment.id=applied.deployment_id AND deployment.deleted_at IS NULL WHERE applied.team_id=$2 AND applied.project_key=$3 AND applied.service=ANY($4::text[]) AND applied.service_id=right_.service_id AND deployment.name=$5)`, s.id, r.TeamID, r.ProjectKey, p.Services, p.Deployment); err != nil {
 			return err
 		}
 		if p.MaxDurationSeconds > 0 {
-			if _, err = tx.Exec(ctx, `UPDATE control.workload_sessions SET expires_at=LEAST(expires_at,created_at+($2::bigint*interval '1 second')),lease_expires_at=LEAST(lease_expires_at,created_at+($2::bigint*interval '1 second')) WHERE id=$1`, s.id, p.MaxDurationSeconds); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE control.workload_sessions SET expires_at=LEAST(expires_at,created_at+($2::bigint*interval '1 second')),lease_expires_at=LEAST(lease_expires_at,created_at+($2::bigint*interval '1 second')) WHERE id=$1`, s.id, p.MaxDurationSeconds); err != nil {
 				return err
 			}
 		}

@@ -118,6 +118,9 @@ func (d *Database) verifyFeedbackVisitProof(ctx context.Context, tx pgx.Tx, auth
 			return visitortoken.Permission{}, errors.Join(ErrFeedbackAccess, err)
 		}
 		q := controlstatedb.New(tx)
+		if err = lockConnectorPairCredential(ctx, tx, supplied.PairID); err != nil {
+			return visitortoken.Permission{}, publisherLookupError(err, ErrFeedbackAccess)
+		}
 		pair, err := q.LockConnectorPeerPairForLegClaim(ctx, supplied.PairID)
 		if err != nil {
 			return visitortoken.Permission{}, publisherLookupError(err, ErrFeedbackAccess)

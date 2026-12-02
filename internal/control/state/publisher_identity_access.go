@@ -210,7 +210,7 @@ func (d *Database) authenticatePublisherAccess(ctx context.Context, q *controlst
 	if result.GuestID != "" && sourceIP == "" {
 		return PublisherIdentity{}, ErrPublisherIdentity
 	}
-	if !a.ExpiresAt.Time.After(clock.current()) {
+	if !a.ExpiresAt.Time.After(clock.current()) || result.ExpiresAt != nil && !result.ExpiresAt.After(clock.current()) {
 		return PublisherIdentity{}, ErrPublisherIdentity
 	}
 	result.KeyID = a.KeyID
@@ -230,58 +230,79 @@ func (d *Database) RotatePublisherKey(ctx context.Context, token, sourceIP, repl
 	if err != nil {
 		return ErrPublisherIdentity
 	}
-	tx, err := d.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer rollback(ctx, tx, "rotate publisher key", &retErr)()
-	q := controlstatedb.New(tx)
-	// key retirement fences connector admission under the same team guard as
-	// grant revocation, before any publication or identity locks are acquired.
-	if identity.GuestID == "" {
-		if _, err := q.LockLocalTeamForMutation(ctx, identity.Scope.TeamID); err != nil {
+	return retryCredentialFence(ctx, func() (retErr error) {
+		tx, err := d.pool.Begin(ctx)
+		if err != nil {
+			return err
+		}
+		defer rollback(ctx, tx, "rotate publisher key", &retErr)()
+		q := controlstatedb.New(tx)
+		// admissions fence the exact identity, grant and key after their publication
+		// parents. rotation takes no team publication parents after this identity.
+		if identity.GuestID == "" {
+			if _, err := q.LockLocalTeamForSession(ctx, identity.Scope.TeamID); err != nil {
+				return publisherLookupError(err, ErrPublisherIdentity)
+			}
+		}
+		var parents [sha256.Size]byte
+		if identity.GuestID == "" {
+			parents, err = lockPublisherKeyParents(ctx, tx, identity.Scope.TeamID, identity.ID, true)
+			if err != nil {
+				return err
+			}
+		}
+		if _, _, err := d.livePublisher(ctx, q, identity.ID, identity.GrantID, sourceIP, clock.current()); err != nil {
+			return err
+		}
+		if identity.GuestID == "" {
+			current, err := lockPublisherKeyParents(ctx, tx, identity.Scope.TeamID, identity.ID, false)
+			if err != nil {
+				return err
+			}
+			if current != parents {
+				return errCredentialFenceChanged
+			}
+		}
+		k, err := q.GetPublisherKey(ctx, controlstatedb.GetPublisherKeyParams{ID: identity.KeyID, PublisherIdentityID: identity.ID})
+		if err != nil {
 			return publisherLookupError(err, ErrPublisherIdentity)
 		}
-	}
-	if _, _, err := d.livePublisher(ctx, q, identity.ID, identity.GrantID, sourceIP, now); err != nil {
-		return err
-	}
-	k, err := q.GetPublisherKey(ctx, controlstatedb.GetPublisherKeyParams{ID: identity.KeyID, PublisherIdentityID: identity.ID})
-	if err != nil {
-		return publisherLookupError(err, ErrPublisherIdentity)
-	}
-	if k.RetiredAt.Valid {
-		return ErrPublisherIdentity
-	}
-	current, err := publisherproof.Verify(currentProof, identity.ID, identity.KeyID, identity.GrantID, publisherproof.RotationAudience(audience, replacementID, public), k.PublicKey, now)
-	if err != nil {
-		return ErrPublisherIdentity
-	}
-	n, err := q.ClaimPublisherAssertion(ctx, controlstatedb.ClaimPublisherAssertionParams{PublisherIdentityID: identity.ID, AssertionID: a.ID, ExpiresAt: timestamptz(a.Until)})
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrPublisherIdentity
-	}
-	n, err = q.ClaimPublisherAssertion(ctx, controlstatedb.ClaimPublisherAssertionParams{PublisherIdentityID: identity.ID, AssertionID: current.ID, ExpiresAt: timestamptz(current.Until)})
-	if err != nil {
-		return err
-	}
-	if n != 1 {
-		return ErrPublisherIdentity
-	}
-	if _, err := q.RetirePublisherKey(ctx, controlstatedb.RetirePublisherKeyParams{ID: k.ID, Now: timestamptz(now)}); err != nil {
-		return err
-	}
-	if err := q.InsertPublisherKey(ctx, controlstatedb.InsertPublisherKeyParams{ID: replacementID, PublisherIdentityID: identity.ID, PublicKey: public, Revision: k.Revision + 1, CreatedAt: timestamptz(now)}); err != nil {
-		return err
-	}
-	if err = q.FlushChangePublications(ctx); err != nil {
-		return err
-	}
-	if !a.Until.After(clock.current()) || !current.Until.After(clock.current()) {
-		return ErrPublisherIdentity
-	}
-	return tx.Commit(ctx)
+		if k.RetiredAt.Valid {
+			return ErrPublisherIdentity
+		}
+		current, err := publisherproof.Verify(currentProof, identity.ID, identity.KeyID, identity.GrantID, publisherproof.RotationAudience(audience, replacementID, public), k.PublicKey, now)
+		if err != nil {
+			return ErrPublisherIdentity
+		}
+		n, err := q.ClaimPublisherAssertion(ctx, controlstatedb.ClaimPublisherAssertionParams{PublisherIdentityID: identity.ID, AssertionID: a.ID, ExpiresAt: timestamptz(a.Until)})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrPublisherIdentity
+		}
+		n, err = q.ClaimPublisherAssertion(ctx, controlstatedb.ClaimPublisherAssertionParams{PublisherIdentityID: identity.ID, AssertionID: current.ID, ExpiresAt: timestamptz(current.Until)})
+		if err != nil {
+			return err
+		}
+		if n != 1 {
+			return ErrPublisherIdentity
+		}
+		if _, err := q.RetirePublisherKey(ctx, controlstatedb.RetirePublisherKeyParams{ID: k.ID, Now: timestamptz(now)}); err != nil {
+			return err
+		}
+		if err := q.InsertPublisherKey(ctx, controlstatedb.InsertPublisherKeyParams{ID: replacementID, PublisherIdentityID: identity.ID, PublicKey: public, Revision: k.Revision + 1, CreatedAt: timestamptz(now)}); err != nil {
+			return err
+		}
+		if err = q.FlushChangePublications(ctx); err != nil {
+			return err
+		}
+		if _, err = d.authenticatePublisherAccess(ctx, q, token, sourceIP, clock.current(), false); err != nil {
+			return err
+		}
+		if !a.Until.After(clock.current()) || !current.Until.After(clock.current()) {
+			return ErrPublisherIdentity
+		}
+		return tx.Commit(ctx)
+	})
 }

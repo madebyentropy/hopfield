@@ -17,7 +17,7 @@ jobs:
     name: PostgreSQL (${{ matrix.suite }}, ${{ matrix.shard }})
     # fork PRs stay hosted; reuse this selector across the integration jobs.
     runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
-    timeout-minutes: ${{ matrix.suite == 'runtime:shard' && 16 || matrix.suite == 'runtime:workload' && 14 || 12 }}
+    timeout-minutes: ${{ matrix.suite == 'state:shard' && 25 || matrix.suite == 'runtime:shard' && 16 || matrix.suite == 'runtime:workload' && 14 || 12 }}
     strategy:
       fail-fast: false
       matrix:

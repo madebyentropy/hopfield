@@ -239,8 +239,9 @@ func TestIntegrationStateLockOrderApplyExpiration(t *testing.T) {
 	r.Configuration.Services = map[string]ProjectServiceConfiguration{}
 	updated := make(chan error, 1)
 	workers.Go(func() { _, err := d.ApplyProjectConfiguration(ctx, r); updated <- err })
-	waitForExpirationProgressAdvisory(t, ctx, d, pid, "ShareLock", "ExclusiveLock",
-		"tnl:local-team:"+r.TeamID, "-- name: LockLocalTeamForMutation", updated)
+	// apply shares team authority and waits on its affected service parent.
+	waiter := waitForPostgresBlock(t, ctx, d, pid, updated)
+	assertServiceHTTPAdmissionBlockedQuery(t, ctx, d, waiter, `ORDER BY service.id COLLATE "C" FOR UPDATE OF service`)
 	if _, err = gate.Exec(ctx, `SELECT id FROM control.services WHERE id=$1 FOR UPDATE NOWAIT`, unrelated.ID); err != nil {
 		t.Fatalf("apply locked a service outside its project: %v", err)
 	}

@@ -102,7 +102,7 @@ func (d *Database) ConfigureService(ctx context.Context, serviceID, actorID stri
 	if err := metadata.Validate(); err != nil {
 		return result, err
 	}
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
@@ -240,7 +240,7 @@ func (d *Database) ConfigureService(ctx context.Context, serviceID, actorID stri
 	if err != nil {
 		return result, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitManagedService(ctx, tx, row, actorID, clock); err != nil {
 		return result, err
 	}
 	return result, nil

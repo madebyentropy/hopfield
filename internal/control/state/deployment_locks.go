@@ -7,8 +7,8 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 )
 
-// both modes join the same team queue before selecting a project or deployment.
-// choose once at entry; a reader never upgrades a parent lock.
+// common work shares team authority; only project and deployment mutations take
+// exclusive resource parents. previous broad writers still exclude both modes.
 type deploymentLockMode bool
 
 const (
@@ -17,11 +17,7 @@ const (
 )
 
 func (m deploymentLockMode) team(ctx context.Context, q *controlstatedb.Queries, id string) error {
-	lock := q.LockLocalTeamForSession
-	if m == deploymentMutation {
-		lock = q.LockLocalTeamForMutation
-	}
-	_, err := lock(ctx, id)
+	_, err := q.LockLocalTeamForSession(ctx, id)
 	return err
 }
 

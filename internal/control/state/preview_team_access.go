@@ -16,6 +16,7 @@ type SetPreviewTeamAccessRequest struct {
 }
 
 func (d *Database) SetPreviewTeamAccess(ctx context.Context, request SetPreviewTeamAccessRequest, now time.Time) (result Preview, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(request.PreviewID, opaqueid.PreviewPrefix) || request.TeamID == "" || request.IdentityID == "" {
 		return result, ErrPreviewAccess
 	}
@@ -25,10 +26,10 @@ func (d *Database) SetPreviewTeamAccess(ctx context.Context, request SetPreviewT
 	}
 	defer rollback(ctx, tx, "set preview team access", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, request.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, request.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrPreviewAccess)
 	}
-	member, err := serviceMembershipForActor(ctx, tx, request.TeamID, request.IdentityID, now)
+	member, err := serviceMembershipForActor(ctx, tx, request.TeamID, request.IdentityID, clock.current())
 	if err != nil {
 		return result, err
 	}
@@ -83,7 +84,7 @@ func (d *Database) SetPreviewTeamAccess(ctx context.Context, request SetPreviewT
 			}
 		}
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitServiceMembership(ctx, tx, request.TeamID, request.IdentityID, member, clock); err != nil {
 		return result, err
 	}
 	return d.GetPreview(ctx, preview.ID)

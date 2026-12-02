@@ -27,16 +27,45 @@ func (d *Database) RequestCompanyAdmission(ctx context.Context, p ControlPrincip
 	if !naming.ValidAuthorityLabel(slug) {
 		return result, ErrMemberSlugRequired
 	}
+	clock := newAuthorizationClock(now)
+	for range 3 {
+		result, err := d.requestCompanyAdmission(ctx, p, team, connection, revision, slug, clock)
+		if err != errAuthorityScopeChanged {
+			return result, err
+		}
+	}
+	return result, ErrAuthorityConflict
+}
+
+func (d *Database) requestCompanyAdmission(ctx context.Context, p ControlPrincipal, team, connection string, revision int64, slug string, clock authorizationClock) (result CompanyAdmissionRequest, retErr error) {
+	now := clock.current()
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "request company admission", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, team); err != nil {
+	candidate, err := q.GetIdentityConnection(ctx, controlstatedb.GetIdentityConnectionParams{TeamID: team, ID: connection})
+	if err != nil {
 		return result, publisherLookupError(err, ErrAuthorityAccess)
 	}
-	c, err := q.LockIdentityConnection(ctx, controlstatedb.LockIdentityConnectionParams{TeamID: team, ID: connection})
+	var state string
+	err = tx.QueryRow(ctx, `SELECT state FROM control.company_admission_requests WHERE identity_connection_id=$1 AND connection_revision=$2 AND identity_id=$3`, connection, revision, p.IdentityID).Scan(&state)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return result, err
+	}
+	writer := candidate.Admission == "managed" && (state == "" || state == "pending")
+	guard := q.LockLocalTeamForSession
+	if writer {
+		guard = q.LockLocalTeamForMutation
+	}
+	if _, err = guard(ctx, team); err != nil {
+		return result, publisherLookupError(err, ErrAuthorityAccess)
+	}
+	if err = q.LockCompanyEligibilitySubject(ctx, controlstatedb.LockCompanyEligibilitySubjectParams{ConnectionID: connection, IdentityID: p.IdentityID}); err != nil {
+		return result, err
+	}
+	c, err := q.ObserveIdentityConnection(ctx, controlstatedb.ObserveIdentityConnectionParams{TeamID: team, ID: connection})
 	if err != nil {
 		return result, publisherLookupError(err, ErrAuthorityAccess)
 	}
@@ -74,20 +103,38 @@ func (d *Database) RequestCompanyAdmission(ctx context.Context, p ControlPrincip
 		return result, ErrAuthorityConflict
 	}
 	if companyAdmissionMode(c.Admission) == companyAdmissionManaged && companyAdmissionRequestState(result.State) == companyRequestPending {
+		if !writer {
+			return result, errAuthorityScopeChanged
+		}
 		var previousSource string
 		err = tx.QueryRow(ctx, `SELECT COALESCE(identity_connection_id,'') FROM control.team_memberships WHERE team_id=$1 AND identity_id=$2 AND removed_at IS NULL`, team, p.IdentityID).Scan(&previousSource)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return result, err
 		}
 		if previousSource == "" || previousSource == connection {
-			if err = d.admitCompanyMember(ctx, tx, q, c, result, companyManagedAdmission, now); err != nil {
+			changed, err := d.admitCompanyMember(ctx, tx, q, c, result, companyManagedAdmission, now)
+			if err != nil {
 				return result, err
 			}
 			result.State = string(companyRequestApproved)
-			if err = companyPolicyChanged(ctx, tx, q, team, connection, p.IdentityID, p.IdentityID, "membership.managed_admission", companyAccessAuditDetails{ConnectionRevision: revision}, now); err != nil {
+			if changed {
+				err = companyPolicyChanged(ctx, tx, q, team, connection, p.IdentityID, p.IdentityID, "membership.managed_admission", companyAccessAuditDetails{ConnectionRevision: revision}, now)
+			} else {
+				err = companyDecisionRecorded(ctx, q, team, connection, p.IdentityID, p.IdentityID, "membership.managed_admission", companyAccessAuditDetails{ConnectionRevision: revision}, now)
+			}
+			if err != nil {
 				return result, err
 			}
 		}
+	}
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return result, err
+	}
+	if err := tx.QueryRow(ctx, `SELECT control.company_authentication_current($1,$2,$3,$4)`, team, p.IdentityID, p.SessionID, clock.current()).Scan(&authenticated); err != nil {
+		return result, err
+	}
+	if !authenticated {
+		return result, ErrAuthorityAccess
 	}
 	return result, tx.Commit(ctx)
 }
@@ -99,39 +146,41 @@ const (
 	companyOwnerAdmission
 )
 
-func (d *Database) admitCompanyMember(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, c controlstatedb.ControlIdentityConnection, r CompanyAdmissionRequest, admission companyMemberAdmission, now time.Time) error {
+func (d *Database) admitCompanyMember(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, c controlstatedb.ControlIdentityConnection, r CompanyAdmissionRequest, admission companyMemberAdmission, now time.Time) (changed bool, err error) {
 	e, err := q.GetCompanyEligibility(ctx, controlstatedb.GetCompanyEligibilityParams{IdentityConnectionID: c.ID, IdentityID: r.IdentityID})
 	if err != nil {
-		return publisherLookupError(err, ErrAuthorityAccess)
+		return false, publisherLookupError(err, ErrAuthorityAccess)
 	}
 	if !e.Eligible || e.ConnectionRevision != c.Revision || !e.ValidUntil.Time.After(now) || e.Subject != r.Subject {
-		return ErrAuthorityAccess
+		return false, ErrAuthorityAccess
 	}
 	var member, source string
 	err = tx.QueryRow(ctx, `SELECT id,COALESCE(identity_connection_id,'') FROM control.team_memberships WHERE team_id=$1 AND identity_id=$2 AND removed_at IS NULL FOR UPDATE`, r.TeamID, r.IdentityID).Scan(&member, &source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		var tombstone bool
 		if err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.team_memberships WHERE team_id=$1 AND identity_id=$2)`, r.TeamID, r.IdentityID).Scan(&tombstone); err != nil {
-			return err
+			return false, err
 		}
 		if tombstone {
-			return ErrAuthorityConflict
+			return false, ErrAuthorityConflict
 		}
 		if err = d.createManagedCompanyMember(ctx, tx, q, c, ProvisionCompanyEligibilityRequest{TeamID: r.TeamID, IdentityID: r.IdentityID, MemberSlug: r.MemberSlug}, now); err != nil {
-			return err
+			return false, err
 		}
+		changed = true
 	} else if err != nil {
-		return err
+		return false, err
 	} else if source != "" && source != c.ID {
 		if admission != companyOwnerAdmission {
-			return ErrAuthorityConflict
+			return false, ErrAuthorityConflict
 		}
 		if _, err = tx.Exec(ctx, `UPDATE control.team_memberships SET identity_connection_id=$2,updated_at=$3 WHERE id=$1`, member, c.ID, now); err != nil {
-			return err
+			return false, err
 		}
+		changed = true
 	}
 	_, err = tx.Exec(ctx, `UPDATE control.company_admission_requests SET state='approved',decided_at=$2 WHERE id=$1`, r.ID, now)
-	return err
+	return changed, err
 }
 
 type CompanyAdmissionPage struct {
@@ -140,13 +189,14 @@ type CompanyAdmissionPage struct {
 }
 
 func (d *Database) ListCompanyAdmissions(ctx context.Context, p ControlPrincipal, team, after string, now time.Time) (result CompanyAdmissionPage, retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return result, err
 	}
 	defer rollback(ctx, tx, "list company admissions", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, _, err = lockCompanyOwner(ctx, tx, q, p, team, now); err != nil {
+	if _, _, err = observeCompanyOwner(ctx, tx, q, p, team, clock.current()); err != nil {
 		return result, err
 	}
 	var afterTime *time.Time
@@ -185,7 +235,7 @@ func (d *Database) ListCompanyAdmissions(ctx context.Context, p ControlPrincipal
 	if err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }
 
 func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipal, team, request string, revision int64, decision string, now time.Time) (retErr error) {
@@ -193,13 +243,19 @@ func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipa
 	if err != nil {
 		return err
 	}
+	clock := newAuthorizationClock(now)
+	ctx = WithControlPrincipal(ctx, p)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "decide company admission", &retErr)()
 	q := controlstatedb.New(tx)
-	_, owner, err := lockCompanyOwner(ctx, tx, q, p, team, now)
+	ownerGuard := lockCompanyOwner
+	if ownerDecision == companyOwnerDeny {
+		ownerGuard = observeCompanyOwner
+	}
+	_, owner, err := ownerGuard(ctx, tx, q, p, team, clock.current())
 	if err != nil {
 		return err
 	}
@@ -208,7 +264,7 @@ func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipa
 	if err != nil {
 		return publisherLookupError(err, ErrAuthorityAccess)
 	}
-	c, err := q.LockIdentityConnection(ctx, controlstatedb.LockIdentityConnectionParams{TeamID: team, ID: r.IdentityConnectionID})
+	c, err := q.ObserveIdentityConnection(ctx, controlstatedb.ObserveIdentityConnectionParams{TeamID: team, ID: r.IdentityConnectionID})
 	if err != nil {
 		return err
 	}
@@ -219,8 +275,9 @@ func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipa
 	if err != nil {
 		return err
 	}
+	changed := false
 	if next == companyRequestApproved {
-		if err = d.admitCompanyMember(ctx, tx, q, c, r, companyOwnerAdmission, now); err != nil {
+		if changed, err = d.admitCompanyMember(ctx, tx, q, c, r, companyOwnerAdmission, now); err != nil {
 			return err
 		}
 	} else {
@@ -228,20 +285,38 @@ func (d *Database) DecideCompanyAdmission(ctx context.Context, p ControlPrincipa
 			return err
 		}
 	}
-	if err = companyPolicyChanged(ctx, tx, q, team, c.ID, owner, r.IdentityID, "membership."+string(ownerDecision), companyAccessAuditDetails{ConnectionRevision: revision}, now); err != nil {
+	if !changed {
+		if err = companyDecisionRecorded(ctx, q, team, c.ID, owner, r.IdentityID, "membership."+string(ownerDecision), companyAccessAuditDetails{ConnectionRevision: revision}, now); err != nil {
+			return err
+		}
+	} else if err = companyPolicyChanged(ctx, tx, q, team, c.ID, owner, r.IdentityID, "membership."+string(ownerDecision), companyAccessAuditDetails{ConnectionRevision: revision}, now); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if next == companyRequestApproved {
+		e, err := q.GetCompanyEligibility(ctx, controlstatedb.GetCompanyEligibilityParams{IdentityConnectionID: c.ID, IdentityID: r.IdentityID})
+		if err != nil {
+			return err
+		}
+		if !e.Eligible || e.ConnectionRevision != c.Revision || e.Subject != r.Subject || !e.ValidUntil.Time.After(clock.current()) {
+			return ErrAuthorityAccess
+		}
+	}
+	return commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }
 
 func (d *Database) SetCompanyInvitationException(ctx context.Context, p ControlPrincipal, team, invitation string, exception bool, now time.Time) (retErr error) {
+	clock := newAuthorizationClock(now)
+	ctx = WithControlPrincipal(ctx, p)
 	tx, err := d.pool.Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "company invitation exception", &retErr)()
 	q := controlstatedb.New(tx)
-	_, owner, err := lockCompanyOwner(ctx, tx, q, p, team, now)
+	_, owner, err := observeCompanyOwner(ctx, tx, q, p, team, clock.current())
 	if err != nil {
 		return err
 	}
@@ -249,14 +324,20 @@ func (d *Database) SetCompanyInvitationException(ctx context.Context, p ControlP
 	if err != nil {
 		return publisherLookupError(err, ErrAuthorityAccess)
 	}
-	if i.State != "pending" || !i.ExpiresAt.Time.After(now) {
+	if i.State != "pending" || !i.ExpiresAt.Time.After(clock.current()) {
 		return ErrAuthorityConflict
 	}
 	if _, err = tx.Exec(ctx, `UPDATE control.team_invitations SET personal_account_exception=$2 WHERE id=$1`, invitation, exception); err != nil {
 		return err
 	}
-	if err = companyPolicyChanged(ctx, tx, q, team, "", owner, "", "invitation.contractor_decision", companyAccessAuditDetails{PersonalAccountException: &exception}, now); err != nil {
+	if err = companyDecisionRecorded(ctx, q, team, "", owner, "", "invitation.contractor_decision", companyAccessAuditDetails{PersonalAccountException: &exception}, now); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return err
+	}
+	if !i.ExpiresAt.Time.After(clock.current()) {
+		return ErrAuthorityConflict
+	}
+	return commitCompanyOwnerRead(ctx, tx, p, team, clock)
 }

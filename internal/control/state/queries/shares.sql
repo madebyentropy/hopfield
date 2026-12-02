@@ -77,3 +77,6 @@ UPDATE control.shares SET revoked_at=COALESCE(revoked_at,sqlc.arg(revoked_at)::t
     revoked_by_identity_id=COALESCE(revoked_by_identity_id,sqlc.arg(identity_id)::text)
 WHERE id=sqlc.arg(share_id) AND created_by_identity_id=sqlc.arg(identity_id)
 RETURNING *;
+-- name: LockShareRequest :exec
+SELECT pg_advisory_xact_lock(hashtextextended(
+    'tnl:share-request:'||jsonb_build_array(sqlc.arg(created_by_identity_id)::text,sqlc.arg(idempotency_key)::text)::text,0));

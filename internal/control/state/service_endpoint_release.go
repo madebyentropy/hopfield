@@ -18,6 +18,7 @@ var ErrServiceEndpointDNSPending = errors.New("wait for managed endpoint DNS cle
 // the caller must already have disabled exposure; exact binding checks prevent a
 // delayed request from releasing a replacement reservation.
 func (d *Database) ReleaseServiceEndpoint(ctx context.Context, service, actor string, revision int64, port int, now time.Time) (result ServiceRecord, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(service, opaqueid.ServicePrefix) {
 		return result, ErrServiceAccess
 	}
@@ -73,15 +74,6 @@ func (d *Database) ReleaseServiceEndpoint(ctx context.Context, service, actor st
 	if !cleared || !current {
 		return result, ErrServiceEndpointDNSPending
 	}
-	// membership mutations share the team lock. session/assertion deadlines can
-	// still expire while this operation waits for the service or dns rows.
-	if proof, signed := serviceActor(ctx); signed {
-		if !proof.identity.AssertionExpiry.After(time.Now()) {
-			return result, ErrControlAuthentication
-		}
-	} else if err = requireTeamSession(ctx, controlstatedb.New(tx), row.TeamID.String, actor, time.Now()); err != nil {
-		return result, errors.Join(ErrServiceAccess, err)
-	}
 	claim, err := tx.Exec(ctx, `UPDATE control.service_port_claims SET state='quarantined',retired_at=$4,dns_cleared_at=$4,
 	    retired_issuance_revision=COALESCE((SELECT max(created_revision) FROM control.acme_orders WHERE service_id=$1),0),
 	    reusable_after=GREATEST($4::timestamptz+interval '7 days',COALESCE(
@@ -115,5 +107,5 @@ func (d *Database) ReleaseServiceEndpoint(ctx context.Context, service, actor st
 	if err = serviceSource(ctx, controlstatedb.New(tx), &result); err != nil {
 		return result, err
 	}
-	return result, tx.Commit(ctx)
+	return result, commitManagedService(ctx, tx, row, actor, clock)
 }
