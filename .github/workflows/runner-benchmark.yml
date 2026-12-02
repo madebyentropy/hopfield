@@ -1,0 +1,58 @@
+name: Runner benchmark
+
+on:
+  workflow_dispatch:
+  # bootstrap this branch's manual workflow without changing ordinary CI routing.
+  push:
+    branches: [0xcadams/hub-ci-runners]
+    paths:
+      - .github/workflows/runner-benchmark.yml
+      - scripts/ci/runner-benchmark.ts
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hub-runner-benchmark
+  cancel-in-progress: false
+
+jobs:
+  benchmark:
+    if: github.repository == 'madebyentropy/tnl' && github.ref == 'refs/heads/0xcadams/hub-ci-runners'
+    runs-on: tnl-hub
+    timeout-minutes: 150
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pinned benchmark tools once
+        uses: ./.github/actions/setup # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
+        with:
+          workers: "6"
+          tools: >-
+            go node pnpm bun python uv task aqua:WebAssembly/binaryen
+            go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen
+            go:github.com/sqlc-dev/sqlc/cmd/sqlc go:golang.org/x/tools/cmd/goimports
+            go:golang.org/x/vuln/cmd/govulncheck go:honnef.co/go/tools/cmd/staticcheck
+            go:github.com/letsencrypt/pebble/v2/cmd/pebble
+
+      - name: Compare warm-cache concurrency budgets
+        shell: bash
+        env:
+          BENCHMARK_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          tools="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs"
+          sudo "$(command -v node)" scripts/ci/runner-benchmark.ts \
+            --source "$GITHUB_WORKSPACE" --tools "$tools" --path "$PATH" \
+            --run "$BENCHMARK_RUN" --output "$GITHUB_WORKSPACE/bench-results/runner-benchmark"
+
+      - name: Retain measurements and failed-task logs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hub-runner-benchmark-${{ github.run_attempt }}
+          path: bench-results/runner-benchmark
+          if-no-files-found: error
+          retention-days: 7

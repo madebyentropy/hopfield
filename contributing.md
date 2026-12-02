@@ -28,7 +28,7 @@ mise exec -- task py:check
 mise exec -- task connect:check
 ```
 
-For CI runner routing and protected hosted jobs, use `mise exec -- task ci:test`.
+For CI runner routing, worker budgets, and benchmark scheduling, use `mise exec -- task ci:test`.
 
 For one Go package or test:
 

@@ -13,16 +13,34 @@ inputs:
   save-cache:
     description: Save selected dependency and build caches on trusted main pushes
     default: "false"
+  workers:
+    description: Per-process worker budget on shared self-hosted runners
+    default: "2"
 runs:
   using: composite
   steps:
+    - name: Limit shared-runner workers
+      if: runner.environment == 'self-hosted'
+      shell: bash
+      env:
+        WORKERS: ${{ inputs.workers }}
+      run: |
+        [[ "$WORKERS" =~ ^[1-9][0-9]?$ ]] || { echo 'workers must be an integer from 1 to 99' >&2; exit 1; }
+        {
+          echo "GOMAXPROCS=$WORKERS"
+          echo "GOFLAGS=-p=$WORKERS"
+          echo "VITEST_MAX_WORKERS=$WORKERS"
+          echo "RAYON_NUM_THREADS=$WORKERS"
+        } >> "$GITHUB_ENV"
+
     - name: Install tools from mise.toml
       uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
       env:
         MISE_HTTP_RETRIES: "5"
       with:
         install_args: ${{ inputs.tools }}
-        cache_save: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        cache: ${{ runner.environment == 'github-hosted' }}
+        cache_save: ${{ runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
 
     - name: Locate Go caches
       if: inputs.go-cache != ''
@@ -41,7 +59,7 @@ runs:
         echo "build-prefix=$prefix-" >> "$GITHUB_OUTPUT"
 
     - name: Restore Go modules
-      if: inputs.go-cache != ''
+      if: runner.environment == 'github-hosted' && inputs.go-cache != ''
       id: modules
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -55,14 +73,14 @@ runs:
 
     # verified modules are safe to retain even if a later test fails.
     - name: Save verified Go modules on main
-      if: inputs.go-cache != '' && inputs.save-cache == 'true' && steps.modules.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: runner.environment == 'github-hosted' && inputs.go-cache != '' && inputs.save-cache == 'true' && steps.modules.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning] v6.1.0; verified dependencies on trusted main pushes only
       with:
         path: ${{ steps.go.outputs.modules }}
         key: ${{ steps.go.outputs.module-key }}
 
     - name: Restore Go build cache
-      if: inputs.go-cache != '' && (inputs.save-cache != 'true' || github.event_name != 'push' || github.ref != 'refs/heads/main')
+      if: runner.environment == 'github-hosted' && inputs.go-cache != '' && (inputs.save-cache != 'true' || github.event_name != 'push' || github.ref != 'refs/heads/main')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ steps.go.outputs.build }}
@@ -71,7 +89,7 @@ runs:
 
     # only designated writers refresh build caches; all other jobs restore them.
     - name: Refresh Go build cache on main
-      if: inputs.go-cache != '' && inputs.save-cache == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: runner.environment == 'github-hosted' && inputs.go-cache != '' && inputs.save-cache == 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning] v6.1.0; successful trusted main pushes only
       with:
         path: ${{ steps.go.outputs.build }}
@@ -87,7 +105,7 @@ runs:
         echo "node=$(node --version)" >> "$GITHUB_OUTPUT"
 
     - name: Restore pnpm store
-      if: inputs.pnpm == 'true'
+      if: runner.environment == 'github-hosted' && inputs.pnpm == 'true'
       id: pnpm-cache
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
@@ -104,7 +122,7 @@ runs:
         pnpm install --frozen-lockfile --no-runtime
 
     - name: Save pnpm store on main
-      if: inputs.save-cache == 'true' && inputs.pnpm == 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      if: runner.environment == 'github-hosted' && inputs.save-cache == 'true' && inputs.pnpm == 'true' && steps.pnpm-cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning] v6.1.0; frozen dependencies on trusted main pushes only
       with:
         path: ${{ steps.pnpm.outputs.path }}

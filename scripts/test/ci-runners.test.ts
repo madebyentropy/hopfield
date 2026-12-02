@@ -3,11 +3,26 @@ import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 import { z } from "zod";
 
+const stepSchema = z.object({
+  name: z.string().optional(),
+  uses: z.string().optional(),
+  if: z.string().optional(),
+  run: z.string().optional(),
+  with: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
+});
+
 const workflowSchema = z.object({
+  on: z.union([
+    z.string().transform((name) => ({ [name]: null })),
+    z.array(z.string()).transform((names) => Object.fromEntries(names.map((name) => [name, null]))),
+    z.record(z.string(), z.unknown()),
+  ]),
+  permissions: z.record(z.string(), z.string()),
   jobs: z.record(
     z.string(),
     z.object({
       "runs-on": z.string(),
+      if: z.string().optional(),
       permissions: z.record(z.string(), z.string()).optional(),
     }),
   ),
@@ -64,4 +79,55 @@ describe("CI runner trust boundaries", () => {
       }
     },
   );
+
+  it("keeps the runner benchmark branch-scoped and outside PR execution", () => {
+    const benchmark = workflow("runner-benchmark");
+    expect(Object.keys(benchmark.on).toSorted()).toEqual(["push", "workflow_dispatch"]);
+    expect(benchmark.on.push).toMatchObject({ branches: ["0xcadams/hub-ci-runners"] });
+    expect(benchmark.permissions).toEqual({ contents: "read" });
+    expect(benchmark.jobs.benchmark?.["runs-on"]).toBe("tnl-hub");
+    expect(benchmark.jobs.benchmark?.if).toBe(
+      "github.repository == 'madebyentropy/tnl' && github.ref == 'refs/heads/0xcadams/hub-ci-runners'",
+    );
+  });
+
+  it("uses private persistent caches instead of restoring hosted archives into the shared VM", () => {
+    const action = z
+      .object({ runs: z.object({ steps: z.array(stepSchema) }) })
+      .parse(
+        parse(
+          readFileSync(new URL("../../.github/actions/setup/action.yml", import.meta.url), "utf8"),
+        ),
+      );
+    const steps = action.runs.steps;
+    const mise = steps.find((step) => step.name === "Install tools from mise.toml");
+    expect(mise?.with?.cache).toBe("${{ runner.environment == 'github-hosted' }}");
+    const caches = steps.filter((step) => step.uses?.startsWith("actions/cache"));
+    expect(caches.length).toBe(6);
+    for (const step of caches) {
+      expect(step.if).toContain("runner.environment == 'github-hosted'");
+      if (step.uses?.startsWith("actions/cache/save") || step.uses?.startsWith("actions/cache@")) {
+        expect(step.if).toContain("github.event_name == 'push'");
+        expect(step.if).toContain("github.ref == 'refs/heads/main'");
+      }
+    }
+    expect(steps.find((step) => step.name === "Download and verify Go modules")?.if).toBe(
+      "inputs.go-cache != ''",
+    );
+  });
+
+  it("bounds Go, Vitest, and Rust workers only on self-hosted runners", () => {
+    const action = z
+      .object({ runs: z.object({ steps: z.array(stepSchema) }) })
+      .parse(
+        parse(
+          readFileSync(new URL("../../.github/actions/setup/action.yml", import.meta.url), "utf8"),
+        ),
+      );
+    const budget = action.runs.steps.find((step) => step.name === "Limit shared-runner workers");
+    expect(budget?.if).toBe("runner.environment == 'self-hosted'");
+    for (const variable of ["GOMAXPROCS", "GOFLAGS", "VITEST_MAX_WORKERS", "RAYON_NUM_THREADS"]) {
+      expect(budget?.run).toContain(`echo "${variable}=`);
+    }
+  });
 });

@@ -4,5 +4,5 @@ tasks:
   test:
     desc: Check CI runner routing and protected hosted jobs
     cmds:
-      - pnpm exec vitest run scripts/test/ci-runners.test.ts
+      - pnpm exec vitest run scripts/test/ci-runners.test.ts scripts/ci/runner-benchmark.test.ts
       - task: :workflows:lint
