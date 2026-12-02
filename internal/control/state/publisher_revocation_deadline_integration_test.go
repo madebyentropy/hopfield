@@ -51,6 +51,14 @@ func TestIntegrationPublisherRevocationRechecksEditorAfterPublicationWait(t *tes
 					CompanyMembershipDecision{PersonalAccountException: false}, now); err != nil {
 					t.Fatal(err)
 				}
+				var editorDeadline time.Time
+				if change == "expired-proof" {
+					if err := d.pool.QueryRow(t.Context(), `UPDATE control.company_session_contexts
+						SET expires_at=clock_timestamp()+interval '2 seconds' WHERE session_id=$1
+						RETURNING expires_at`, principal.SessionID).Scan(&editorDeadline); err != nil {
+						t.Fatal(err)
+					}
+				}
 				ctx, cancel := context.WithTimeout(WithControlPrincipal(t.Context(), principal), 10*time.Second)
 				defer cancel()
 				if err := d.AuthorizePublisherManagement(ctx, team.ID, publisher.ID, actor); err != nil {
@@ -77,17 +85,22 @@ func TestIntegrationPublisherRevocationRechecksEditorAfterPublicationWait(t *tes
 					}
 				})
 				waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
-				statement := `UPDATE control.control_sessions SET revoked_at=CURRENT_TIMESTAMP,revoked_by=identity_id WHERE id=$1`
 				if change == "expired-proof" {
-					// advance the fixture's saved deadline without sleeping an
-					// hour. keep its authenticated_at/expires_at check intact.
-					statement = `UPDATE control.company_session_contexts
-						SET authenticated_at=CURRENT_TIMESTAMP-interval '2 hours',
-							expires_at=CURRENT_TIMESTAMP-interval '1 second' WHERE session_id=$1`
-				}
-				tag, err := gate.Exec(ctx, statement, principal.SessionID)
-				if err != nil || tag.RowsAffected() != 1 {
-					t.Fatal("fixture did not invalidate exactly one current editor session", tag.RowsAffected(), err)
+					// cross the fixed saved deadline only after observing
+					// the publication wait. do not rewrite it during the call.
+					timer := time.NewTimer(time.Until(editorDeadline))
+					defer timer.Stop()
+					select {
+					case <-timer.C:
+					case <-ctx.Done():
+						t.Fatal(ctx.Err())
+					}
+				} else {
+					tag, err := gate.Exec(ctx, `UPDATE control.control_sessions
+						SET revoked_at=CURRENT_TIMESTAMP,revoked_by=identity_id WHERE id=$1`, principal.SessionID)
+					if err != nil || tag.RowsAffected() != 1 {
+						t.Fatal("fixture did not revoke exactly one current editor session", tag.RowsAffected(), err)
+					}
 				}
 				if err := gate.Commit(ctx); err != nil {
 					t.Fatal(err)
