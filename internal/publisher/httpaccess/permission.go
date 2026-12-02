@@ -58,6 +58,8 @@ func PermissionCookie(w http.ResponseWriter, permission controlv1.VisitorTokenRe
 	if permission.VisitorToken == "" || len(permission.VisitorToken) > visitortoken.MaxTokenBytes || permission.ExpiresAt.IsZero() {
 		return visitortoken.ErrToken
 	}
+	// responses delivering a visitor credential must not enter HTTP caches.
+	w.Header().Set("Cache-Control", "no-store")
 	http.SetCookie(w, &http.Cookie{Name: VisitorTokenCookie, Value: permission.VisitorToken, Path: "/", HttpOnly: true,
 		Secure: true, SameSite: http.SameSiteLaxMode, Expires: permission.ExpiresAt})
 	return nil

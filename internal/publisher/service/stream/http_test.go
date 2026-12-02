@@ -54,7 +54,8 @@ func TestHTTPDecisionStatusKeepsDenialSeparateFromOutage(t *testing.T) {
 			}
 			response := httptest.NewRecorder()
 			DenyHTTP(response, httptest.NewRequest(http.MethodGet, "https://service.example.test", nil), test.status)
-			if response.Code != test.status || response.Header().Get("Connection") != "close" {
+			if response.Code != test.status || response.Header().Get("Connection") != "close" ||
+				response.Header().Get("Cache-Control") != "no-store" {
 				t.Fatalf("denial = %d, headers = %v", response.Code, response.Header())
 			}
 		})

@@ -214,7 +214,6 @@ func (f HTTP) Forward(ctx context.Context, client *tls.Conn, target servicestrea
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			w, r, finishInspection := inspection.BeginHTTP(w, r, f.InspectionMode, f.ObserveSummary)
 			defer finishInspection()
-			w.Header().Set("Cache-Control", "no-store")
 			outcome, reason := "denied", "invalid_request"
 			reported := false
 			report := func() {

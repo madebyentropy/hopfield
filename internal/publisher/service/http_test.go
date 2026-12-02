@@ -189,6 +189,9 @@ func TestServiceHTTPShareRedemptionKeepsRenewingBeyondFirstPermission(t *testing
 		if len(cookies) != 1 || cookies[0].Name != httpaccess.VisitorTokenCookie || !cookies[0].Expires.After(initial.Expires) || issuer.Calls.Load() != 2 {
 			t.Fatal("share renewal was capped at its first short permission", cookies, issuer.Calls.Load())
 		}
+		if prepared.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal("renewed visitor permission could enter an HTTP cache", prepared.Header())
+		}
 		// an idle browser has not received the background renewal's cookie.
 		// after its first permission expires, the share must still recover it.
 		time.Sleep(time.Minute)
