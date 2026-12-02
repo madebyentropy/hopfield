@@ -87,6 +87,8 @@ type Querier interface {
 	ConsumeServiceHTTPBrowserLogin(ctx context.Context, arg ConsumeServiceHTTPBrowserLoginParams) (ControlServiceHttpBrowserLogin, error)
 	ConsumeShareHandoff(ctx context.Context, arg ConsumeShareHandoffParams) (ConsumeShareHandoffRow, error)
 	CopyCompanySessionContexts(ctx context.Context, arg CopyCompanySessionContextsParams) error
+	// revoked members still consume the enrollment's original installation budget.
+	CountDeploymentPublisherEnrollmentMembers(ctx context.Context, enrollmentID string) (int64, error)
 	CountGuestCurrentServices(ctx context.Context, guestID pgtype.Text) (int64, error)
 	// diagnostic/test oracle only; joins the parent to check slot eligibility.
 	CountOpenServiceRunAssignmentsByRelayService(ctx context.Context) ([]CountOpenServiceRunAssignmentsByRelayServiceRow, error)
@@ -470,6 +472,8 @@ type Querier interface {
 	// retained provenance only for this exact service, hostname and domain.
 	PrepareServiceRun(ctx context.Context, arg PrepareServiceRunParams) (ControlServiceRun, error)
 	PreviewInvitation(ctx context.Context, arg PreviewInvitationParams) (PreviewInvitationRow, error)
+	// reuse checks include retired keys and revoked publishers.
+	PublisherPublicKeyExists(ctx context.Context, publicKey []byte) (bool, error)
 	PublisherRuntimeActive(ctx context.Context, arg PublisherRuntimeActiveParams) (bool, error)
 	// this read does not lock resources after identities. service run
 	// transactions lock their saved service first and recheck the grant.

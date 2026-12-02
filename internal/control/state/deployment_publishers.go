@@ -104,11 +104,11 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		if !bytes.Equal(row.RequestDigest, digest[:]) {
 			return result, ErrServiceConflict
 		}
-		var consumed int
-		if err = tx.QueryRow(ctx, `SELECT count(*) FROM control.deployment_publisher_members WHERE enrollment_id=$1`, row.ID).Scan(&consumed); err != nil {
+		consumed, err := q.CountDeploymentPublisherEnrollmentMembers(ctx, row.ID)
+		if err != nil {
 			return result, err
 		}
-		if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(clock.current()) || consumed >= int(row.MaxMembers) {
+		if row.RevokedAt.Valid || !row.ExpiresAt.Time.After(clock.current()) || consumed >= int64(row.MaxMembers) {
 			return result, ErrPublisherEnrollment
 		}
 		services, err := d.currentPublisherEnrollmentServices(ctx, q, row, deployment)
