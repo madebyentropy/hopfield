@@ -231,7 +231,7 @@ func (f *publicServiceForwarderFixture) OpenService(_ context.Context, relay ing
 
 func (f *publicServiceForwarderFixture) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
 
-func publicServiceTestID(t *testing.T, prefix string) string {
+func publicServiceTestID(t testing.TB, prefix string) string {
 	t.Helper()
 	id, err := opaqueid.New(prefix)
 	if err != nil {
@@ -254,7 +254,7 @@ func publicServiceTraffic(limits TrafficLimits) ingressv1.IngressTrafficLimits {
 	return traffic
 }
 
-func publicServiceTestConfig(t *testing.T) (Config, *publicServiceControlFixture, *publicServiceForwarderFixture, ingressv1.IngressLease) {
+func publicServiceTestConfig(t testing.TB) (Config, *publicServiceControlFixture, *publicServiceForwarderFixture, ingressv1.IngressLease) {
 	t.Helper()
 	lease := ingressv1.IngressLease{IngressId: "ingress-a", IngressRunId: publicServiceTestID(t, opaqueid.IngressRunPrefix), IngressLeaseRevision: 1, ServingUntil: time.Now().Add(time.Minute)}
 	control := &publicServiceControlFixture{service: publicServiceTestID(t, opaqueid.ServicePrefix), run: publicServiceTestID(t, opaqueid.ServiceRunPrefix), traffic: publicServiceTraffic(trafficFixture(t).config.Default)}

@@ -40,7 +40,7 @@ var (
 	runtimeLoadHeldWarmup         = flag.Duration("tnl-runtime-load-held-warmup", 0, "optional held-stream warmup per path (0s-2m)")
 	runtimeLoadHeldMeasure        = flag.Duration("tnl-runtime-load-held-measure", 0, "optional held-stream measurement per path (0s-5m)")
 	runtimeLoadHeapProfile        = flag.Bool("tnl-runtime-load-heap-profile", false, "capture live Go heap profiles after steady held traffic")
-	runtimeLoadCPUProfile         = flag.Bool("tnl-runtime-load-cpu-profile", false, "capture on-demand relay CPU profiles during steady traffic")
+	runtimeLoadCPUProfile         = flag.Bool("tnl-runtime-load-cpu-profile", false, "capture concurrent ingress and relay CPU profiles during steady traffic")
 	runtimeLoadCapacityOnly       = flag.Bool("tnl-runtime-load-capacity-only", false, "measure direct and tunneled capacity without a fault phase")
 	runtimeLoadCombined           = flag.Bool("tnl-runtime-load-combined", false, "measure fresh connections, held streams, and bidirectional bandwidth at the same time")
 	runtimeLoadHATopology         = flag.Bool("tnl-runtime-load-ha-topology", true, "run two control and two ingress processes in the local separated topology")

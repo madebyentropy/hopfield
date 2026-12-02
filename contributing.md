@@ -72,6 +72,23 @@ mise exec -- task go:test:integration:state:shard RUN='^TestIntegration.*Migrati
 For repeated PostgreSQL interleavings, add `COUNT=10 FLAGS='-shuffle=on'`.
 The state target already enables the race detector and owns its disposable database.
 
+For ingress bookkeeping benchmarks:
+
+```sh
+mise exec -- task go:test:load:ingress COUNT=5 CPU=1,4
+```
+
+`BENCH` selects a benchmark and `TIME` sets its duration. Collect CPU, mutex, or
+block profiles separately with `FLAGS='-cpuprofile=/absolute/path/cpu.pb.gz'`
+(or `-mutexprofile` and `-blockprofile`). Profiles perturb timings; compare
+unprofiled runs with the same workload and CPU count.
+
+For Linux process measurements, `task go:test:load:runtime` owns a disposable
+separated topology. `CPU_PROFILE=1 CAPACITY_ONLY=1 HELD_STREAMS=100
+HELD_MEASURE=40s` captures ingress and relay CPU profiles concurrently during
+steady traffic. Keep profiles separate from capacity comparisons and measure
+completed work as well as process CPU.
+
 To run one state or runtime shard:
 
 ```sh

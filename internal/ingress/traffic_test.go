@@ -12,7 +12,7 @@ import (
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 )
 
-func trafficFixture(t *testing.T) *trafficAdmission {
+func trafficFixture(t testing.TB) *trafficAdmission {
 	t.Helper()
 	c, err := (TrafficConfig{}).Resolve()
 	if err != nil {

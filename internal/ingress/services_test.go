@@ -12,7 +12,7 @@ import (
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
-func serviceRoutingFixture(t *testing.T) (ingressv1.IngressLease, ingressv1.IngressServices) {
+func serviceRoutingFixture(t testing.TB) (ingressv1.IngressLease, ingressv1.IngressServices) {
 	t.Helper()
 	_, control, _, lease := publicServiceTestConfig(t)
 	now := time.Now()
