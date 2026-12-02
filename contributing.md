@@ -89,6 +89,10 @@ HELD_MEASURE=40s` captures ingress and relay CPU profiles concurrently during
 steady traffic. Keep profiles separate from capacity comparisons and measure
 completed work as well as process CPU.
 
+`task go:test:load:tunnel-frames` measures return framing without socket I/O.
+It accepts the same benchmark selectors and CPU/profile settings as the ingress
+benchmark target. Treat its allocation and framing costs separately from network CPU.
+
 The same task accepts controlled capacity experiments:
 
 ```sh

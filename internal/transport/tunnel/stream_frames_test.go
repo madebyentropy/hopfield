@@ -3,6 +3,7 @@ package tunnel
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -94,5 +95,67 @@ func TestReturnEndRetainsHalfCloseFailureWithoutReplay(t *testing.T) {
 	}
 	if wire.ends != 1 || wire.written.Len() != 5 {
 		t.Fatal("failed end replayed the frame or physical half-close", wire.ends, wire.written.Len())
+	}
+}
+
+func TestReturnFramesPreserveSmallReadsAcrossChangingPayloadSizes(t *testing.T) {
+	var wire bytes.Buffer
+	if err := tunnelv1.WriteReturnFrame(&wire, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnAccepted}); err != nil {
+		t.Fatal(err)
+	}
+	var want []byte
+	for _, size := range []int{1, 256, 16 << 10, 5, tunnelv1.MaxStreamDataBytes, 32 << 10, 1} {
+		data := bytes.Repeat([]byte{byte(size%251 + 1)}, size)
+		want = append(want, data...)
+		if err := tunnelv1.WriteReturnFrame(&wire, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnData, Data: data}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := tunnelv1.WriteReturnFrame(&wire, tunnelv1.ReturnFrame{Kind: tunnelv1.ReturnEnded}); err != nil {
+		t.Fatal(err)
+	}
+	for _, readSize := range []int{1, 7, 16 << 10, tunnelv1.MaxStreamDataBytes + 1} {
+		t.Run(fmt.Sprint(readSize), func(t *testing.T) {
+			underlying := &returnFrameReader{reader: bytes.NewReader(wire.Bytes())}
+			stream := &returnStream{Stream: underlying}
+			if err := stream.accept(); err != nil {
+				t.Fatal(err)
+			}
+			var got []byte
+			buffer := make([]byte, readSize)
+			for {
+				n, err := stream.Read(buffer)
+				got = append(got, buffer[:n]...)
+				if err == io.EOF {
+					break
+				}
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if !bytes.Equal(got, want) || underlying.closed {
+				t.Fatal("small reads changed payload or explicit half-close")
+			}
+		})
+	}
+}
+
+func TestReturnFramesNeverExposeTruncatedPayload(t *testing.T) {
+	var wire bytes.Buffer
+	for _, frame := range []tunnelv1.ReturnFrame{
+		{Kind: tunnelv1.ReturnAccepted},
+		{Kind: tunnelv1.ReturnData, Data: bytes.Repeat([]byte{0x80}, 256)},
+	} {
+		if err := tunnelv1.WriteReturnFrame(&wire, frame); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for cut := 5; cut < wire.Len(); cut++ {
+		underlying := &returnFrameReader{reader: bytes.NewReader(wire.Bytes()[:cut])}
+		stream := &returnStream{Stream: underlying}
+		got, err := io.ReadAll(stream)
+		if len(got) != 0 || !errors.Is(err, io.ErrUnexpectedEOF) || !underlying.closed {
+			t.Fatalf("cut=%d exposed incomplete data: bytes=%d err=%v closed=%t", cut, len(got), err, underlying.closed)
+		}
 	}
 }

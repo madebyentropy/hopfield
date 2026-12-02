@@ -1,6 +1,17 @@
 version: "3"
 
 tasks:
+  go:test:load:tunnel-frames:
+    desc: Benchmark stream-owned return framing without socket I/O
+    vars:
+      BENCH: '{{default "BenchmarkTunnelReturnFrames" .BENCH}}'
+      TIME: '{{default "200ms" .TIME}}'
+      COUNT: '{{default "5" .COUNT}}'
+      CPU: '{{default "1,4" .CPU}}'
+      FLAGS: '{{default "" .FLAGS}}'
+    cmds:
+      - go test ./internal/transport/tunnel -run='^$' -bench='{{.BENCH}}' -benchmem -benchtime='{{.TIME}}' -count='{{.COUNT}}' -cpu='{{.CPU}}' {{.FLAGS}} -args -tnl-test-tier=runtime-load
+
   go:test:load:ingress:
     desc: Benchmark ingress bookkeeping (BENCH, TIME, COUNT, CPU, FLAGS for diagnostic profiles)
     vars:
