@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/failure"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
@@ -39,6 +41,41 @@ func deploymentPublisherProblem(ctx context.Context, w http.ResponseWriter, oper
 	default:
 		deploymentProblem(ctx, w, operation, err)
 	}
+}
+
+// revocation preserves clean domain responses without hiding independent
+// operation or rollback faults. enrollment's compound validation is unchanged.
+func deploymentPublisherRevocationProblem(ctx context.Context, w http.ResponseWriter, operation string, err error) {
+	if ctx.Err() != nil {
+		return
+	}
+	if controlstate.IsUnavailable(err) {
+		writeControlStateProblem(ctx, w, operation, err)
+		return
+	}
+	// a company-session denial deliberately retains both defining causes.
+	if errors.Is(err, controlstate.ErrServiceAccess) &&
+		failure.OnlyAny(err, controlstate.ErrServiceAccess, controlstate.ErrAuthorityAccess) {
+		deploymentPublisherProblem(ctx, w, operation, err)
+		return
+	}
+	for _, expected := range []error{
+		controlstate.ErrServiceConflict, controlstate.ErrDeploymentPublisherNotFound,
+		controlstate.ErrPublisherEnrollment, controlstate.ErrProjectConfigurationInvalid,
+		controlstate.ErrDeploymentCredentialUnavailable, controlstate.ErrDeploymentAccess,
+		controlstate.ErrPublisherIdentity, controlstate.ErrDeploymentNotFound,
+		controlstate.ErrDeploymentStale, controlstate.ErrDiscoveryCursor,
+		controlstate.ErrWorkloadBinding, controlstate.ErrProjectConfigurationStale,
+		controlstate.ErrProjectSourceConflict, controlstate.ErrServicePortsExhausted,
+		controlstate.ErrServiceAccess, controlstate.ErrDeploymentPublisher,
+		controlstate.ErrProjectManaged, pgx.ErrNoRows,
+	} {
+		if failure.Only(err, expected) {
+			deploymentPublisherProblem(ctx, w, operation, err)
+			return
+		}
+	}
+	writeInternalStateProblem(ctx, w, operation, err)
 }
 
 func (h *handler) CreateDeploymentPublisherEnrollment(w http.ResponseWriter, r *http.Request, project, deployment string, params controlv1.CreateDeploymentPublisherEnrollmentParams) {
@@ -119,7 +156,7 @@ func (h *handler) RevokeDeploymentPublisher(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := h.dependencies.DeploymentPublishers.RevokeDeploymentPublisher(r.Context(), scope, deployment, publisher, time.Now()); err != nil {
-		deploymentPublisherProblem(r.Context(), w, "revoke deployment publisher", err)
+		deploymentPublisherRevocationProblem(r.Context(), w, "revoke deployment publisher", err)
 		return
 	}
 	w.WriteHeader(204)

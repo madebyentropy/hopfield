@@ -1,0 +1,282 @@
+package state
+
+import (
+	"context"
+	"crypto/sha256"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/madebyentropy/tnl/internal/control/oidc"
+	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
+	"github.com/madebyentropy/tnl/internal/failure"
+)
+
+func TestIntegrationDeploymentPublisherRevocationRechecksHumanAfterPublication(t *testing.T) {
+	for _, change := range []string{"expired-proof", "revoked-session"} {
+		t.Run(change, func(t *testing.T) {
+			f := newDeploymentRevocationRunFixtureForTeam(t, false, true)
+			d := f.database
+			owner := companyTestPrincipal(t, d, newOIDCSession(t, d, f.now), f.now)
+			if owner.IdentityID != f.scope.ActorID {
+				t.Fatal("fixture session is not the deployment manager")
+			}
+			member, err := controlstatedb.New(d.pool).GetTeamActorContext(t.Context(),
+				controlstatedb.GetTeamActorContextParams{TeamID: f.scope.TeamID, IdentityID: owner.IdentityID})
+			if err != nil {
+				t.Fatal(err)
+			}
+			connection := companyTestConnection(t, d, f.scope.TeamID, owner, "approval", f.now)
+			proof := OIDCIdentity{Issuer: connection.Issuer, Subject: owner.IdentityID, DisplayName: "Owner",
+				AssertionDigest: sha256.Sum256([]byte("deployment-revocation-company")),
+				AssertionExpiry: f.now.Add(time.Hour),
+				TeamContexts: []oidc.TeamContext{{TeamID: f.scope.TeamID, IdentityConnectionID: connection.ID,
+					ConnectionRevision: connection.Revision, SourceID: connection.SourceID,
+					Subject: "directory/" + owner.IdentityID, AuthenticatedAt: f.now.Unix()}}}
+			proof, err = companyBindTestIntent(t, d, proof, f.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			session, err := d.CreateOIDCControlSession(t.Context(), "tunnels.example.test", proof, time.Hour, 24*time.Hour, f.now)
+			if err != nil {
+				t.Fatal(err)
+			}
+			principal := companyTestPrincipal(t, d, session, f.now)
+			if principal.IdentityID != f.scope.ActorID {
+				t.Fatal("company proof replaced the deployment manager")
+			}
+			if err := d.UpdateCompanyMembershipDecision(t.Context(), principal, f.scope.TeamID,
+				member.ActorMembershipID, CompanyMembershipDecision{PersonalAccountException: false}, f.now); err != nil {
+				t.Fatal(err)
+			}
+			var deadline time.Time
+			if change == "expired-proof" {
+				if err := d.pool.QueryRow(t.Context(), `UPDATE control.company_session_contexts
+					SET expires_at=clock_timestamp()+interval '2 seconds' WHERE session_id=$1
+					RETURNING expires_at`, principal.SessionID).Scan(&deadline); err != nil {
+					t.Fatal(err)
+				}
+			}
+			ctx, cancel := context.WithTimeout(WithControlPrincipal(t.Context(), principal), 10*time.Second)
+			defer cancel()
+			if _, err := d.GetDeployment(ctx, f.scope, f.replica.member.DeploymentID); err != nil {
+				t.Fatal("human manager was not authorized before the publication wait", err)
+			}
+			before := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID)
+			caller, _ := openAuditAuthorityReader(t, servicePublicationFixture{database: d})
+			gate, err := d.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rollbackTestTransaction(t, gate)
+			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
+				controlstatedb.LockServiceAuditClockParams{TeamID: text(f.scope.TeamID)}); err != nil {
+				t.Fatal(err)
+			}
+			workers := newIntegrationWorkers(t, cancel)
+			defer workers.stop()
+			done := make(chan error, 1)
+			workers.Go(func() {
+				done <- caller.RevokeDeploymentPublisher(ctx, f.scope, f.replica.member.DeploymentID,
+					f.replica.member.PublisherIdentityID, f.now)
+			})
+			waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
+			if change == "expired-proof" {
+				// cross the fixed saved deadline only after observing the
+				// final publication wait. do not rewrite it during the call.
+				timer := time.NewTimer(time.Until(deadline))
+				defer timer.Stop()
+				select {
+				case <-timer.C:
+				case <-ctx.Done():
+					t.Fatal(ctx.Err())
+				}
+			} else {
+				tag, err := gate.Exec(ctx, `UPDATE control.control_sessions
+					SET revoked_at=CURRENT_TIMESTAMP,revoked_by=identity_id WHERE id=$1`, principal.SessionID)
+				if err != nil || tag.RowsAffected() != 1 {
+					t.Fatal("fixture did not revoke exactly one current manager session", tag.RowsAffected(), err)
+				}
+			}
+			if err := gate.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := awaitIntegrationResult(t, ctx, done); !errors.Is(err, ErrServiceAccess) ||
+				!errors.Is(err, ErrAuthorityAccess) || !failure.OnlyAny(err, ErrServiceAccess, ErrAuthorityAccess) {
+				t.Fatal("deployment revocation ignored its human cutoff or hid an independent failure", err)
+			}
+			if after := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID); after != before {
+				t.Fatal("expired human committed identity, grant, run, slot, lease, or audit changes")
+			}
+			workers.Wait()
+		})
+	}
+}
+
+func TestIntegrationDeploymentPublisherRevocationRechecksManagerDeadline(t *testing.T) {
+	for _, boundary := range []string{"token", "grant"} {
+		t.Run(boundary, func(t *testing.T) {
+			f := newDeploymentRevocationRunFixture(t, false)
+			d := f.database
+			request, private := managementRegistration(t, f.scope, f.now)
+			credential, err := d.RegisterDeploymentCredential(t.Context(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := f.now
+			if boundary == "grant" {
+				at = credential.ExpiresAt.Add(-time.Second)
+			}
+			access := managementAccess(t, d, credential, private, at)
+			if boundary == "token" {
+				at = access.Until.Add(-time.Second)
+			}
+			scope := f.scope
+			scope.ActorID, scope.AccessToken = "untrusted-actor", access.Token
+			caller, _ := openAuditAuthorityReader(t, servicePublicationFixture{database: d})
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			before := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID)
+			gate, err := d.pool.Begin(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rollbackTestTransaction(t, gate)
+			if err := controlstatedb.New(gate).LockServiceAuditClock(ctx,
+				controlstatedb.LockServiceAuditClockParams{TeamID: text(scope.TeamID)}); err != nil {
+				t.Fatal(err)
+			}
+			workers := newIntegrationWorkers(t, cancel)
+			defer workers.stop()
+			done, entered := make(chan error, 1), make(chan time.Time, 1)
+			workers.Go(func() {
+				entered <- time.Now()
+				done <- caller.RevokeDeploymentPublisher(ctx, scope, f.replica.member.DeploymentID,
+					f.replica.member.PublisherIdentityID, at)
+			})
+			waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
+			started := awaitIntegrationResult(t, ctx, entered)
+			// cross the original authority deadline after observing final
+			// publication's wait, without changing the saved credential.
+			timer := time.NewTimer(time.Until(started.Add(time.Second + 50*time.Millisecond)))
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			if err := gate.Commit(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if err := awaitIntegrationResult(t, ctx, done); !failure.Only(err, ErrPublisherIdentity) {
+				t.Fatal("deployment revocation extended manager authority or hid an independent failure", err)
+			}
+			if after := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID); after != before {
+				t.Fatal("expired manager committed publisher, grant, run, slot, lease, or audit changes")
+			}
+			if err := caller.AuthorizeConnectorPeerWatch(ctx, f.run.ServiceID, f.run.RunID,
+				f.run.RunNumber, f.run.Token, f.now); err != nil {
+				t.Fatal("expired management attempt retained locks or disabled the target", err)
+			}
+			workers.Wait()
+		})
+	}
+}
+
+func TestIntegrationDeploymentPublisherRevocationKeepsDeadlineAcrossInventoryRetry(t *testing.T) {
+	for _, boundary := range []string{"token", "grant"} {
+		t.Run(boundary, func(t *testing.T) {
+			f := newDeploymentRevocationRunFixture(t, false, "db", "web")
+			d := f.database
+			request, private := managementRegistration(t, f.scope, f.now)
+			request.Permissions = map[string][]string{"manage": {"db", "web"}}
+			credential, err := d.RegisterDeploymentCredential(t.Context(), request)
+			if err != nil {
+				t.Fatal(err)
+			}
+			at := f.now
+			if boundary == "grant" {
+				at = credential.ExpiresAt.Add(-time.Second)
+			}
+			manager := managementAccess(t, d, credential, private, at)
+			if boundary == "token" {
+				at = manager.Until.Add(-time.Second)
+			}
+			scope := f.scope
+			scope.ActorID, scope.AccessToken = "untrusted-actor", manager.Token
+			var assignment DeploymentPublisherServiceAssignment
+			for _, selected := range f.replica.assignments.Services {
+				if selected.Service == "web" {
+					assignment = selected
+				}
+			}
+			if assignment.ServiceID == "" {
+				t.Fatal("fixture requires an unstarted second service")
+			}
+			access := deploymentAssignmentAccess(t, d, f.replica, assignment, f.now)
+			caller, trace := openAuditAuthorityReader(t, servicePublicationFixture{database: d})
+			config := caller.pool.Config()
+			paused := &publisherRevocationPauseTracer{auditAuthorityTracer: trace, beforePublisher: make(chan chan struct{})}
+			paused.enabled.Store(true)
+			config.ConnConfig.Tracer = paused
+			caller.pool.Close()
+			caller.pool, err = pgxpool.NewWithConfig(t.Context(), config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			defer cancel()
+			workers := newIntegrationWorkers(t, cancel)
+			defer workers.stop()
+			done, entered := make(chan error, 1), make(chan time.Time, 1)
+			workers.Go(func() {
+				entered <- time.Now()
+				done <- caller.RevokeDeploymentPublisher(ctx, scope, f.replica.member.DeploymentID,
+					f.replica.member.PublisherIdentityID, at)
+			})
+			proceed := awaitIntegrationResult(t, ctx, paused.beforePublisher)
+			started := awaitIntegrationResult(t, ctx, entered)
+			if trace.begins.Load() != 1 {
+				t.Fatal("fixture did not pause the first inventory attempt", trace.begins.Load())
+			}
+			// the first cursor has closed but the target fence has not been
+			// sent. commit a real preparation that changes its parent mode.
+			preparation, err := d.PrepareServiceRun(ctx, assignment.ServiceID, access.PublisherIdentity,
+				"manager-deadline-churn", f.now, ServiceRunRequest{Metadata: ServiceMetadata{
+					Protocol: assignment.Configuration.Protocol, PublisherPool: true, TrustRevision: assignment.TrustRevision,
+				}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID)
+			timer := time.NewTimer(time.Until(started.Add(time.Second + 50*time.Millisecond)))
+			defer timer.Stop()
+			select {
+			case <-timer.C:
+			case <-ctx.Done():
+				t.Fatal(ctx.Err())
+			}
+			close(proceed)
+			if err := awaitIntegrationResult(t, ctx, done); !failure.Only(err, ErrPublisherIdentity) {
+				t.Fatal("inventory retry extended the original manager deadline or hid an independent failure", err)
+			}
+			if trace.begins.Load() != 2 {
+				t.Fatal("deadline proof did not cross a clean inventory retry", trace.begins.Load())
+			}
+			if after := snapshotDeploymentRevocation(t, ctx, d, f.replica.member.PublisherIdentityID); after != before {
+				t.Fatal("expired inventory retry committed publisher, grant, run, slot, lease, or audit changes")
+			}
+			if err := d.AuthorizeConnectorPeerWatch(ctx, f.run.ServiceID, f.run.RunID,
+				f.run.RunNumber, f.run.Token, f.now); err != nil {
+				t.Fatal("expired retry disabled the original target run", err)
+			}
+			if _, err := d.StartServiceRun(ctx, assignment.ServiceID, preparation.RunID, preparation.RunNumber,
+				access.PublisherIdentity, f.now); err != nil {
+				t.Fatal("expired retry retained locks or disabled the concurrent preparation", err)
+			}
+			workers.Wait()
+			t.Logf("boundary=%s original_deadline_preserved=true clean_inventory_rollbacks=1", boundary)
+		})
+	}
+}

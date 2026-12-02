@@ -371,18 +371,24 @@ func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope Deployme
 		return err
 	}
 	defer release()
+	return retryPublisherRevocation(ctx, func() error {
+		return d.revokeDeploymentPublisherAttempt(ctx, scope, selector, publisher, now, clock)
+	})
+}
+
+func (d *Database) revokeDeploymentPublisherAttempt(ctx context.Context, scope DeploymentScope, selector, publisher string, now time.Time, clock authorizationClock) (retErr error) {
 	tx, err := d.poolFor(finalizationDatabaseWork).Begin(ctx)
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "revoke deployment publisher", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, clock.current(), deploymentMutation)
+	access, _, err := d.lockDeploymentAccess(ctx, tx, scope, clock.current(), deploymentRead)
 	if err != nil {
 		return err
 	}
 	scope.ActorID = access.actorID
 	q := controlstatedb.New(tx)
-	deployment, err := q.LockDeployment(ctx, controlstatedb.LockDeploymentParams{TeamID: scope.TeamID, ProjectKey: scope.ProjectKey, Selector: selector})
+	deployment, err := q.ObserveDeployment(ctx, controlstatedb.ObserveDeploymentParams{TeamID: scope.TeamID, ProjectKey: scope.ProjectKey, Selector: selector})
 	if err != nil {
 		return publisherLookupError(err, ErrDeploymentNotFound)
 	}
@@ -398,10 +404,23 @@ func (d *Database) RevokeDeploymentPublisher(ctx context.Context, scope Deployme
 	if err = access.setAuditActor(ctx, tx); err != nil {
 		return err
 	}
-	if err = lockPublisherPublications(ctx, tx, scope.TeamID, publisher, ""); err != nil {
+	parents, err := publisherRevocationParents(ctx, tx, scope.TeamID, publisher, "", true)
+	if err != nil {
 		return err
 	}
-	if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {
+	if err = lockDeploymentRevocationPublishers(ctx, tx, access, publisher); err != nil {
+		return err
+	}
+	if current, err := publisherRevocationParents(ctx, tx, scope.TeamID, publisher, "", false); err != nil {
+		return err
+	} else if current != parents {
+		return errPublisherRevocationInventoryChanged
+	}
+	if access.grantID == "" {
+		if err := serviceManager(ctx, tx, scope.TeamID, access.actorID); err != nil {
+			return err
+		}
+	} else if _, err := d.authenticatePublisherAccess(ctx, q, access.scope.AccessToken, "", clock.current(), false); err != nil {
 		return err
 	}
 	auditPerson, _ := access.auditActor()
