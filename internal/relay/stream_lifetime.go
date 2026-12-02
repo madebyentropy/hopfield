@@ -28,7 +28,7 @@ type streamLifetime struct {
 }
 
 func newStreamLifetime(session *tunnel.Session) *streamLifetime {
-	return &streamLifetime{session: session, streams: make(map[*trackedConn]struct{}), changed: make(chan struct{})}
+	return &streamLifetime{session: session, streams: make(map[*trackedConn]struct{})}
 }
 
 func (c *streamLifetime) beginOpen() error {
@@ -83,7 +83,7 @@ func (c *streamLifetime) Drain(ctx context.Context) error {
 	}
 	c.draining = true
 	for c.opening != 0 || len(c.streams) != 0 {
-		changed := c.changed
+		changed := c.waitChannelLocked()
 		c.mu.Unlock()
 		select {
 		case <-changed:
@@ -114,7 +114,7 @@ func (c *streamLifetime) Close() error {
 		c.closeErr = errors.Join(c.closeErr, c.session.Close())
 		c.mu.Lock()
 		for c.opening != 0 || len(c.streams) != 0 {
-			changed := c.changed
+			changed := c.waitChannelLocked()
 			c.mu.Unlock()
 			<-changed
 			c.mu.Lock()
@@ -143,8 +143,19 @@ func (c *streamLifetime) snapshotLocked() []*trackedConn {
 }
 
 func (c *streamLifetime) notifyLocked() {
-	close(c.changed)
-	c.changed = make(chan struct{})
+	if c.changed != nil {
+		close(c.changed)
+		c.changed = nil
+	}
+}
+
+// only drain and close wait for changes. ordinary opens and releases do not
+// need a channel; all waiters on one generation share its broadcast.
+func (c *streamLifetime) waitChannelLocked() <-chan struct{} {
+	if c.changed == nil {
+		c.changed = make(chan struct{})
+	}
+	return c.changed
 }
 
 type trackedConn struct {
