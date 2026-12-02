@@ -83,6 +83,10 @@ block profiles separately with `FLAGS='-cpuprofile=/absolute/path/cpu.pb.gz'`
 (or `-mutexprofile` and `-blockprofile`). Profiles perturb timings; compare
 unprofiled runs with the same workload and CPU count.
 
+For relay stream-tracking benchmarks, use `task go:test:load:relay` with the
+same inputs. Its in-memory sink performs no socket I/O; use the separated
+runtime workload to check whether lower tracking cost reduces process CPU.
+
 For Linux process measurements, `task go:test:load:runtime` owns a disposable
 separated topology. `CPU_PROFILE=1 CAPACITY_ONLY=1 HELD_STREAMS=100
 HELD_MEASURE=40s` captures ingress and relay CPU profiles concurrently during
