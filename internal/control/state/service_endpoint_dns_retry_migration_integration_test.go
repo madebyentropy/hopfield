@@ -121,7 +121,6 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		}
 		return value
 	}
-	before := snapshot()
 	runtimeURL := rollingMigrationRuntimeURL(t, sqlDB, url, cfg.Database+"_read_runtime")
 	// some installations grant writes to future tables by default. the runtime
 	// needs the same read-only change records in both configurations.
@@ -166,11 +165,47 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		}
 	}
 	oldRead(runtime)
+	const savedAuditID = "before-migration-audit-0123456789abcdef"
+	if _, err := runtime.Exec(ctx, `SELECT control.append_service_audit($1,'team',$2,'apply',now())`, savedAuditID, serviceID); err != nil {
+		t.Fatal("previous runtime cannot save audit history before migration", err)
+	}
+	readAuditCursor := func() int64 {
+		t.Helper()
+		var cursor int64
+		if err := runtime.QueryRow(ctx, `SELECT cursor FROM control.service_audit_events WHERE id=$1`, savedAuditID).Scan(&cursor); err != nil {
+			t.Fatal(err)
+		}
+		return cursor
+	}
+	savedCursor := readAuditCursor()
+	readAuditSequence := func() string {
+		t.Helper()
+		var identity string
+		if err := pool.QueryRow(ctx, `SELECT jsonb_build_array(c.oid,c.relowner,c.relacl,a.attidentity,
+			s.seqstart,s.seqincrement,s.seqmin,s.seqmax,s.seqcache,s.seqcycle)::text
+			FROM pg_class c JOIN pg_sequence s ON s.seqrelid=c.oid
+			JOIN pg_attribute a ON a.attrelid='control.service_audit_events'::regclass AND a.attname='cursor'
+			WHERE c.oid=pg_get_serial_sequence('control.service_audit_events','cursor')::regclass`).Scan(&identity); err != nil {
+			t.Fatal(err)
+		}
+		return identity
+	}
+	auditSequence := readAuditSequence()
+	before := snapshot()
 	oldConnections := runtime.Stat().NewConnsCount()
 	var functionIdentity string
+	var publicationFunctions string
 	if priorVersion >= 4 {
 		if err := pool.QueryRow(ctx, `SELECT oid::text||'/'||proowner::text||'/'||COALESCE(proacl::text,'') FROM pg_proc
 			WHERE oid='control.publisher_alias_dns_until(control.service_endpoints,timestamptz)'::regprocedure`).Scan(&functionIdentity); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if priorVersion >= 6 {
+		if err := pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl) ORDER BY proname)::text
+			FROM pg_proc WHERE oid=ANY(ARRAY[
+				'control.publish_pending_changes()'::regprocedure,
+				'control.queue_service_audit_cursor()'::regprocedure])`).Scan(&publicationFunctions); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -214,6 +249,12 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	}
 	defer d.Close()
 	oldRead(runtime)
+	if readAuditCursor() != savedCursor {
+		t.Fatal("migration changed the saved audit bookmark")
+	}
+	if readAuditSequence() != auditSequence {
+		t.Fatal("migration changed the audit identity sequence, owner, or grants")
+	}
 	if runtime.Stat().NewConnsCount() != oldConnections {
 		t.Fatal("previous endpoint read did not survive on its open connection")
 	}
@@ -222,6 +263,15 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		if err := pool.QueryRow(ctx, `SELECT oid::text||'/'||proowner::text||'/'||COALESCE(proacl::text,'') FROM pg_proc
 			WHERE oid='control.publisher_alias_dns_until(control.service_endpoints,timestamptz)'::regprocedure`).Scan(&after); err != nil || after != functionIdentity {
 			t.Fatal("migration changed the existing function identity, owner, or grants", err)
+		}
+	}
+	if priorVersion >= 6 {
+		var after string
+		if err := pool.QueryRow(ctx, `SELECT jsonb_agg(jsonb_build_array(oid,proowner,proacl) ORDER BY proname)::text
+			FROM pg_proc WHERE oid=ANY(ARRAY[
+				'control.publish_pending_changes()'::regprocedure,
+				'control.queue_service_audit_cursor()'::regprocedure])`).Scan(&after); err != nil || after != publicationFunctions {
+			t.Fatal("migration changed the publication function identities, owners, or grants", err)
 		}
 	}
 	if _, err := runtime.Exec(ctx, `SELECT control.touch_visitor_policy_watch($1)`, serviceID); err != nil {
@@ -237,11 +287,16 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	if _, err := runtime.Exec(ctx, `SELECT * FROM control.pending_change_publications`); err == nil {
 		t.Fatal("runtime can access the migration-owned publication queue")
 	}
+	var schedulingPermission bool
+	if err := runtime.QueryRow(ctx, `SELECT has_function_privilege(current_user,
+		'control.schedule_change_publication()','EXECUTE')`).Scan(&schedulingPermission); err != nil || schedulingPermission {
+		t.Fatal("runtime can execute the private publication scheduler", schedulingPermission, err)
+	}
 	if _, err := runtime.Exec(ctx, `SELECT control.append_service_audit('migration-audit-0123456789abcdef','team',$1,'apply',now())`, serviceID); err != nil {
 		t.Fatal("previous runtime cannot publish an audit event", err)
 	}
 	var auditCursor int64
-	if err := runtime.QueryRow(ctx, `SELECT cursor FROM control.service_audit_events WHERE id='migration-audit-0123456789abcdef'`).Scan(&auditCursor); err != nil || auditCursor < 1 {
+	if err := runtime.QueryRow(ctx, `SELECT cursor FROM control.service_audit_events WHERE id='migration-audit-0123456789abcdef'`).Scan(&auditCursor); err != nil || auditCursor <= savedCursor {
 		t.Fatal("previous runtime cannot read its finalized audit event", auditCursor, err)
 	}
 	if _, err := runtime.Exec(ctx, `UPDATE control.publisher_identity_keys SET retired_at=$1 WHERE id='signing-key'`, now); err != nil {

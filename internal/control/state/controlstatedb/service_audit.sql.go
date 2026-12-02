@@ -71,8 +71,8 @@ type InsertServiceAuditEventsParams struct {
 	Revisions  []int64
 }
 
-// callers order owners before insertion. the deferred trigger publishes each
-// cursor at commit, so slow operations do not hold other services' audit clocks.
+// cursors retain insertion order within this batch. they are pagination
+// bookmarks; concurrent transactions may commit in a different order.
 func (q *Queries) InsertServiceAuditEvents(ctx context.Context, arg InsertServiceAuditEventsParams) ([]string, error) {
 	rows, err := q.db.Query(ctx, insertServiceAuditEvents,
 		arg.ReceivedAt,
@@ -244,19 +244,4 @@ func (q *Queries) ListServiceAuditOwners(ctx context.Context, serviceIds []strin
 		return nil, err
 	}
 	return items, nil
-}
-
-const lockServiceAuditClock = `-- name: LockServiceAuditClock :exec
-SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:' ||
-    COALESCE($1::text,'guest/'||$2::text),0))
-`
-
-type LockServiceAuditClockParams struct {
-	TeamID  pgtype.Text
-	GuestID pgtype.Text
-}
-
-func (q *Queries) LockServiceAuditClock(ctx context.Context, arg LockServiceAuditClockParams) error {
-	_, err := q.db.Exec(ctx, lockServiceAuditClock, arg.TeamID, arg.GuestID)
-	return err
 }

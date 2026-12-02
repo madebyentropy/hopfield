@@ -415,7 +415,7 @@ func TestIntegrationDeploymentManagementDeadlinesDuringLockWait(t *testing.T) {
 			if boundary == "token" || boundary == "grant" {
 				// audit work waits after resource and identity checks. the final
 				// authorization check must still spend the same fixed deadline.
-				_, err = gate.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1::text,0))`, request.TeamID)
+				err = holdAuditWrites(ctx, gate, auditWriteOwner{TeamID: text(request.TeamID)})
 			} else {
 				_, err = controlstatedb.New(gate).LockPublisherIdentity(ctx, credential.ClientID)
 			}
@@ -558,14 +558,11 @@ func TestIntegrationDeploymentManagementCombinedIdentityLockOrder(t *testing.T) 
 		_, err := d.UpdateDeployment(ctx, UpdateDeploymentRequest{DeploymentScope: scope, Selector: customer.ID, ExpectedRevision: customer.Revision, Targets: map[string]DeploymentTarget{"db": {Address: "changed.internal:5432"}}, Now: now})
 		done <- err
 	})
-	// model a publication worker that holds its parent, then needs its identity
-	// and audit clock. management must not hold either while waiting for it.
+	// model a publication worker that holds its parent, then needs its identity.
+	// management must not hold that identity while waiting for its service.
 	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
 	if _, err = q.LockPublisherIdentity(ctx, credential.ClientID); err != nil {
 		t.Fatal("management locked identity ahead of publication parents", err)
-	}
-	if _, err = gate.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('tnl:service-audit:'||$1::text,0))`, r.TeamID); err != nil {
-		t.Fatal("management locked audit ahead of publication parents", err)
 	}
 	if err = gate.Commit(ctx); err != nil {
 		t.Fatal(err)
