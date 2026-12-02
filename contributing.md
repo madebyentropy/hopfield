@@ -83,6 +83,10 @@ block profiles separately with `FLAGS='-cpuprofile=/absolute/path/cpu.pb.gz'`
 (or `-mutexprofile` and `-blockprofile`). Profiles perturb timings; compare
 unprofiled runs with the same workload and CPU count.
 
+`PACKAGES` defaults to `./internal/ingress`. Use
+`PACKAGES=./internal/ingress/clienthello` for parsing benchmarks; those use an
+in-memory reader, not a TLS handshake or network forwarding.
+
 For Linux process measurements, `task go:test:load:runtime` owns a disposable
 separated topology. `CPU_PROFILE=1 CAPACITY_ONLY=1 HELD_STREAMS=100
 HELD_MEASURE=40s` captures ingress and relay CPU profiles concurrently during

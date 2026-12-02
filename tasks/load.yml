@@ -2,15 +2,16 @@ version: "3"
 
 tasks:
   go:test:load:ingress:
-    desc: Benchmark ingress bookkeeping (BENCH, TIME, COUNT, CPU, FLAGS for diagnostic profiles)
+    desc: Benchmark ingress owners (PACKAGES, BENCH, TIME, COUNT, CPU, FLAGS for diagnostic profiles)
     vars:
+      PACKAGES: '{{default "./internal/ingress" .PACKAGES}}'
       BENCH: '{{default "BenchmarkIngress" .BENCH}}'
       TIME: '{{default "1s" .TIME}}'
       COUNT: '{{default "5" .COUNT}}'
       CPU: '{{default "1,4" .CPU}}'
       FLAGS: '{{default "" .FLAGS}}'
     cmds:
-      - go test ./internal/ingress -run='^$' -bench='{{.BENCH}}' -benchmem -benchtime='{{.TIME}}' -count='{{.COUNT}}' -cpu='{{.CPU}}' {{.FLAGS}} -args -tnl-test-tier=runtime-load
+      - go test {{.PACKAGES}} -run='^$' -bench='{{.BENCH}}' -benchmem -benchtime='{{.TIME}}' -count='{{.COUNT}}' -cpu='{{.CPU}}' {{.FLAGS}} -args -tnl-test-tier=runtime-load
 
   go:test:load:database:
     desc: Run database load tests (DELAY=0ms/5ms/20ms, PUBLIC_URLS=1000, WORKFLOWS=32, HISTORY=1 ready event/url plus preparation, RUN=^TestLoad)
