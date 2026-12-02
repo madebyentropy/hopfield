@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
@@ -79,30 +78,19 @@ func (d *Database) IngestServiceRunObservationReports(ctx context.Context, repor
 	if err := lockServiceOwner(ctx, tx, services[0]); err != nil {
 		return nil, err
 	}
-	order := make([]int, len(reports))
-	for i := range order {
-		order[i] = i
+	runs, err := d.lockPublisherAuditReportRuns(ctx, tx, reports, digests, services)
+	if err != nil {
+		return nil, err
 	}
-	slices.SortStableFunc(order, func(a, b int) int {
-		return strings.Compare(reports[a].RunID, reports[b].RunID)
-	})
-	runs := make([]publisherAuditRun, len(reports))
 	events := make([][]serviceaudit.Event, len(reports))
-	// run-ID order matches other combined writers. single-run writers retain
-	// their existing guards. every report still checks its own token and number.
-	for _, i := range order {
-		report := reports[i]
-		run, err := d.lockPublisherAuditRun(ctx, tx, report.ServiceID, report.RunID, report.RunNumber, digests[i][:])
-		if err != nil {
-			return nil, err
-		}
+	for i, report := range reports {
+		run := runs[i]
 		if run.TeamID != owners[0].TeamID || run.GuestID != owners[0].GuestID {
 			return nil, ErrServiceAuditAccess
 		}
 		if clock.current().After(run.Until.Add(serviceObservationDeliveryGrace)) {
 			return nil, ErrServiceAccess
 		}
-		runs[i] = run
 		events[i], err = d.publisherObservationEvents(ctx, tx, report.ServiceID, report.RunID, report.RunNumber, report.Batch, run)
 		if err != nil {
 			return nil, err

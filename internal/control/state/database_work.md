@@ -146,7 +146,14 @@ reports directly. Combined reports share one ordered insert and one privacy-key
 read per service. The insert carries each event's original report receipt, not
 one batch-wide write time. Fresh IDs count toward their first report; later
 occurrences count as duplicates. Saved-ID fact checks remain shared and atomic.
-Exact run authority is still read for each report, including repeated runs.
+Every report retains its exact service/run/number/token tuple. Identical tuples
+share one authority read only inside that transaction; different tuples for the
+same run are rejected, not authenticated by an earlier report. Distinct runs keep
+the existing exclusive guards and row locks in sorted run-ID order. Their locks
+are pipelined before their reads, so every read uses a fresh statement snapshot
+after all lock waits. No authority result survives the transaction. Batched
+query-duration windows include earlier commands in the pipeline; they do not
+identify the exact instant a PostgreSQL statement starts.
 
 `IngestIngressObservationReport` keeps receipt time separate from authorization
 after a queue wait. The original ingress entrypoint supplies one instant for
