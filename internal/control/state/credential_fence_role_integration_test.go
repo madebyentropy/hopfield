@@ -55,6 +55,18 @@ func TestIntegrationCredentialFenceRuntimeRole(t *testing.T) {
 				}
 				if *workflowPooler {
 					runtimeURL = testutil.PooledPostgresDatabaseRoleURL(t, runtimeURL)
+					// only the harness owner can inspect the admin console.
+					// credential operations below retain the runtime login.
+					pooler, err := (PoolConfig{URL: testutil.PooledPostgresDatabaseURL(t, runtimeURL)}).
+						Open(ctx, testStorageKey, "", owner.managedURLMode)
+					if err != nil {
+						t.Fatal(err)
+					}
+					settings := pooler.poolerDiagnostics(ctx)
+					pooler.Close()
+					if settings.Error != "" || settings.Settings["pool_mode"] != "transaction" {
+						t.Fatal("credential workload did not use transaction pooling", settings.Error)
+					}
 				}
 				callers := make([]*Database, controls)
 				for index := range callers {
@@ -68,12 +80,6 @@ func TestIntegrationCredentialFenceRuntimeRole(t *testing.T) {
 					var schemaWriter bool
 					if err := caller.pool.QueryRow(ctx, `SELECT current_user,has_schema_privilege(current_user,'control','CREATE')`).Scan(&user, &schemaWriter); err != nil || user != role || schemaWriter {
 						t.Fatal("credential workload did not use its authenticated runtime login", user, schemaWriter, err)
-					}
-					if *workflowPooler {
-						settings := caller.poolerDiagnostics(ctx)
-						if settings.Error != "" || settings.Settings["pool_mode"] != "transaction" {
-							t.Fatal("credential workload did not use transaction pooling", settings.Error)
-						}
 					}
 				}
 				// the absent nonce/execution must converge through both serving pools.
