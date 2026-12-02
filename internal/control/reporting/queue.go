@@ -74,6 +74,7 @@ type request struct {
 }
 
 type Queue struct {
+	diagnosis            AdmissionDiagnosis
 	store                Store
 	cfg                  Config
 	mu                   sync.Mutex
@@ -94,6 +95,20 @@ type Queue struct {
 	cacheNext            int
 	shutdownError        error
 	retainedFailureBytes int
+}
+
+// diagnostic counters distinguish the historical trial's admission limits.
+// no credentials, owner keys, or event contents are retained.
+type AdmissionDiagnosis struct {
+	ProcessBytes, ProcessEvents, ProcessRequests int
+	OwnerBytes, OwnerEvents, OwnerRequests       int
+	MaxPayload, MaxCapacity, MaxCharge           int
+}
+
+func (q *Queue) AdmissionDiagnosis() AdmissionDiagnosis {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.diagnosis
 }
 
 func New(store Store, cfg Config) (*Queue, error) {
@@ -179,11 +194,15 @@ func (q *Queue) submit(r *request) (controlstate.ServiceObservationResult, error
 	// not a claim about RSS; active writers retain the same reservation.
 	r.reserved = reservation{bytes: 2*r.payload + 4096*cap(r.batch.Events) + 16384, events: len(r.batch.Events), requests: 1}
 	q.mu.Lock()
+	q.diagnosis.MaxPayload = max(q.diagnosis.MaxPayload, r.payload)
+	q.diagnosis.MaxCapacity = max(q.diagnosis.MaxCapacity, cap(r.batch.Events))
+	q.diagnosis.MaxCharge = max(q.diagnosis.MaxCharge, r.reserved.bytes)
 	if !q.running || q.closing {
 		q.mu.Unlock()
 		return controlstate.ServiceObservationResult{}, ErrClosed
 	}
 	if !q.fits(q.used, r.reserved, false) {
+		q.recordLimit(q.used, r.reserved, false)
 		q.stats.Rejected++
 		q.mu.Unlock()
 		return controlstate.ServiceObservationResult{}, ErrFull
@@ -206,6 +225,7 @@ func (q *Queue) submit(r *request) (controlstate.ServiceObservationResult, error
 	if err == nil {
 		for _, owner := range owners {
 			if !q.fits(q.ownerUse[owner], r.reserved, true) {
+				q.recordLimit(q.ownerUse[owner], r.reserved, true)
 				err = ErrFull
 				q.stats.Rejected++
 				break
@@ -245,6 +265,34 @@ func (q *Queue) submit(r *request) (controlstate.ServiceObservationResult, error
 		// and rollback errors, not return before its cleanup has joined.
 		reply := <-r.done
 		return reply.result, reply.err
+	}
+}
+
+func (q *Queue) recordLimit(used, next reservation, owner bool) {
+	factor := 1
+	if owner {
+		factor = 2
+	}
+	if next.bytes > q.cfg.Bytes/factor-used.bytes {
+		if owner {
+			q.diagnosis.OwnerBytes++
+		} else {
+			q.diagnosis.ProcessBytes++
+		}
+	}
+	if next.events > q.cfg.Events/factor-used.events {
+		if owner {
+			q.diagnosis.OwnerEvents++
+		} else {
+			q.diagnosis.ProcessEvents++
+		}
+	}
+	if next.requests > q.cfg.Requests/factor-used.requests {
+		if owner {
+			q.diagnosis.OwnerRequests++
+		} else {
+			q.diagnosis.ProcessRequests++
+		}
 	}
 }
 

@@ -221,6 +221,7 @@ func testControlReportingHTTP(t *testing.T, f *privateSeparatedFixture, database
 				t.Fatal("reporting matrix lost an outcome", snapshot)
 			}
 			t.Logf("reporting_snapshot=%+v", snapshot)
+			t.Logf("admission_diagnosis=%+v", c.queue.AdmissionDiagnosis())
 		}
 	}
 }
