@@ -49,8 +49,11 @@ func CopyWithProgress(
 		bytes       int64
 		err         error
 	}
-	results := make(chan copyResult, 2)
-	copyDirection := func(destination, source net.Conn, leftToRight bool, observe func(int64)) {
+	results := make(chan copyResult, 1)
+	var first, abort sync.Once
+	var firstLeftToRight bool
+	var cleanupErr error
+	copyDirection := func(destination, source net.Conn, leftToRight bool, observe func(int64)) copyResult {
 		buffer := buffers.Get().(*[]byte)
 		writer := io.Writer(destination)
 		if observe != nil {
@@ -67,32 +70,25 @@ func CopyWithProgress(
 				err = nil
 			}
 		}
-		results <- copyResult{leftToRight: leftToRight, bytes: count, err: err}
-	}
-	go copyDirection(right, left, true, onLeftToRight)
-	go copyDirection(left, right, false, onRightToLeft)
-
-	first := <-results
-	if firstDone != nil {
-		firstDone(first.leftToRight)
-	}
-	var cleanupErr error
-	if first.err != nil {
-		cleanupErr = errors.Join(left.Close(), right.Close())
-	}
-	second := <-results
-	if first.err == nil && second.err != nil {
-		cleanupErr = errors.Join(left.Close(), right.Close())
-	}
-	result := Result{}
-	for _, copied := range []copyResult{first, second} {
-		if copied.leftToRight {
-			result.LeftToRight = copied.bytes
-		} else {
-			result.RightToLeft = copied.bytes
+		first.Do(func() {
+			firstLeftToRight = leftToRight
+			if firstDone != nil {
+				firstDone(leftToRight)
+			}
+		})
+		if err != nil {
+			abort.Do(func() { cleanupErr = errors.Join(left.Close(), right.Close()) })
 		}
+		return copyResult{leftToRight: leftToRight, bytes: count, err: err}
 	}
-	return result, errors.Join(first.err, second.err, cleanupErr)
+	go func() { results <- copyDirection(right, left, true, onLeftToRight) }()
+	rightToLeft := copyDirection(left, right, false, onRightToLeft)
+	leftToRight := <-results
+	result := Result{LeftToRight: leftToRight.bytes, RightToLeft: rightToLeft.bytes}
+	if firstLeftToRight {
+		return result, errors.Join(leftToRight.err, rightToLeft.err, cleanupErr)
+	}
+	return result, errors.Join(rightToLeft.err, leftToRight.err, cleanupErr)
 }
 
 type observedWriter struct {
