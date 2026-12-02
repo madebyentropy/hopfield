@@ -83,7 +83,10 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		return result, err
 	}
 	defer rollback(ctx, tx, "create deployment publisher enrollment", &retErr)()
-	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, clock.current(), deploymentMutation)
+	// issuing an enrollment captures existing bindings; it does not change team
+	// authority or project configuration. shared parent guards still exclude
+	// revocation and apply, without queuing unrelated runs behind this request.
+	access, _, err := d.lockDeploymentAccess(ctx, tx, r.DeploymentScope, clock.current(), deploymentRead)
 	if err != nil {
 		return result, err
 	}
@@ -92,6 +95,8 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		return result, err
 	}
 	q := controlstatedb.New(tx)
+	// retain the deployment's exclusive lock for idempotency and captured
+	// bindings. older writers take exclusive parents first, in the same order.
 	deployment, err := q.LockDeployment(ctx, controlstatedb.LockDeploymentParams{TeamID: r.TeamID, ProjectKey: r.ProjectKey, Selector: r.Selector})
 	if err != nil {
 		return result, publisherLookupError(err, ErrDeploymentNotFound)
@@ -157,8 +162,13 @@ func (d *Database) CreateDeploymentPublisherEnrollment(ctx context.Context, r Cr
 		if access.grantID != "" && access.expiresAt.Before(until) {
 			until = access.expiresAt
 		}
-		if err = d.lockDeploymentMutation(ctx, tx, access); err != nil {
-			return result, err
+		// protect the management credential before audit publication can acquire
+		// its ordering clock. enrollment creates no grants on this identity and
+		// needs no inventory-wide lock on its existing publications.
+		if access.grantID != "" {
+			if err = observeDeploymentCredential(ctx, tx, access.principalID, access.grantID); err != nil {
+				return result, err
+			}
 		}
 		result, err = d.issueDeploymentPublisherEnrollment(ctx, tx, deployment.ID, r.ActorID, access.principalID, r.MaxMembers, until, r.IdempotencyKey, digest[:], scopes, clock.current())
 		if err != nil {
