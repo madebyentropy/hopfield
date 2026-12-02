@@ -291,3 +291,22 @@ func TestPublisherHTTPAbortKeepsCancellationAndReleasesOccupancy(t *testing.T) {
 		t.Fatal(metricsText(t, m))
 	}
 }
+
+func TestPublisherHTTPCompletionPreservesFailureAlongsideCancellation(t *testing.T) {
+	var result PublisherHTTPCompletion
+	ctx, cancel := context.WithCancel(WithPublisherHTTPCompletion(t.Context(),
+		func(_ context.Context, completed PublisherHTTPCompletion) { result = completed }))
+	defer cancel()
+	target := errors.New("private target failure")
+	writer := errors.New("private writer failure")
+	PublisherHTTP(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		PublisherHTTPError(r.Context(), target)
+		PublisherHTTPWriteError(r.Context(), writer)
+		cancel()
+		w.WriteHeader(http.StatusBadGateway)
+	})).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil).WithContext(ctx))
+	if !errors.Is(result.Err, target) || !errors.Is(result.Err, writer) ||
+		!errors.Is(result.Err, context.Canceled) || result.ResponseOrigin != "tnl" {
+		t.Fatal("completion lost an independent failure", result)
+	}
+}

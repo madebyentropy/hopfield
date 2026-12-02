@@ -286,9 +286,14 @@ describe("tnl", () => {
     });
     await server.listen();
     expect(bootstrap.requests[1]?.body).toMatchObject({ target: "http://127.0.0.1:5200" });
-    expect(dns).not.toHaveBeenCalled();
+    expect(dns).toHaveBeenCalledTimes(2);
     server.printUrls();
-    expect(info.mock.calls).toEqual([["local URLs"]]);
+    info("keyboard help");
+    expect(info.mock.calls).toEqual([
+      ["local URLs"],
+      [`${previewURLLine} (waiting for DNS)`],
+      ["keyboard help"],
+    ]);
     await expect(publicLine).resolves.toBe(`${previewURLLine} (waiting for DNS)`);
     expect(dns.mock.calls).toEqual([
       ["api.member.example", "A"],
@@ -308,7 +313,7 @@ describe("tnl", () => {
     await nextTurn();
     server.printUrls();
     expect(info.mock.calls).toEqual([["local URLs"], [previewURLLine]]);
-    expect(dns).toHaveBeenCalledTimes(2);
+    expect(dns).toHaveBeenCalledTimes(4);
     expect(printUrls).toHaveBeenCalledTimes(5);
     expect(server.close).not.toHaveBeenCalled();
   });
@@ -336,18 +341,28 @@ describe("tnl", () => {
 
   test("prints a plain URL at the DNS deadline and discards late negatives", async () => {
     const late = Promise.withResolvers<string[]>();
+    const resolving = Promise.withResolvers<void>();
     const dns = vi.spyOn(Resolver.prototype, "resolve");
     dns.mockRejectedValueOnce(dnsFailure(NOTFOUND));
-    dns.mockReturnValueOnce(late.promise);
+    dns.mockImplementationOnce(() => {
+      resolving.resolve();
+      return late.promise;
+    });
     const cancel = vi.spyOn(Resolver.prototype, "cancel");
     const { info, server, publicLine } = await fakeViteServer();
-    await server.listen();
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     try {
-      server.printUrls();
+      let listened = false;
+      const listening = server.listen().then(() => {
+        listened = true;
+      });
+      await resolving.promise;
       await vi.advanceTimersByTimeAsync(199);
-      expect(info.mock.calls).toEqual([["local URLs"]]);
+      expect(listened).toBe(false);
+      expect(info).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1);
+      await listening;
+      server.printUrls();
       await expect(publicLine).resolves.toBe(previewURLLine);
       expect(cancel).toHaveBeenCalledOnce();
       late.reject(dnsFailure(NOTFOUND));
@@ -357,6 +372,32 @@ describe("tnl", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  test.each([false, true])("uses Vite colors only when enabled: %s", async (color) => {
+    vi.spyOn(Resolver.prototype, "resolve").mockRejectedValue(dnsFailure(NOTFOUND));
+    await withProcessEnvironment(
+      {
+        FORCE_COLOR: color ? "1" : undefined,
+        NO_COLOR: color ? undefined : "1",
+        NODE_DISABLE_COLORS: undefined,
+      },
+      async () => {
+        const { server, info } = await fakeViteServer();
+        await server.listen();
+        server.printUrls();
+        const text = info.mock.calls[1]?.[0] ?? "";
+        expect(text).toContain(color ? "\u001b[32m➜\u001b[39m" : "➜");
+        expect(text).toContain(color ? "\u001b[1mtnl:\u001b[22m" : "tnl:");
+        expect(text).toContain(
+          color ? "\u001b[36mhttps://api.member.example\u001b[39m" : "https://api.member.example",
+        );
+        expect(text).toContain(
+          color ? "\u001b[2m(waiting for DNS)\u001b[22m" : "(waiting for DNS)",
+        );
+        if (!color) expect(text).not.toContain("\u001b");
+      },
+    );
   });
 
   test.each(["connector-only", "silent"] as const)(
@@ -645,6 +686,7 @@ test(
       });
       expect(updatedModule.status).toBe(200);
       expect(updatedModule.body).toContain("Vite fixture HMR");
+      expect(fixture.requests.filter(({ path }) => path === "/v1/register")).toHaveLength(1);
 
       await closeTestWebSocket(socket);
     });

@@ -25,6 +25,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 	telemetryv1 "github.com/madebyentropy/tnl/pkg/api/integrations/telemetry/v1"
 	"github.com/spf13/cobra"
@@ -474,6 +475,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, factories
 
 func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) error) (result error) {
 	ctx, flags := parsed.Context(), a.flags
+	ctx = operatorlog.WithClientOutput(ctx, strings.EqualFold(os.Getenv("TNL_LOG_LEVEL"), "debug"), func(summary string) {
+		_ = writeResult(a.errOut, clioutput.Text(summary))
+	})
 	if err := a.selectOutput(parsed); err != nil {
 		return err
 	}
@@ -540,7 +544,7 @@ func (a *commandApp) execute(parsed *cobra.Command, handle func(commandCall) err
 	}
 	disabled := flags.NoTelemetry || preferenceErr != nil || !enabled
 	config := clienttelemetry.Config{Root: root, MinimalOnly: parsedCommand == "service serve" || flags.Publish.Install || flags.Publisher.Serve.Install || flags.Connect.Start.Install,
-		Notice: func(message string) error { return writeResult(a.errOut, clioutput.Line(message)) }}
+		Notice: func(notice clienttelemetry.Notice) error { return notice.Write(a.errOut) }}
 	if parsedCommand == "service serve" {
 		options, err := flags.Service.Serve.options()
 		if err != nil {

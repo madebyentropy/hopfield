@@ -21,6 +21,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
@@ -136,6 +137,7 @@ type Bound struct {
 	*boundState
 	streamCapacity      int
 	resources           ResourceLimits
+	diagnosticBudget    *operatorlog.Budget
 	audit               serviceaudit.Sink
 	peerSocket          *peer.Socket
 	connectivityOptions peer.ConnectivityOptions
@@ -195,7 +197,7 @@ func (p *Prepared) Activate(setup controlv1.ServiceRunSetup) (*Bound, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Bound{prepared: p, resources: resources, boundState: &boundState{connections: connections, active: make(map[net.Conn]*boundVisitor)}}, nil
+	return &Bound{prepared: p, resources: resources, diagnosticBudget: operatorlog.NewBudget(1.0/30, 1), boundState: &boundState{connections: connections, active: make(map[net.Conn]*boundVisitor)}}, nil
 }
 
 func (p *Prepared) connectionRef(assignment controlv1.ConnectionAssignment) tunnelv1.ServicePublisherConnectionRef {
@@ -567,11 +569,12 @@ func (c *Claimed) Serve(ctx context.Context) (result error) {
 			continue
 		}
 		if c.bound.prepared.managedProtocol == config.ProtocolHTTP && incoming.Header.PublicService != nil {
-			diagnostic := publicVisitorDiagnostic{started: time.Now(), step: "reserve", header: incoming.Header, transport: c.transport}
-			visitor, code := c.bound.reserveHTTP(incoming.Context(), c.ref, incoming.Stream(), incoming.Header)
+			diagnostic := publicVisitorDiagnostic{started: time.Now(), step: "reserve", header: incoming.Header, transport: c.transport, summaryBudget: c.bound.diagnosticBudget}
+			admission := context.WithValue(incoming.Context(), publicVisitorDiagnosticKey{}, &diagnostic)
+			visitor, code := c.bound.reserveHTTP(admission, c.ref, incoming.Stream(), incoming.Header)
 			if visitor == nil {
 				err := incoming.Reject(code)
-				diagnostic.finish(incoming.Context(), errors.Join(&tunnel.ProtocolError{Code: code}, err))
+				diagnostic.finish(admission, errors.Join(&tunnel.ProtocolError{Code: code}, err))
 				continue
 			}
 			diagnostic.step = "ack_relay"
@@ -848,6 +851,9 @@ func (b *Bound) checkVisitorSource(ctx context.Context, header tunnelv1.ServiceF
 func (b *Bound) forwardManaged(ctx context.Context, stream net.Conn, visitor servicestream.Authentication, authority string, finishDelivery func(error) error) error {
 	b.mu.Lock()
 	if b.closed || !b.drainUntil.IsZero() {
+		if !b.drainUntil.IsZero() {
+			recordHTTPRefusal(ctx, "draining", 0, 0)
+		}
 		b.mu.Unlock()
 		return ErrPrivateStream
 	}

@@ -48,6 +48,21 @@ type sectionBlock struct {
 	blocks []Block
 }
 
+type noticeBlock struct{ blocks []Block }
+
+// Notice separates a lifecycle notice from surrounding application output.
+func Notice(blocks ...Block) Block { return noticeBlock{blocks: blocks} }
+
+func (b noticeBlock) render(width int) []row {
+	result := []row{{}}
+	for _, block := range b.blocks {
+		for _, r := range block.render(max(1, width-2)) {
+			result = append(result, row{text: "  " + r.text})
+		}
+	}
+	return append(result, row{})
+}
+
 type commandError struct {
 	command string
 	err     error
@@ -290,11 +305,14 @@ func validateBlock(block Block) error {
 	if block == nil {
 		return errors.New("clioutput: nil block")
 	}
-	section, ok := block.(sectionBlock)
-	if !ok {
-		return nil
+	var children []Block
+	switch b := block.(type) {
+	case sectionBlock:
+		children = b.blocks
+	case noticeBlock:
+		children = b.blocks
 	}
-	for _, child := range section.blocks {
+	for _, child := range children {
 		if err := validateBlock(child); err != nil {
 			return err
 		}

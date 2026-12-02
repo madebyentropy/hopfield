@@ -56,12 +56,8 @@ func (c *Collector) observeActiveScopes() {
 	}
 }
 
-func (c *Collector) ensureNotice(ctx context.Context, mode string) bool {
-	message := "tnl sends a random installation ID, version, platform, and CI status to https://tnl.dev/api/telemetry/active on first use, limited to once daily per reporting context. Disable with `tnl telemetry off`."
-	if mode == "usage" {
-		message = "tnl sends installation-linked usage and connection results to https://tnl.dev/api/telemetry. Raw events expire after 90 days. Disable with `tnl telemetry off`."
-	}
-	return c.state.ShowTelemetryNotice(ctx, mode, func() error { return c.notice(message) }) == nil
+func (c *Collector) ensureNotice(ctx context.Context) bool {
+	return c.state.ShowTelemetryNotice(ctx, func() error { return c.notice(reportingNotice) }) == nil
 }
 
 func (c *Collector) sendActivity() {
@@ -88,7 +84,7 @@ func (c *Collector) sendActivityKind(kind api.ActivityServerKind, epoch int64) {
 	if err != nil || !p.Enabled || p.Epoch != epoch {
 		return
 	}
-	if !c.ensureNotice(call, "minimal") {
+	if !c.ensureNotice(call) {
 		return
 	}
 	claimed, err := c.state.ClaimTelemetryActivity(call, string(kind), c.metadata.Ci, c.now(), epoch)

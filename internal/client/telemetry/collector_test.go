@@ -29,7 +29,9 @@ func collectorForTest(t *testing.T, cfg Config) *Collector {
 	if cfg.ServerURL == "" {
 		cfg.ServerURL = naming.DefaultControlURL
 	}
-	cfg.Notice = func(string) error { return nil }
+	if cfg.Notice == nil {
+		cfg.Notice = func(Notice) error { return nil }
+	}
 	if cfg.Metadata == nil {
 		// usage fixtures select development explicitly, even on a CI runner.
 		cfg.Metadata = &api.Client{Version: "test", Os: "linux", Arch: "arm64"}

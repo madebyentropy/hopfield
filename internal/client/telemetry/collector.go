@@ -31,7 +31,7 @@ type Config struct {
 	ServerURL        string
 	MinimalOnly      bool
 	ActivityEndpoint string
-	Notice           func(string) error
+	Notice           func(Notice) error
 	Now              func() time.Time
 }
 
@@ -63,7 +63,7 @@ type Collector struct {
 	defaultServer    string
 	minimalOnly      bool
 	activityEndpoint string
-	notice           func(string) error
+	notice           func(Notice) error
 	now              func() time.Time
 	usageAllowed     atomic.Bool
 	boundKinds       atomic.Int32
@@ -145,10 +145,7 @@ func New(parent context.Context, cfg Config) (*Collector, error) {
 		cfg.Now = time.Now
 	}
 	if cfg.Notice == nil {
-		cfg.Notice = func(message string) error {
-			_, err := os.Stderr.WriteString(message + "\n")
-			return err
-		}
+		cfg.Notice = func(notice Notice) error { return notice.Write(os.Stderr) }
 	}
 	ctx, cancel := context.WithCancel(parent)
 	c := &Collector{state: state, client: cfg.Client, endpoint: cfg.Endpoint, metadata: metadata, ctx: ctx, cancel: cancel, queue: make(chan queuedEvent, 64), flush: make(chan chan struct{}, 1), done: make(chan struct{}), scopes: make(map[*Scope]struct{})}
@@ -374,7 +371,7 @@ func (c *Collector) store(event queuedEvent) {
 	}
 	call, stop := context.WithTimeout(c.ctx, RequestTimeout)
 	defer stop()
-	if !c.ensureNotice(call, "usage") {
+	if !c.ensureNotice(call) {
 		return
 	}
 	_ = c.state.QueueTelemetryEvent(call, event.id, event.data, event.epoch)
