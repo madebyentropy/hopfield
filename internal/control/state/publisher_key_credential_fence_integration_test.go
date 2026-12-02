@@ -180,11 +180,12 @@ func TestIntegrationPublisherKeyRotationWaitPreservesRollbackAndOriginalDeadline
 				}
 			}
 			err = awaitIntegrationResult(t, ctx, done)
-			expected := ErrPublisherIdentity
 			if completion == "cancel" {
-				expected = context.Canceled
-			}
-			if !failure.Only(err, expected) {
+				assertPublisherRevocationInterruption(t, err, context.Canceled)
+				if IsUnavailable(err) {
+					t.Fatal("rotation cancellation or cleanup failure became temporary overload", err)
+				}
+			} else if !failure.Only(err, ErrPublisherIdentity) {
 				t.Fatal("rotation discarded its original credential deadline or independent failure", err)
 			}
 			if snapshot() != before {
