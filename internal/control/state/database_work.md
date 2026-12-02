@@ -127,6 +127,24 @@ Publisher reports allow bounded late delivery after the run's historical
 authority; they do not extend serving authority. Keep observation time, receipt
 time, event identity, sender authority, and duplicate facts distinct.
 
+`IngestServiceRunObservationReports` commits several publisher reports for one
+saved owner in one transaction. It checks each sender, preserves each receipt
+time and input-order result, and combines at most 256 events and 256 KiB of
+encoded observations. Service owners come from saved state, not a caller's
+grouping hint. Run locks use run-ID order; final cursor publication follows
+report/event order. An invalid report, cancellation, expiry, or uncertain commit
+returns no partial counts. The function does not retry or split a failed batch.
+`PublisherObservationCommitError` distinguishes an attempted, possibly uncertain
+commit from a pre-commit rejection and retains the original cause.
+
+Each original request context participates in the combined attempt. One
+cancellation aborts that atomic transaction; the caller may separately schedule
+unaffected reports only after a known rollback. Delivery grace is checked again
+after final publication waits, before commit. The daemon does not yet call this
+operation: single-report HTTP writes and the default configuration are unchanged.
+This step shares connection acquisition, transaction boundaries, and final
+publication, but still issues an insert and authority reads for each report.
+
 ## deadlines and measurements
 
 State operations use the supplied context and authorization clock. API clients,

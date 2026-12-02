@@ -123,6 +123,11 @@ func testWorkPoolIsolation(t *testing.T, controls int, ordinary, runtime bool) {
 				OR has_function_privilege(current_user,'control.schedule_change_publication()','EXECUTE')`).Scan(&private); err != nil || private {
 				t.Fatal("runtime role retained private publication authority", private, err)
 			}
+			reports := []PublisherObservationReport{publisherAuditReport(t, f, now), publisherAuditReport(t, audited, now)}
+			results, err := caller.IngestServiceRunObservationReports(ctx, reports, now)
+			if err != nil || len(results) != 2 || results[0].Accepted != 1 || results[1].Accepted != 1 {
+				t.Fatal("runtime role could not commit combined publisher reports", results, err)
+			}
 		}
 		if *workflowPooler && !runtime {
 			settings := caller.poolerDiagnostics(ctx)
