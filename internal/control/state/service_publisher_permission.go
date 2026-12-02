@@ -26,6 +26,16 @@ func servicePublisherSelectionMatches(p PublisherIdentity, service string) bool 
 // exact grants retain their existing retired-key recovery rules; a registered
 // credential and namespace allocator must still have their current signing key.
 func publisherServicePermission(ctx context.Context, tx pgx.Tx, publisher, grant, key, service string, now time.Time) (pgtype.Timestamptz, error) {
+	clock := newAuthorizationClock(now)
+	if err := lockPublisherCredential(ctx, tx, publisher, grant, key); err != nil {
+		return pgtype.Timestamptz{}, publisherLookupError(err, ErrServiceAccess)
+	}
+	return publisherServicePermissionSnapshot(ctx, tx, publisher, grant, key, service, clock.current())
+}
+
+// preparation reads its initial budget before selecting an existing run. it
+// repeats the fenced decision after taking that run, never credential -> run.
+func publisherServicePermissionSnapshot(ctx context.Context, tx pgx.Tx, publisher, grant, key, service string, now time.Time) (pgtype.Timestamptz, error) {
 	var until pgtype.Timestamptz
 	err := tx.QueryRow(ctx, `SELECT permission.expires_at
 		FROM control.publisher_service_permission($1,$2,$4,$5) permission

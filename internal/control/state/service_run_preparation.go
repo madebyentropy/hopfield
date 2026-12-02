@@ -170,7 +170,7 @@ func (d *Database) prepareServiceRun(ctx context.Context, serviceID string, p Pu
 	if keyRecord.RetiredAt.Valid || len(keyRecord.PublicKey) != ed25519.PublicKeySize {
 		return result, ErrServiceAccess
 	}
-	permission, err := publisherServicePermission(ctx, tx, p.ID, p.GrantID, p.KeyID, serviceID, clock.current())
+	permission, err := publisherServicePermissionSnapshot(ctx, tx, p.ID, p.GrantID, p.KeyID, serviceID, clock.current())
 	if err != nil {
 		return result, err
 	}
@@ -216,6 +216,9 @@ func (d *Database) prepareServiceRun(ctx context.Context, serviceID string, p Pu
 			return result, err
 		}
 		if _, err = serviceRunPublisherPermission(ctx, tx, run, clock.current()); err != nil {
+			return ServiceRunPreparation{}, err
+		}
+		if err = requireCurrentPublisherKey(ctx, tx, p.ID, p.KeyID); err != nil {
 			return ServiceRunPreparation{}, err
 		}
 		if !result.ExpiresAt.After(clock.current()) {
@@ -361,6 +364,9 @@ func (d *Database) prepareServiceRun(ctx context.Context, serviceID string, p Pu
 		return ServiceRunPreparation{}, err
 	}
 	if _, err = serviceRunPublisherPermission(ctx, tx, run, clock.current()); err != nil {
+		return ServiceRunPreparation{}, err
+	}
+	if err = requireCurrentPublisherKey(ctx, tx, p.ID, p.KeyID); err != nil {
 		return ServiceRunPreparation{}, err
 	}
 	if err = d.guestServiceSource(ctx, q, run.GuestID.String, publisherRequestSource(ctx), clock.current()); err != nil {

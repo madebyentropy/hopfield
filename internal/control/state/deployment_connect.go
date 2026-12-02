@@ -68,7 +68,12 @@ func (d *Database) SelectDeploymentServiceRun(ctx context.Context, team, project
 // callers hold the service/team admission guard. the same current selection is
 // used for issuance, retained connector owners and publisher policy snapshots.
 func deploymentConnectAuthority(ctx context.Context, tx pgx.Tx, grant, key, service string, now time.Time) (facts deploymentConnectFacts, err error) {
-	err = tx.QueryRow(ctx, `SELECT public_key,expires_at,revision FROM control.deployment_connect_authority($1,$2,$3,$4)`, grant, key, service, now).Scan(&facts.PublicKey, &facts.ExpiresAt, &facts.Revision)
+	clock := newAuthorizationClock(now)
+	if err = lockRegisteredCredential(ctx, tx, grant, key); err != nil {
+		return facts, publisherLookupError(err, ErrVisitorPermission)
+	}
+	err = tx.QueryRow(ctx, `SELECT public_key,expires_at,revision FROM control.deployment_connect_authority($1,$2,$3,$4)`, grant, key, service, clock.current()).Scan(&facts.PublicKey, &facts.ExpiresAt, &facts.Revision)
+	facts.ExpiresAt = minTime(facts.ExpiresAt, now.Add(90*time.Second))
 	return facts, publisherLookupError(err, ErrVisitorPermission)
 }
 
@@ -85,12 +90,15 @@ func (d *Database) lockRegisteredVisitorAuthority(ctx context.Context, tx pgx.Tx
 	if !ok || permission.Scope.Kind != visitorscope.Service {
 		return ErrVisitorPermission
 	}
-	identity, err := d.authenticatePublisherAccess(ctx, controlstatedb.New(tx), registered.Credential, "", clock.current(), true)
+	identity, err := d.authenticatePublisherAccess(ctx, controlstatedb.New(tx), registered.Credential, "", clock.current(), false)
 	if err != nil {
 		return err
 	}
 	if identity.GrantID != subject.GrantID || identity.KeyID != subject.KeyID || identity.Scope.Kind != DeploymentCredentialGrant {
 		return ErrVisitorPermission
+	}
+	if err = lockPublisherCredential(ctx, tx, identity.ID, subject.GrantID, subject.KeyID); err != nil {
+		return publisherLookupError(err, ErrVisitorPermission)
 	}
 	var public []byte
 	if err = tx.QueryRow(ctx, `SELECT public_key FROM control.publisher_identity_keys WHERE id=$1 AND publisher_identity_id=$2 AND retired_at IS NULL FOR SHARE`, subject.KeyID, identity.ID).Scan(&public); err != nil {

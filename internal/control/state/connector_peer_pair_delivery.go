@@ -71,6 +71,9 @@ func (d *Database) connectorPeerPairDelivery(ctx context.Context, serviceID, run
 	if _, err = readLockedVisitorResource(ctx, tx, visitorscope.Scope{Kind: visitorscope.Service, ID: serviceID}, clock.current()); err != nil {
 		return result, err
 	}
+	if err = lockConnectorPairCredential(ctx, tx, pairID); err != nil {
+		return result, publisherLookupError(err, ErrServiceAccess)
+	}
 	pair, err := q.LockConnectorPeerPairForLegClaim(ctx, pairID)
 	if err != nil {
 		return result, publisherLookupError(err, ErrServiceAccess)
