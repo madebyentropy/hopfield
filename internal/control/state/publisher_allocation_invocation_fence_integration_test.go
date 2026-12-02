@@ -47,14 +47,16 @@ func TestIntegrationPublisherAllocationInvocationFenceKeepsSiblingRenewal(t *tes
 			done <- err
 		})
 	}
-	pid := waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
+	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
 	progress := make(chan error, 1)
 	workers.Go(func() {
 		_, err := d.HeartbeatServiceRun(ctx, f.service.ID, f.run.RunID, f.run.Token, f.now.Add(time.Second), ServiceRunHealth{Healthy: true, StreamCapacity: 64})
 		progress <- err
 	})
-	if blocked := observePublisherVisitorPolicyProgress(t, ctx, d, pid, progress); blocked != "" {
-		t.Fatal("an exact allocation retry queued another publisher", blocked)
+	// another exact retry may queue behind the first waiter. require this
+	// renewal to finish while the invocation gate is still held.
+	if err := awaitIntegrationResult(t, ctx, progress); err != nil {
+		t.Fatal("an exact allocation retry prevented another publisher's renewal", err)
 	}
 	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
@@ -82,7 +84,7 @@ func TestIntegrationPublisherAllocationInvocationFenceKeepsSiblingRenewal(t *tes
 	}
 	deleted := make(chan error, 1)
 	workers.Go(func() { deleted <- d.DeletePublisherService(ctx, publisher, first.ID, f.now) })
-	pid = waitForPostgresBlock(t, ctx, d, int32(deletion.Conn().PgConn().PID()), deleted)
+	pid := waitForPostgresBlock(t, ctx, d, int32(deletion.Conn().PgConn().PID()), deleted)
 	progress = make(chan error, 1)
 	workers.Go(func() {
 		_, err := d.HeartbeatServiceRun(ctx, f.service.ID, f.run.RunID, f.run.Token, f.now.Add(2*time.Second), ServiceRunHealth{Healthy: true, StreamCapacity: 64})

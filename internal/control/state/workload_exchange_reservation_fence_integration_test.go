@@ -5,8 +5,6 @@ import (
 	"crypto/ed25519"
 	"testing"
 	"time"
-
-	"github.com/madebyentropy/tnl/internal/failure"
 )
 
 func TestIntegrationWorkloadExchangeSessionWaitAllowsIndependentRenewal(t *testing.T) {
@@ -40,9 +38,7 @@ func TestIntegrationWorkloadExchangeSessionWaitAllowsIndependentRenewal(t *testi
 		t.Fatal("one exchange's exact session wait queued another job", blocked)
 	}
 	stop()
-	if err := awaitIntegrationResult(t, ctx, done); !failure.Only(err, context.Canceled) {
-		t.Fatal("canceled exchange lost its interruption or cleanup failure", err)
-	}
+	assertPublisherRevocationInterruption(t, awaitIntegrationResult(t, ctx, done), context.Canceled)
 	if err := gate.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -84,14 +80,16 @@ func TestIntegrationWorkloadExchangeMissingNonceReservationIsExact(t *testing.T)
 			done <- err
 		})
 	}
-	pid := waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
+	waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
 	progress := make(chan error, 1)
 	workers.Go(func() {
 		_, err := d.RenewWorkloadSession(ctx, independent.ID, independent.Credential, signWorkloadRenewal(independent, key), now.Add(31*time.Second))
 		progress <- err
 	})
-	if blocked := observePublisherVisitorPolicyProgress(t, ctx, d, pid, progress); blocked != "" {
-		t.Fatal("missing execution reservation queued an independent job", blocked)
+	// duplicate exchanges may queue behind each other. only completion of
+	// this renewal, with both reservation gates still held, proves progress.
+	if err := awaitIntegrationResult(t, ctx, progress); err != nil {
+		t.Fatal("missing execution reservation prevented an independent renewal", err)
 	}
 	if err := gate.Commit(ctx); err != nil {
 		t.Fatal(err)
