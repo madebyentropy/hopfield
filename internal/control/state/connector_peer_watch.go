@@ -133,18 +133,33 @@ func classifyPublisherWatchError(err error) error {
 
 func (d *Database) authorizeConnectorPeerWatch(ctx context.Context, begin func(context.Context, pgx.TxOptions) (pgx.Tx, error), serviceID, runID string, number int64, token string, now time.Time) (retErr error) {
 	clock := newAuthorizationClock(now)
+	digest, err := serviceRunCredentialDigest(runID, token)
+	if err != nil {
+		return err
+	}
 	tx, err := begin(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead})
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "authorize connector peer watch", &retErr)()
-	reader := &watchAuthorizationReader{Tx: tx, activity: d.activity, serviceID: serviceID, pending: true}
-	run, err := d.serviceRunObservationAuthorization(ctx, tx, controlstatedb.New(reader), serviceID, runID, token, clock)
+	reader := &watchAuthorizationReader{Tx: tx, activity: d.activity, serviceID: serviceID, runID: runID, pending: true}
+	q := controlstatedb.New(reader)
+	run, err := q.ObserveServiceRun(ctx, controlstatedb.ObserveServiceRunParams{ID: runID, ServiceID: serviceID})
 	if err != nil {
 		return err
 	}
 	if run.RunNumber != number {
 		return ErrServiceAccess
+	}
+	if err := validateServiceRunCredential(serviceID, runID, run, digest, clock); err != nil {
+		return err
+	}
+	permission, err := serviceRunPublisherPermissionSnapshot(ctx, tx, run, clock.current())
+	if err != nil {
+		return err
+	}
+	if _, err := d.validateServiceRunPermission(ctx, q, run, permission, clock); err != nil {
+		return err
 	}
 	return tx.Commit(ctx)
 }

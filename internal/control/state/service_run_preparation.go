@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
@@ -462,18 +463,29 @@ func serviceRunCredentialDigest(runID, token string) (credentials.SecretHash, er
 }
 
 func (d *Database) validateServiceRunAuthorization(ctx context.Context, tx pgx.Tx, q *controlstatedb.Queries, serviceID, runID string, run controlstatedb.ControlServiceRun, digest credentials.SecretHash, clock authorizationClock) (controlstatedb.ControlServiceRun, error) {
-	binding, err := checkedServiceRunBinding(serviceID, runID, run.RunNumber)
-	if err != nil || !binding.matches(run) {
-		return run, ErrServiceAccess
-	}
-	if !activeServiceRun(run, clock.current()) || !bytes.Equal(digest[:], run.RunTokenDigest) {
-		return run, ErrServiceAccess
+	if err := validateServiceRunCredential(serviceID, runID, run, digest, clock); err != nil {
+		return run, err
 	}
 	permission, err := serviceRunPublisherPermission(ctx, tx, run, clock.current())
 	if err != nil {
 		return run, err
 	}
-	if err = d.guestServiceSource(ctx, q, run.GuestID.String, publisherRequestSource(ctx), clock.current()); err != nil {
+	return d.validateServiceRunPermission(ctx, q, run, permission, clock)
+}
+
+func validateServiceRunCredential(serviceID, runID string, run controlstatedb.ControlServiceRun, digest credentials.SecretHash, clock authorizationClock) error {
+	binding, err := checkedServiceRunBinding(serviceID, runID, run.RunNumber)
+	if err != nil || !binding.matches(run) {
+		return ErrServiceAccess
+	}
+	if !activeServiceRun(run, clock.current()) || !bytes.Equal(digest[:], run.RunTokenDigest) {
+		return ErrServiceAccess
+	}
+	return nil
+}
+
+func (d *Database) validateServiceRunPermission(ctx context.Context, q *controlstatedb.Queries, run controlstatedb.ControlServiceRun, permission pgtype.Timestamptz, clock authorizationClock) (controlstatedb.ControlServiceRun, error) {
+	if err := d.guestServiceSource(ctx, q, run.GuestID.String, publisherRequestSource(ctx), clock.current()); err != nil {
 		return run, err
 	}
 	if !activeServiceRun(run, clock.current()) || permission.Valid && !permission.Time.After(clock.current()) {
