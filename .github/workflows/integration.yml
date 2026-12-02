@@ -15,7 +15,7 @@ concurrency:
 jobs:
   postgres:
     name: PostgreSQL (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.suite == 'runtime:shard' && 16 || matrix.suite == 'runtime:workload' && 14 || 12 }}
     strategy:
       fail-fast: false
@@ -114,7 +114,7 @@ jobs:
 
   clients:
     name: Clients (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -156,7 +156,7 @@ jobs:
           pnpm: true
 
       - name: Install native client fixtures
-        if: matrix.suite == 'cli:shard' || matrix.suite == 'sshd' || matrix.suite == 'deployment-database'
+        if: runner.environment == 'github-hosted' && (matrix.suite == 'cli:shard' || matrix.suite == 'sshd' || matrix.suite == 'deployment-database')
         timeout-minutes: 3
         env:
           TEST_SUITE: ${{ matrix.suite }}
@@ -190,7 +190,7 @@ jobs:
 
   binary:
     name: Binary (${{ matrix.suite }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -198,7 +198,7 @@ jobs:
         suite: [owner-lifecycle, binary, "cli:contract"]
     steps:
       - name: Install completion shells
-        if: matrix.suite == 'cli:contract'
+        if: runner.environment == 'github-hosted' && matrix.suite == 'cli:contract'
         run: sudo apt-get update && sudo apt-get install --yes --no-install-recommends bash-completion zsh fish
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,6 +213,7 @@ jobs:
           pnpm: true
 
       - name: Allow local DNS and HTTPS test listeners
+        if: runner.environment == 'github-hosted'
         run: sudo sysctl --write net.ipv4.ip_unprivileged_port_start=53
 
       - name: Verify binary boundary
@@ -222,7 +223,7 @@ jobs:
 
   compose:
     name: Compose publisher integration
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -243,7 +244,7 @@ jobs:
 
   dns:
     name: DNS integration
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -263,7 +264,7 @@ jobs:
     name: Go integration
     if: always()
     needs: [postgres, clients, binary, compose, dns]
-    runs-on: ubuntu-latest
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions: {}
     steps:

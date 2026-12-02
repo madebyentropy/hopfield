@@ -2,6 +2,9 @@ version: "3"
 
 # included tasks inherit the repository root as their working directory.
 includes:
+  ci:
+    taskfile: ./tasks/ci.yml
+    dir: "{{.ROOT_DIR}}"
   local:
     taskfile: ./tasks/local.yml
     dir: "{{.ROOT_DIR}}"

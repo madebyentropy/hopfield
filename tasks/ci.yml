@@ -1,0 +1,14 @@
+version: "3"
+
+tasks:
+  test:
+    desc: Check CI runner routing and protected hosted jobs
+    cmds:
+      - pnpm exec vitest run scripts/test/ci-runners.test.ts
+      - task: :workflows:lint
+
+  test:firewall:
+    desc: Test CI firewall in a disposable privileged network fixture (opt-in)
+    cmds:
+      - docker build --tag tnl-ci-firewall-test:local --file development/ci/test.Dockerfile development/ci
+      - docker run --rm --network none --sysctl net.ipv4.ip_forward=1 --cap-add NET_ADMIN --cap-add SYS_ADMIN --security-opt seccomp=unconfined --security-opt apparmor=unconfined tnl-ci-firewall-test:local --tnl-test-tier=integration

@@ -28,6 +28,10 @@ mise exec -- task py:check
 mise exec -- task connect:check
 ```
 
+For CI runner routing, use `mise exec -- task ci:test`. The opt-in
+`mise exec -- task ci:test:firewall` checks host network isolation in a disposable
+Docker container with network-administration privileges and no external network.
+
 For one Go package or test:
 
 ```sh

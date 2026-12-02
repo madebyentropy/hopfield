@@ -1,0 +1,51 @@
+# only replace these two owned tables; never flush the host ruleset.
+add table bridge tnl_ci
+flush table bridge tnl_ci
+table bridge tnl_ci {
+    chain guest_frames {
+        type filter hook prerouting priority -310; policy accept;
+        iifname "tnlici0" ether saddr != 52:54:00:74:6e:6c counter drop
+        iifname "tnlici0" ether type ip6 counter drop
+        iifname "tnlici0" ether type ip ip saddr != 10.231.0.2 counter drop
+        iifname "tnlici0" ether type arp arp saddr ip != 10.231.0.2 counter drop
+        iifname "tnlici0" ether type arp arp daddr ip != 10.231.0.1 counter drop
+        iifname "tnlici0" ether type != { ip, arp } counter drop
+    }
+    chain no_peers {
+        type filter hook forward priority -310; policy accept;
+        iifname "tnlici0" counter drop
+    }
+}
+
+add table inet tnl_ci
+flush table inet tnl_ci
+table inet tnl_ci {
+    set blocked_ipv4 {
+        type ipv4_addr; flags interval;
+        elements = {
+            0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8,
+            169.254.0.0/16, 172.16.0.0/12, 192.0.0.0/24,
+            192.168.0.0/16, 198.18.0.0/15, 224.0.0.0/4, 240.0.0.0/4,
+            @WAN_IPV4@
+        }
+    }
+    chain before_nat {
+        type filter hook prerouting priority -310; policy accept;
+        iifname "virbr-tnl-ci" meta nfproto ipv6 counter drop
+        iifname "virbr-tnl-ci" ip saddr != 10.231.0.2 counter drop
+        iifname "virbr-tnl-ci" fib daddr type local counter drop
+        iifname "virbr-tnl-ci" ip daddr @blocked_ipv4 counter drop
+    }
+    chain host_input {
+        type filter hook input priority -200; policy accept;
+        iifname "virbr-tnl-ci" counter drop
+    }
+    chain routed {
+        type filter hook forward priority -200; policy accept;
+        iifname "virbr-tnl-ci" meta nfproto ipv6 counter drop
+        iifname "virbr-tnl-ci" ip daddr @blocked_ipv4 counter drop
+        iifname "virbr-tnl-ci" oifname != "@UPLINK@" counter drop
+        oifname "virbr-tnl-ci" ct state established,related return
+        oifname "virbr-tnl-ci" counter drop
+    }
+}
