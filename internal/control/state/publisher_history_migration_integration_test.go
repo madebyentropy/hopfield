@@ -188,6 +188,42 @@ func TestIntegrationPublisherHistoryMigrationRecoversPartialBuild(t *testing.T) 
 	}
 }
 
+func TestIntegrationPublisherHistoryMigrationCancellationDuringBuild(t *testing.T) {
+	owner, directURL, _, previous := publisherHistoryMigrationFixture(t, 10)
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	workers := newIntegrationWorkers(t, cancel)
+	defer workers.stop()
+	held, err := previous.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rollbackTestTransaction(t, held)
+	if _, err := held.Exec(ctx, `LOCK TABLE control.publisher_identity_keys IN ROW EXCLUSIVE MODE`); err != nil {
+		t.Fatal(err)
+	}
+	calling, stop := context.WithCancel(ctx)
+	defer stop()
+	done := make(chan error, 1)
+	workers.Go(func() { done <- Migrate(calling, directURL) })
+	waitForMigrationQuery(t, ctx, owner, "CREATE INDEX CONCURRENTLY publisher_identity_keys_public_key_lookup%", done)
+	stop()
+	if err := awaitIntegrationResult(t, ctx, done); !errors.Is(err, context.Canceled) {
+		t.Fatal("index build lost its caller's cancellation", err)
+	}
+	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 10 {
+		t.Fatal("canceled build advanced the applied schema", version, err)
+	}
+	checkPreviousPublisherHistoryLookups(t, previous)
+	if err := held.Commit(ctx); err != nil {
+		t.Fatal("canceled build broke the existing writer", err)
+	}
+	if err := Migrate(ctx, directURL); err != nil {
+		t.Fatal("canceled build leaked its session guard or partial index", err)
+	}
+	assertPublisherHistoryIndexes(t, previous)
+}
+
 func publisherHistoryMigrationFixture(t *testing.T, version int64) (*sql.DB, string, string, *pgxpool.Pool) {
 	t.Helper()
 	ctx := t.Context()
