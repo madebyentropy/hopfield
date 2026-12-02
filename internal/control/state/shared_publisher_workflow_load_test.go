@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"net/url"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -217,25 +218,32 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	if options.pooled {
 		servingURL = testutil.PooledPostgresDatabaseURL(t, servingURL)
 	}
+	serving, err := url.Parse(servingURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := serving.Query()
+	params.Set("pool_max_conns", fmt.Sprint(poolConns))
+	serving.RawQuery = params.Encode()
 	controls := make([]*Database, controlCount)
 	traces := make([]*mixedWorkflowTracer, controlCount)
 	for index := range controls {
-		control, err := (PoolConfig{URL: servingURL, DisablePreparedStatements: options.ordinary}).
+		control, err := (PoolConfig{
+			URL: serving.String(), DisablePreparedStatements: options.ordinary,
+			PublicationAdmission: PublicationAdmissionConfig{Active: 6, Outstanding: 512},
+		}).
 			Open(t.Context(), testStorageKey, "", d.managedURLMode)
 		if err != nil {
 			t.Fatal(err)
 		}
 		t.Cleanup(control.Close)
 		config := control.pool.Config()
-		if config.MaxConns != 8 {
-			t.Fatal("mixed workflow requires eight-connection serving pools")
+		if config.MaxConns != int32(poolConns) {
+			t.Fatal("mixed workflow did not open the selected connection capacity")
 		}
 		if control.publicationAdmission.concurrency != 6 || control.publicationAdmission.capacity != 512 {
 			t.Fatal("mixed workflow requires fixed six-call admission and 512 outstanding calls per control")
 		}
-		// vary connection capacity without increasing admitted work or backlog.
-		// normal Open keeps its existing eight-connection admission budget.
-		config.MaxConns = int32(poolConns)
 		// retain Open's initialized activity, admission, connection hooks and
 		// storage state; replace only the idle pool to instrument its queries.
 		trace := &mixedWorkflowTracer{queryDelayTracer: &queryDelayTracer{

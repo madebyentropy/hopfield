@@ -27,6 +27,37 @@ func TestPublicationAdmissionBounds(t *testing.T) {
 	}
 }
 
+func TestPublicationAdmissionConfiguration(t *testing.T) {
+	for _, connections := range []int32{8, 16, 32} {
+		limits := PublicationAdmissionConfig{Active: 6, Outstanding: 512}
+		a, err := limits.admission(connections)
+		if err != nil || a.concurrency != 6 || a.capacity != 512 {
+			t.Fatal("connection capacity changed explicit work limits", connections, a, err)
+		}
+		defaults, err := (PublicationAdmissionConfig{}).admission(connections)
+		if err != nil || defaults.concurrency != int(connections)-2 || defaults.capacity != int(connections)*64 {
+			t.Fatal("omitted limits changed existing pool-derived behavior", connections, defaults, err)
+		}
+	}
+	for _, limits := range []PublicationAdmissionConfig{
+		{Active: -1, Outstanding: 512},
+		{Active: 0, Outstanding: 512},
+		{Active: 6, Outstanding: 0},
+		{Active: 6, Outstanding: 5},
+		{Active: 7, Outstanding: 512},
+	} {
+		if a, err := limits.admission(8); err == nil || a != nil {
+			t.Fatal("invalid admission limits were accepted", limits, a, err)
+		}
+	}
+	for _, connections := range []int32{1, 2, 3} {
+		a, err := (PublicationAdmissionConfig{Active: 1, Outstanding: 1}).admission(connections)
+		if err != nil || a.concurrency != 1 || a.capacity != 1 {
+			t.Fatal("small pool could not retain one active call", connections, a, err)
+		}
+	}
+}
+
 func TestPublicationAdmissionKeyOrderAndIndependentProgress(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newPublicationAdmission(4)

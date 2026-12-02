@@ -195,6 +195,7 @@ func Migrate(ctx context.Context, directURL string) (retErr error) {
 type PoolConfig struct {
 	URL                       string
 	DisablePreparedStatements bool
+	PublicationAdmission      PublicationAdmissionConfig
 }
 
 // Open uses the default serving pool with prepared statements.
@@ -215,6 +216,10 @@ func (p PoolConfig) Open(ctx context.Context, currentStorageKey, previousStorage
 	if err != nil {
 		return nil, fmt.Errorf("controlstate: open: %w", err)
 	}
+	admission, err := p.PublicationAdmission.admission(config.MaxConns)
+	if err != nil {
+		return nil, err
+	}
 	activity := new(queryActivity)
 	connections := new(connectionActivity)
 	config.ConnConfig.Tracer = &connectionTracer{connections: connections, purpose: requestPoolConnection, queries: activity}
@@ -233,7 +238,7 @@ func (p PoolConfig) Open(ctx context.Context, currentStorageKey, previousStorage
 	}
 	database := &Database{
 		pool: pool, storageKey: keyring, managedURLMode: mode, activity: activity, connections: connections,
-		publicationAdmission: newPublicationAdmission(config.MaxConns),
+		publicationAdmission: admission,
 	}
 	var missingGuestKey bool
 	if err := pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.guest_trials
