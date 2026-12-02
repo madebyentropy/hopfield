@@ -18,6 +18,12 @@ func Payload(size int) []byte {
 }
 
 func Origin(size int) http.Handler {
+	return OriginWithHeldInterval(size, 100*time.Millisecond)
+}
+
+// OriginWithHeldInterval sends one initial tick, then either remains idle
+// (interval zero) or emits ticks at the selected cadence.
+func OriginWithHeldInterval(size int, interval time.Duration) http.Handler {
 	body := Payload(size)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-TNL-Bench-Host", r.Host)
@@ -31,8 +37,12 @@ func Origin(size int) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		controller := http.NewResponseController(w)
-		ticker := time.NewTicker(100 * time.Millisecond)
-		defer ticker.Stop()
+		var ticks <-chan time.Time
+		if interval > 0 {
+			ticker := time.NewTicker(interval)
+			defer ticker.Stop()
+			ticks = ticker.C
+		}
 		for {
 			if _, err := io.WriteString(w, "tick\n"); err != nil {
 				return
@@ -43,7 +53,7 @@ func Origin(size int) http.Handler {
 			select {
 			case <-r.Context().Done():
 				return
-			case <-ticker.C:
+			case <-ticks:
 			}
 		}
 	})

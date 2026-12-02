@@ -18,6 +18,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
 
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/ingress"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/policy/controloutage"
 	"github.com/madebyentropy/tnl/internal/transport/muxsession"
@@ -32,6 +33,7 @@ type integrationProcessOptions struct {
 	acmeHTTPClient           *http.Client
 	serviceHTTPClient        *http.Client
 	relayClientTLS           *tls.Config
+	ingressForwarderOptions  func(*ingress.ForwarderConfig)
 	dns                      dnsBackend
 	listeners                runtimeListeners
 	owner                    *runtimeTopology
@@ -194,6 +196,7 @@ func startIntegrationProcessWithOptions(t *testing.T, cfg daemonconfig.Config, o
 		err := serveRuntime(ctx, cfg, runtimeOptions{
 			acmeHTTPClient: options.acmeHTTPClient, serviceHTTPClient: options.serviceHTTPClient,
 			relayClientTLS: options.relayClientTLS, dns: options.dns, listeners: options.listeners,
+			ingressForwarderOptions:  options.ingressForwarderOptions,
 			observeOperationalReport: options.observeOperationalReport,
 		})
 		process.mu.Lock()

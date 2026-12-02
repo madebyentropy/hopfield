@@ -6,7 +6,7 @@ import (
 )
 
 func (r *VisitorResult) Merge(other VisitorResult) error {
-	for _, count := range []int{other.Scheduled, other.Started, other.Completed, other.Successes, other.Failures, other.Timeouts, other.Missed, other.QueueExpired, other.Workers, other.QueueSlots, other.Rate} {
+	for _, count := range []int{other.Scheduled, other.Started, other.Completed, other.Successes, other.Failures, other.Timeouts, other.Missed, other.QueueExpired, other.Workers, other.QueueSlots, other.Rate, other.NewConnections, other.ReusedConnections} {
 		if count < 0 {
 			return errors.New("negative visitor count")
 		}
@@ -42,6 +42,8 @@ func (r *VisitorResult) Merge(other VisitorResult) error {
 	staged.Missed += other.Missed
 	staged.QueueExpired += other.QueueExpired
 	staged.Bytes += other.Bytes
+	staged.NewConnections += other.NewConnections
+	staged.ReusedConnections += other.ReusedConnections
 	for _, sample := range other.FailuresSample {
 		if len(staged.FailuresSample) < 8 {
 			staged.FailuresSample = append(staged.FailuresSample, sample)

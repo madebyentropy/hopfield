@@ -63,6 +63,7 @@ func TestLoadSeparatedRuntime(t *testing.T) {
 	}
 	routes, rate, duration := separatedLoadParameters(t)
 	recordSeparatedAdmission(t, nil)
+	recordSeparatedExperiment(t)
 	token, err := os.ReadFile("/load/coordinator-token")
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +78,7 @@ func TestLoadSeparatedRuntime(t *testing.T) {
 	t.Cleanup(func() { _ = server.Close(); <-serverDone })
 	separatedWrite(t, "coordinator.ready", true)
 	database := inspectStandaloneTestDatabase(t, testutil.PostgresURL(t))
-	t.Logf("separated_load routes=%d rps=%d held=%d held_warmup=%s held_measure=%s sources=%d workers=%d queue=%d payload=32768 phase_duration=%s", routes, rate, *runtimeLoadHeldStreams, *runtimeLoadHeldWarmup, *runtimeLoadHeldMeasure, len(separatedNames("visitors")), *runtimeLoadWorkers, *runtimeLoadQueue, duration)
+	t.Logf("separated_load routes=%d rps=%d held=%d held_warmup=%s held_measure=%s sources=%d workers=%d queue=%d payload=%d phase_duration=%s", routes, rate, *runtimeLoadHeldStreams, *runtimeLoadHeldWarmup, *runtimeLoadHeldMeasure, len(separatedNames("visitors")), *runtimeLoadWorkers, *runtimeLoadQueue, *runtimeLoadResponseBytes, duration)
 	defer func() {
 		if !t.Failed() {
 			return
@@ -175,6 +176,7 @@ func TestLoadSeparatedRuntime(t *testing.T) {
 
 func separatedLoadParameters(t *testing.T) (int, int, time.Duration) {
 	t.Helper()
+	validateSeparatedExperiment(t)
 	if *runtimeLoadWorkload == "postgres" {
 		if !slices.Contains([]string{"off", "metrics", "cpu", "contention", "trace"}, *postgresLoadDiagnostics) || *postgresLoadDiagnostics != "off" && *runtimeLoadDuration <= publisherDiagnosticGuard {
 			t.Fatal("invalid PostgreSQL diagnostics mode or duration")
@@ -215,8 +217,8 @@ func separatedLoadParameters(t *testing.T) (int, int, time.Duration) {
 	if *runtimeLoadCertificateWorkers < 1 {
 		t.Fatal("service certificate workers must be positive")
 	}
-	if rate < 4 || rate > 2000 {
-		t.Fatal("separated runtime load requests per second must be between 4 and 2000")
+	if (rate < 4 && !(rate == 0 && *runtimeLoadCapacityOnly)) || rate > 2000 {
+		t.Fatal("separated runtime load requests per second must be between 4 and 2000, or zero in capacity-only mode")
 	}
 	maxDuration := 2 * time.Minute
 	if *runtimeLoadCapacityOnly {

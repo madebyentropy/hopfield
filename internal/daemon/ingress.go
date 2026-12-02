@@ -252,13 +252,17 @@ func (d *daemon) startIngressRuntime(
 		forwardingTLS = forwardingTLS.Clone()
 		forwardingTLS.MinVersion = tls.VersionTLS13
 	}
-	forwarder, err := ingress.NewForwarder(ingress.ForwarderConfig{
+	forwarderConfig := ingress.ForwarderConfig{
 		Context:   ctx,
 		TLSConfig: forwardingTLS, ClusterSecret: runtimeConfig.clusterSecret, Observer: metrics,
 		OnSessionClosed: func(relayServiceID, relayID, origin string, cause error) {
 			logOperationalError(ctx, "close ingress relay session", failure.ServerConnectionFailed, cause)
 		},
-	})
+	}
+	if d.ingressForwarderOptions != nil {
+		d.ingressForwarderOptions(&forwarderConfig)
+	}
+	forwarder, err := ingress.NewForwarder(forwarderConfig)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -15,7 +16,7 @@ import (
 )
 
 func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
-	for _, variant := range []string{"quic", "quic_after_fallback", "blocked_udp", "denied"} {
+	for _, variant := range []string{"quic", "quic_after_fallback", "blocked_udp", "denied", "forced_quic", "forced_wss", "both_disabled"} {
 		t.Run(variant, func(t *testing.T) {
 			material := newForwardingTestMaterial(t)
 			tcp, packet, err := transporttest.ListenTCPUDP()
@@ -24,10 +25,11 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			}
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			var workers sync.WaitGroup
+			var tcpAccepts atomic.Int64
 			accepted := make(chan string, 2)
 			fallbackStarted, selected := make(chan struct{}), make(chan struct{})
 			startFallback := sync.OnceFunc(func() { close(fallbackStarted) })
-			wantQUIC := variant == "quic" || variant == "quic_after_fallback"
+			wantQUIC := variant == "quic" || variant == "quic_after_fallback" || variant == "forced_quic"
 			serverTLS := &tls.Config{Certificates: []tls.Certificate{material.relay}}
 			handle := func(transport muxsession.Session, name string) {
 				defer transport.Close()
@@ -77,6 +79,7 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 						return
 					}
 					startFallback()
+					tcpAccepts.Add(1)
 					workers.Go(func() {
 						stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
 						defer stop()
@@ -102,7 +105,17 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			if variant == "denied" {
 				secret = "wrong-secret"
 			}
-			forwarder, err := NewForwarder(ForwarderConfig{Context: ctx, TLSConfig: &tls.Config{RootCAs: material.roots}, ClusterSecret: secret})
+			var transportObservations []tunnel.Transport
+			config := ForwarderConfig{Context: ctx, TLSConfig: &tls.Config{RootCAs: material.roots}, ClusterSecret: secret,
+				DisableWebSocket: variant == "forced_quic" || variant == "both_disabled",
+				OnTransportSelected: func(_, _ string, transport tunnel.Transport) {
+					transportObservations = append(transportObservations, transport)
+				},
+			}
+			if variant == "forced_wss" || variant == "both_disabled" {
+				config.QUIC = muxsession.DisabledConnector{}
+			}
+			forwarder, err := NewForwarder(config)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -125,13 +138,22 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 				if session != nil || !errors.As(err, &rejection) || rejection.Code != tunnelv1.Unauthenticated {
 					t.Fatal("unauthenticated transport entered the pool", err)
 				}
+				if len(transportObservations) != 0 {
+					t.Fatal("reported an unauthenticated transport", transportObservations)
+				}
+				return
+			}
+			if variant == "both_disabled" {
+				if session != nil || !errors.Is(err, muxsession.ErrConnectorDisabled) || len(transportObservations) != 0 || tcpAccepts.Load() != 0 {
+					t.Fatal("disabled transports connected or were observed", err, transportObservations, tcpAccepts.Load())
+				}
 				return
 			}
 			if err != nil || reused {
 				t.Fatal("initial pooled session", err, reused)
 			}
 			want := "quic"
-			if variant == "blocked_udp" {
+			if variant == "blocked_udp" || variant == "forced_wss" {
 				want = "wss"
 			}
 			select {
@@ -145,6 +167,12 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			same, reused, err := forwarder.session(ctx, target)
 			if err != nil || !reused || same != session {
 				t.Fatal("visitor did not reuse selected session", err)
+			}
+			if len(transportObservations) != 1 || string(transportObservations[0]) != want {
+				t.Fatal("wrong authenticated transport observations", transportObservations)
+			}
+			if variant == "forced_quic" && tcpAccepts.Load() != 0 {
+				t.Fatal("QUIC-only selection opened a fallback TCP connection")
 			}
 		})
 	}

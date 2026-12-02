@@ -111,44 +111,48 @@ func (h *Histogram) Merge(other Histogram) error {
 }
 
 type RequestResult struct {
-	URL          string        `json:"url,omitempty"`
-	Scheduled    time.Time     `json:"scheduled"`
-	Started      time.Time     `json:"started"`
-	FirstByte    time.Time     `json:"first_body_byte,omitzero"`
-	QueueDelay   time.Duration `json:"queue_delay"`
-	DNS          time.Duration `json:"dns"`
-	Connect      time.Duration `json:"connect"`
-	TLS          time.Duration `json:"tls"`
-	Duration     time.Duration `json:"duration"`
-	Bytes        int64         `json:"bytes"`
-	Error        string        `json:"error,omitempty"`
-	Timeout      bool          `json:"timeout,omitempty"`
-	QueueExpired bool          `json:"queue_expired,omitempty"`
+	URL               string        `json:"url,omitempty"`
+	Scheduled         time.Time     `json:"scheduled"`
+	Started           time.Time     `json:"started"`
+	FirstByte         time.Time     `json:"first_body_byte,omitzero"`
+	QueueDelay        time.Duration `json:"queue_delay"`
+	DNS               time.Duration `json:"dns"`
+	Connect           time.Duration `json:"connect"`
+	TLS               time.Duration `json:"tls"`
+	Duration          time.Duration `json:"duration"`
+	Bytes             int64         `json:"bytes"`
+	NewConnections    int           `json:"new_connections"`
+	ReusedConnections int           `json:"reused_connections"`
+	Error             string        `json:"error,omitempty"`
+	Timeout           bool          `json:"timeout,omitempty"`
+	QueueExpired      bool          `json:"queue_expired,omitempty"`
 }
 
 type VisitorResult struct {
-	StartedAt      time.Time       `json:"started_at"`
-	OfferDuration  time.Duration   `json:"offer_duration"`
-	DrainDuration  time.Duration   `json:"drain_duration"`
-	Workers        int             `json:"workers"`
-	QueueSlots     int             `json:"queue_slots"`
-	Rate           int             `json:"rate"`
-	Scheduled      int             `json:"scheduled"`
-	Started        int             `json:"started"`
-	Completed      int             `json:"completed"`
-	Successes      int             `json:"successes"`
-	Failures       int             `json:"failures"`
-	Timeouts       int             `json:"timeouts"`
-	Missed         int             `json:"missed"`
-	QueueExpired   int             `json:"queue_expired"`
-	Bytes          int64           `json:"bytes"`
-	QueueDelay     Histogram       `json:"queue_delay"`
-	DNS            Histogram       `json:"dns"`
-	Connect        Histogram       `json:"connect"`
-	TLS            Histogram       `json:"tls"`
-	FirstByte      Histogram       `json:"first_body_byte"`
-	Total          Histogram       `json:"total"`
-	FailuresSample []RequestResult `json:"failure_samples,omitempty"`
+	StartedAt         time.Time       `json:"started_at"`
+	OfferDuration     time.Duration   `json:"offer_duration"`
+	DrainDuration     time.Duration   `json:"drain_duration"`
+	Workers           int             `json:"workers"`
+	QueueSlots        int             `json:"queue_slots"`
+	Rate              int             `json:"rate"`
+	Scheduled         int             `json:"scheduled"`
+	Started           int             `json:"started"`
+	Completed         int             `json:"completed"`
+	Successes         int             `json:"successes"`
+	Failures          int             `json:"failures"`
+	Timeouts          int             `json:"timeouts"`
+	Missed            int             `json:"missed"`
+	QueueExpired      int             `json:"queue_expired"`
+	Bytes             int64           `json:"bytes"`
+	NewConnections    int             `json:"new_connections"`
+	ReusedConnections int             `json:"reused_connections"`
+	QueueDelay        Histogram       `json:"queue_delay"`
+	DNS               Histogram       `json:"dns"`
+	Connect           Histogram       `json:"connect"`
+	TLS               Histogram       `json:"tls"`
+	FirstByte         Histogram       `json:"first_body_byte"`
+	Total             Histogram       `json:"total"`
+	FailuresSample    []RequestResult `json:"failure_samples,omitempty"`
 }
 
 // Observe adds one completed or queue-expired request to a local summary.
@@ -165,6 +169,8 @@ func (r *VisitorResult) Observe(request RequestResult) {
 	} else {
 		r.Started++
 		r.Completed++
+		r.NewConnections += request.NewConnections
+		r.ReusedConnections += request.ReusedConnections
 		if request.Error != "" {
 			r.Failures++
 			if request.Timeout {

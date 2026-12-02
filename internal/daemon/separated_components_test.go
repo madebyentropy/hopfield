@@ -31,6 +31,7 @@ func TestSeparatedRuntimeComponent(t *testing.T) {
 		t.Skip("run task go:test:load:runtime")
 	}
 	plan := separatedPlan(t)
+	applySeparatedProcs(component, plan)
 	if !slices.Contains(plan["components"], component) {
 		t.Fatalf("component %s is absent from the runtime plan", component)
 	}
@@ -86,6 +87,7 @@ func TestSeparatedRuntimeComponent(t *testing.T) {
 		options := integrationProcessOptions{acmeHTTPClient: client,
 			serviceHTTPClient: splitTestServiceHTTPClient(t, separatedRoots(t, "roots.pem"), "control:9443", owner),
 			relayClientTLS:    separatedRelayTLS(t), owner: owner}
+		options.ingressForwarderOptions = separatedForwarderOptions(t, component)
 		// stop each control incarnation's accepting front door with its backend.
 		startProcess := func() (*integrationProcess, func()) {
 			process := startIntegrationProcessWithOptions(t, cfg, options)
@@ -205,7 +207,7 @@ func runSeparatedPebble(t *testing.T, ctx context.Context, owner *runtimeTopolog
 }
 
 func runSeparatedApp(t *testing.T, ctx context.Context, component string) {
-	handler := benchworkload.Origin(32768)
+	handler := benchworkload.OriginWithHeldInterval(*runtimeLoadResponseBytes, *runtimeLoadHeldInterval)
 	listener, err := net.Listen("tcp", ":8080")
 	if err != nil {
 		t.Fatal(err)
@@ -259,6 +261,9 @@ func runSeparatedPublishers(t *testing.T, ctx context.Context, count, rate, shar
 		}
 	}
 	transport := benchworkload.TransportMixed
+	if *runtimeLoadPublisherTransport != "mixed" {
+		transport = benchworkload.TransportChoice(*runtimeLoadPublisherTransport)
+	}
 	if *runtimeLoadScenario == "udp-fallback" {
 		transport = benchworkload.TransportAuto
 	}
@@ -297,6 +302,7 @@ func runSeparatedPublishers(t *testing.T, ctx context.Context, count, rate, shar
 			}
 		},
 		ObserveTransport: func(index int, observation benchworkload.TransportObservation) error {
+			recordSeparatedPublisherTransport(t, index, observation)
 			if observation.FirstFallback {
 				fallbacks.Add(1)
 				t.Logf("publisher_transport index=%d slot=%d fallback=true transport=%s", index, observation.Slot, observation.Transport)
@@ -367,6 +373,7 @@ type separatedVisitorResult struct {
 	HeldOpened          int
 	HeldSurviving       int
 	HeldProgressing     int
+	HeldBytesReceived   int64
 	HeldClosed          int
 	HeldOpeningDuration time.Duration
 	HealthyHeld         int
@@ -387,13 +394,13 @@ func runSeparatedVisitor(t *testing.T, ctx context.Context, component string, ra
 	}
 	visitors := separatedNames("visitors")
 	index, sources := slices.Index(visitors, component)+1, len(visitors)
-	visitor := benchworkload.Visitor{Roots: separatedRoots(t, "route-roots.pem"), Address: "ingress:443", PayloadBytes: 32768}
-	publicServiceVisitor := benchworkload.Visitor{Roots: separatedRoots(t, "roots.pem"), Address: "publishers:8444", PayloadBytes: 32768}
+	visitor := benchworkload.Visitor{Roots: separatedRoots(t, "route-roots.pem"), Address: "ingress:443", PayloadBytes: *runtimeLoadResponseBytes, ReuseConnections: *runtimeLoadReuse}
+	publicServiceVisitor := benchworkload.Visitor{Roots: separatedRoots(t, "roots.pem"), Address: "publishers:8444", PayloadBytes: *runtimeLoadResponseBytes, ReuseConnections: *runtimeLoadReuse}
 	localRate := benchworkload.Assignment(rate, sources, index-1)
 	cohortByURL := make(map[string]string)
 	for i, url := range publishers.URLs {
 		cohortByURL[url] = "quic"
-		if i%2 != 0 || *runtimeLoadScenario == "udp-fallback" {
+		if *runtimeLoadPublisherTransport == "tcp" || *runtimeLoadPublisherTransport == "mixed" && i%2 != 0 || *runtimeLoadScenario == "udp-fallback" {
 			cohortByURL[url] = "wss"
 		}
 	}
@@ -516,6 +523,7 @@ func runSeparatedVisitor(t *testing.T, ctx context.Context, component string, ra
 			healthy = nil
 		}
 		for i, stream := range measured {
+			result.HeldBytesReceived += stream.BytesReceived() - beforeBytes[i]
 			if stream.Alive() {
 				result.HeldSurviving++
 			}
@@ -564,9 +572,13 @@ func runSeparatedVisitorFresh(ctx context.Context, visitor benchworkload.Visitor
 		requestWriter = bufio.NewWriter(requestFile)
 		requestEncoder = json.NewEncoder(requestWriter)
 	}
+	start := phase.Start
+	if rate > 0 {
+		start = start.Add(time.Duration(index-1) * time.Second / time.Duration(rate))
+	}
 	cfg := benchworkload.VisitorConfig{Rate: localRate,
 		Workers: benchworkload.Assignment(*runtimeLoadWorkers, sources, index-1), QueueSlots: benchworkload.Assignment(*runtimeLoadQueue, sources, index-1),
-		Start: phase.Start.Add(time.Duration(index-1) * time.Second / time.Duration(rate)), Duration: phase.Duration,
+		Start: start, Duration: phase.Duration,
 		OnResult: func(row benchworkload.RequestResult) {
 			if requestEncoder != nil {
 				if requestError == nil {

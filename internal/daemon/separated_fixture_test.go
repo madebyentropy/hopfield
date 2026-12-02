@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	runtimemetrics "runtime/metrics"
 	"runtime/pprof"
 	"slices"
 	"strconv"
@@ -282,6 +283,10 @@ type separatedResources struct {
 	MemoryLowEvents, MemoryHighEvents, MemoryMaxEvents uint64
 	OOMEvents, OOMKills, OOMGroupKills                 uint64
 	ReceiveBytes, SendBytes                            uint64
+	ReceivePackets, SendPackets                        uint64
+	GoAllocBytes, GoAllocObjects, GoGCCycles           uint64
+	GoGoroutines                                       uint64
+	GoGCCPUSeconds                                     float64
 	GOMAXPROCS                                         int
 	OpenFileDescriptors                                int
 	CAOrders                                           int64
@@ -304,6 +309,15 @@ func readSeparatedResources() (separatedResources, error) {
 	})
 	r.GOMAXPROCS = runtime.GOMAXPROCS(0)
 	r.ProcessRunID = separatedObserverRunID
+	samples := []runtimemetrics.Sample{
+		{Name: "/gc/heap/allocs:bytes"}, {Name: "/gc/heap/allocs:objects"},
+		{Name: "/gc/cycles/total:gc-cycles"}, {Name: "/sched/goroutines:goroutines"},
+		{Name: "/cpu/classes/gc/total:cpu-seconds"},
+	}
+	runtimemetrics.Read(samples)
+	r.GoAllocBytes, r.GoAllocObjects = samples[0].Value.Uint64(), samples[1].Value.Uint64()
+	r.GoGCCycles, r.GoGoroutines = samples[2].Value.Uint64(), samples[3].Value.Uint64()
+	r.GoGCCPUSeconds = samples[4].Value.Float64()
 	if err == nil {
 		var files []os.DirEntry
 		files, err = os.ReadDir("/proc/self/fd")
@@ -375,11 +389,15 @@ func readSeparatedResourceFiles(read func(string) (string, error)) (separatedRes
 		}
 		rx, rxErr := strconv.ParseUint(fields[0], 10, 64)
 		tx, txErr := strconv.ParseUint(fields[8], 10, 64)
-		if err := errors.Join(rxErr, txErr); err != nil {
+		rxPackets, rxPacketErr := strconv.ParseUint(fields[1], 10, 64)
+		txPackets, txPacketErr := strconv.ParseUint(fields[9], 10, 64)
+		if err := errors.Join(rxErr, txErr, rxPacketErr, txPacketErr); err != nil {
 			return r, err
 		}
 		r.ReceiveBytes += rx
 		r.SendBytes += tx
+		r.ReceivePackets += rxPackets
+		r.SendPackets += txPackets
 	}
 	return r, nil
 }

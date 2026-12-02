@@ -223,7 +223,7 @@ func runSeparatedWorkloadPhases(t *testing.T, database *sql.DB, publishers separ
 			assertSeparatedNoRejections(t, phase, before, after)
 			assertSeparatedNoMemoryLimitEvents(t, phase, before, after)
 		}
-		if phase == "steady" && len(plan["ingresses"]) > 1 {
+		if phase == "steady" && len(plan["ingresses"]) > 1 && *runtimeLoadRPS > 0 {
 			assertSeparatedIngressTraffic(t, before, after)
 		}
 		if visitorPhase.Combined {

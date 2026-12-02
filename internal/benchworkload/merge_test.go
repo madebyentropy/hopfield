@@ -39,6 +39,7 @@ func TestVisitorMergeIsAtomicAndOwnsSlices(t *testing.T) {
 		})
 	}
 	destination, source := mergeFixture(), mergeFixture()
+	destination.NewConnections, source.NewConnections, source.ReusedConnections = 2, 3, 4
 	backing := []RequestResult{{Error: "kept"}, {Error: "sentinel"}}
 	destination.FailuresSample = backing[:1]
 	alias := destination
@@ -47,6 +48,9 @@ func TestVisitorMergeIsAtomicAndOwnsSlices(t *testing.T) {
 	}
 	if destination.Scheduled != 2 || destination.Total.Count != 2 || !reflect.DeepEqual(destination.Total.Counts, []uint64{0, 2}) || len(destination.FailuresSample) != 2 {
 		t.Fatal("successful aggregate lost measurements")
+	}
+	if destination.NewConnections != 5 || destination.ReusedConnections != 4 {
+		t.Fatal("successful aggregate lost connection observations")
 	}
 	if backing[1].Error != "sentinel" || alias.Total.Counts[1] != 1 {
 		t.Fatal("successful merge mutated an existing alias")

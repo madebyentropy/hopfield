@@ -459,7 +459,7 @@ func TestSeparatedResourceFilesCaptureMemoryAttribution(t *testing.T) {
 		"/sys/fs/cgroup/memory.peak":    "16",
 		"/sys/fs/cgroup/memory.events":  "low 17\nhigh 18\nmax 19\noom 20\noom_kill 21\noom_group_kill 22\n",
 		"/sys/fs/cgroup/memory.stat":    "anon 23\nfile 24\nkernel 25\nkernel_stack 26\npagetables 27\nsock 28\nslab 29\nshmem 30\nfile_dirty 31\nfile_writeback 32\n",
-		"/proc/net/dev":                 "Inter-| Receive | Transmit\nlo: 1 0 0 0 0 0 0 0 2 0 0 0 0 0 0 0\neth0: 33 0 0 0 0 0 0 0 34 0 0 0 0 0 0 0\n",
+		"/proc/net/dev":                 "Inter-| Receive | Transmit\nlo: 1 100 0 0 0 0 0 0 2 100 0 0 0 0 0 0\neth0: 33 35 0 0 0 0 0 0 34 36 0 0 0 0 0 0\n",
 	}
 	resources, err := readSeparatedResourceFiles(func(path string) (string, error) {
 		value, ok := files[path]
@@ -477,7 +477,8 @@ func TestSeparatedResourceFilesCaptureMemoryAttribution(t *testing.T) {
 		resources.MemoryMaxEvents != 19 || resources.OOMEvents != 20 || resources.OOMKills != 21 || resources.OOMGroupKills != 22 ||
 		resources.MemoryAnon != 23 || resources.MemoryFile != 24 || resources.MemoryKernel != 25 || resources.MemoryKernelStack != 26 ||
 		resources.MemoryPageTables != 27 || resources.MemorySock != 28 || resources.MemorySlab != 29 || resources.MemoryShmem != 30 ||
-		resources.MemoryFileDirty != 31 || resources.MemoryFileWriteback != 32 || resources.ReceiveBytes != 33 || resources.SendBytes != 34 {
+		resources.MemoryFileDirty != 31 || resources.MemoryFileWriteback != 32 || resources.ReceiveBytes != 33 || resources.SendBytes != 34 ||
+		resources.ReceivePackets != 35 || resources.SendPackets != 36 {
 		t.Fatalf("resource evidence = %+v", resources)
 	}
 	for _, component := range []string{"postgres", "postgres-target"} {

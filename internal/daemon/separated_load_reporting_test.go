@@ -244,6 +244,7 @@ type separatedHeldSummary struct {
 	Opened          int           `json:"opened"`
 	Surviving       int           `json:"surviving"`
 	Progressing     int           `json:"progressing"`
+	BytesReceived   int64         `json:"bytes_received"`
 	Closed          int           `json:"closed"`
 	OpeningDuration time.Duration `json:"opening_duration"`
 }
@@ -251,13 +252,18 @@ type separatedHeldSummary struct {
 func separatedReportHeld(t *testing.T, phase string, results []separatedVisitorResult, expected int, opening, measuring, closing bool) {
 	t.Helper()
 	var summary separatedHeldSummary
+	requireProgress := *runtimeLoadHeldInterval > 0
 	for _, result := range results {
 		summary.Requested += result.HeldRequested
 		summary.Opened += result.HeldOpened
 		summary.Surviving += result.HeldSurviving
 		summary.Progressing += result.HeldProgressing
+		summary.BytesReceived += result.HeldBytesReceived
 		summary.Closed += result.HeldClosed
 		summary.OpeningDuration = max(summary.OpeningDuration, result.HeldOpeningDuration)
+		if result.OfferDuration < *runtimeLoadHeldInterval {
+			requireProgress = false
+		}
 	}
 	t.Logf("separated_held phase=%s requested=%d opened=%d surviving=%d progressing=%d closed=%d opening_duration=%s", phase,
 		summary.Requested, summary.Opened, summary.Surviving, summary.Progressing, summary.Closed, summary.OpeningDuration)
@@ -265,8 +271,11 @@ func separatedReportHeld(t *testing.T, phase string, results []separatedVisitorR
 	if opening && (summary.Requested != expected || summary.Opened != expected || summary.Surviving != expected) {
 		t.Errorf("%s: requested=%d opened=%d surviving=%d, want %d", phase, summary.Requested, summary.Opened, summary.Surviving, expected)
 	}
-	if measuring && (summary.Surviving != expected || summary.Progressing != expected) {
+	if measuring && (summary.Surviving != expected || requireProgress && summary.Progressing != expected) {
 		t.Errorf("%s: surviving=%d progressing=%d, want %d", phase, summary.Surviving, summary.Progressing, expected)
+	}
+	if measuring && *runtimeLoadHeldInterval == 0 && summary.BytesReceived != 0 {
+		t.Errorf("%s: idle streams delivered %d unexpected application bytes", phase, summary.BytesReceived)
 	}
 	if closing && summary.Closed != expected {
 		t.Errorf("%s: closed=%d, want %d", phase, summary.Closed, expected)
@@ -343,7 +352,7 @@ func separatedReportVisitors(t *testing.T, phase string, results []separatedVisi
 		P95Milliseconds *float64 `json:"p95_milliseconds"`
 		P99Milliseconds *float64 `json:"p99_milliseconds"`
 	}{len(successfulDurations), exactP95, exactP99})
-	if missed != 0 || total == 0 {
+	if missed != 0 || total == 0 && *runtimeLoadRPS > 0 {
 		t.Errorf("phase %s: missed=%d requests=%d", phase, missed, total)
 	}
 	separatedResult(t, phase+"-cohorts", cohorts)

@@ -19,12 +19,14 @@ import (
 const RequestTimeout = 5 * time.Second
 
 type Visitor struct {
-	Roots         *x509.CertPool
-	Address       string
-	Resolver      *net.Resolver
-	Network       string
-	SourceAddress *net.TCPAddr
-	PayloadBytes  int
+	Roots            *x509.CertPool
+	Address          string
+	Resolver         *net.Resolver
+	Network          string
+	SourceAddress    *net.TCPAddr
+	PayloadBytes     int
+	ReuseConnections bool
+	sharedClient     *http.Client
 }
 
 func (v Visitor) client() (*http.Client, *http.Transport) {
@@ -69,13 +71,27 @@ func (v Visitor) Request(parent context.Context, url string, scheduled time.Time
 	}
 	ctx, cancel := context.WithDeadline(parent, scheduled.Add(RequestTimeout))
 	defer cancel()
-	client, transport := v.client()
-	defer transport.CloseIdleConnections()
+	client := v.sharedClient
+	if client == nil {
+		fresh, transport := v.client()
+		defer transport.CloseIdleConnections()
+		client = fresh
+	}
 	var mu sync.Mutex
 	var dnsStarted, tlsStarted time.Time
 	connectStarted := make(map[string]time.Time)
 	var dns, connect, handshake time.Duration
+	var newConnections, reusedConnections int
 	trace := &httptrace.ClientTrace{
+		GotConn: func(info httptrace.GotConnInfo) {
+			mu.Lock()
+			defer mu.Unlock()
+			if info.Reused {
+				reusedConnections++
+			} else {
+				newConnections++
+			}
+		},
 		DNSStart: func(httptrace.DNSStartInfo) { mu.Lock(); defer mu.Unlock(); dnsStarted = time.Now() },
 		DNSDone: func(httptrace.DNSDoneInfo) {
 			mu.Lock()
@@ -109,6 +125,7 @@ func (v Visitor) Request(parent context.Context, url string, scheduled time.Time
 	defer func() {
 		mu.Lock()
 		result.DNS, result.Connect, result.TLS = dns, connect, handshake
+		result.NewConnections, result.ReusedConnections = newConnections, reusedConnections
 		mu.Unlock()
 		result.Duration = time.Since(scheduled)
 		if failure != nil {
@@ -163,6 +180,11 @@ type VisitorConfig struct {
 }
 
 func (v Visitor) Run(ctx context.Context, config VisitorConfig, urls []string) (VisitorResult, error) {
+	if v.ReuseConnections {
+		client, transport := v.httpClient(false)
+		defer transport.CloseIdleConnections()
+		v.sharedClient = client
+	}
 	return runVisitors(ctx, config, urls, v.Request)
 }
 
@@ -284,14 +306,14 @@ func (v Visitor) Hold(parent context.Context, url string) (*HeldStream, error) {
 		transport.CloseIdleConnections()
 		return nil, err
 	}
-	one := make([]byte, 1)
-	_, err = io.ReadFull(response.Body, one)
+	opening := make([]byte, len("tick\n"))
+	_, err = io.ReadFull(response.Body, opening)
 	if !timer.Stop() {
 		err = errors.Join(err, context.DeadlineExceeded)
 	}
-	if err == nil && (one[0] != 't' || response.StatusCode != http.StatusOK || response.Header.Get("X-TNL-Bench-Host") != request.URL.Host || response.TLS == nil || len(response.TLS.VerifiedChains) == 0) {
-		err = fmt.Errorf("invalid held-stream opening: status=%d first_byte=%q host_match=%t verified_tls=%t",
-			response.StatusCode, one[0], response.Header.Get("X-TNL-Bench-Host") == request.URL.Host,
+	if err == nil && (string(opening) != "tick\n" || response.StatusCode != http.StatusOK || response.Header.Get("X-TNL-Bench-Host") != request.URL.Host || response.TLS == nil || len(response.TLS.VerifiedChains) == 0) {
+		err = fmt.Errorf("invalid held-stream opening: status=%d tick_match=%t host_match=%t verified_tls=%t",
+			response.StatusCode, string(opening) == "tick\n", response.Header.Get("X-TNL-Bench-Host") == request.URL.Host,
 			response.TLS != nil && len(response.TLS.VerifiedChains) > 0)
 	}
 	if err != nil {

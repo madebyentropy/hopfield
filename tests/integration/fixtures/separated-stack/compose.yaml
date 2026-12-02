@@ -43,6 +43,13 @@ x-runtime: &runtime
         -tnl-runtime-load-held-measure='${HELD_MEASURE:-0s}' \
         -tnl-runtime-load-heap-profile='${HEAP_PROFILE:-0}' \
         -tnl-runtime-load-cpu-profile='${CPU_PROFILE:-0}' \
+        -tnl-runtime-load-ingress-procs='${INGRESS_PROCS:-0}' \
+        -tnl-runtime-load-relay-procs='${RELAY_PROCS:-0}' \
+        -tnl-runtime-load-forwarding-transport='${FORWARDING_TRANSPORT:-auto}' \
+        -tnl-runtime-load-publisher-transport='${PUBLISHER_TRANSPORT:-mixed}' \
+        -tnl-runtime-load-held-interval='${HELD_INTERVAL:-100ms}' \
+        -tnl-runtime-load-response-bytes='${RESPONSE_BYTES:-32768}' \
+        -tnl-runtime-load-reuse='${REUSE:-0}' \
         -tnl-runtime-load-capacity-only='${CAPACITY_ONLY:-0}' \
         -tnl-runtime-load-combined='${COMBINED:-0}' \
         -tnl-runtime-load-ha-topology='${HA_TOPOLOGY:-1}' \

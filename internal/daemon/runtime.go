@@ -16,6 +16,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/ingress"
 	"github.com/madebyentropy/tnl/internal/observability"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
@@ -41,6 +42,7 @@ type daemon struct {
 	clusterSecret            string
 	clusterSecrets           serverhttp.BearerSecrets
 	relayClientTLS           *tls.Config
+	ingressForwarderOptions  func(*ingress.ForwarderConfig)
 	cancel                   context.CancelFunc
 	componentDone            chan error
 	components               sync.WaitGroup
@@ -74,6 +76,7 @@ type runtimeOptions struct {
 	acmeHTTPClient           *http.Client
 	serviceHTTPClient        *http.Client
 	relayClientTLS           *tls.Config
+	ingressForwarderOptions  func(*ingress.ForwarderConfig)
 	dns                      dnsBackend
 	listeners                runtimeListeners
 	observeOperationalReport func(operationalReport)
@@ -106,6 +109,7 @@ func serveRuntime(ctx context.Context, cfg daemonconfig.Config, options runtimeO
 		dnsBackend:  options.dns,
 		serviceHTTP: options.serviceHTTPClient, clusterSecret: clusterSecret, clusterSecrets: clusterSecrets,
 		relayClientTLS: options.relayClientTLS, cancel: cancel, componentDone: make(chan error, 1), startedAt: time.Now().UTC(),
+		ingressForwarderOptions:  options.ingressForwarderOptions,
 		observeOperationalReport: options.observeOperationalReport,
 	}
 	metrics := observability.FromContext(ctx)

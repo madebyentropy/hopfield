@@ -89,6 +89,28 @@ HELD_MEASURE=40s` captures ingress and relay CPU profiles concurrently during
 steady traffic. Keep profiles separate from capacity comparisons and measure
 completed work as well as process CPU.
 
+The same task accepts controlled capacity experiments:
+
+```sh
+mise exec -- task go:test:load:runtime CAPACITY_ONLY=1 \
+  RPS=200 HELD_STREAMS=100 HELD_WARMUP=5s HELD_MEASURE=30s \
+  INGRESS_PROCS=1 RELAY_PROCS=1 \
+  FORWARDING_TRANSPORT=quic PUBLISHER_TRANSPORT=quic
+```
+
+`INGRESS_PROCS` and `RELAY_PROCS` default to `0` (Go's automatic worker count).
+`FORWARDING_TRANSPORT` selects `auto`, `quic`, or `wss` on ingress-to-relay
+connections. `PUBLISHER_TRANSPORT` selects `mixed`, `quic`, or `tcp` (WSS).
+`HELD_INTERVAL` defaults to `100ms`; `0s` leaves held connections idle after
+their verified opening tick, and `1s` sends one five-byte tick per second.
+`RPS=0` removes fresh requests from capacity measurement windows.
+`RESPONSE_BYTES` defaults to `32768`. `REUSE=1` shares one HTTP/1.1 transport
+per visitor and phase instead of making a new TLS connection for each request.
+Changed cadences and reuse require `CAPACITY_ONLY=1`; fault tests retain their
+existing workload. Results include requested settings, actual per-process
+worker counts, authenticated transports, connection reuse, and held bytes.
+Do not compare profiling runs with unprofiled CPU measurements.
+
 To run one state or runtime shard:
 
 ```sh

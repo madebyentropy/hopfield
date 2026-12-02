@@ -58,6 +58,13 @@ tasks:
       HELD_MEASURE: "{{.HELD_MEASURE}}"
       HEAP_PROFILE: '{{default "" .HEAP_PROFILE}}'
       CPU_PROFILE: '{{default "" .CPU_PROFILE}}'
+      INGRESS_PROCS: '{{default "" .INGRESS_PROCS}}'
+      RELAY_PROCS: '{{default "" .RELAY_PROCS}}'
+      FORWARDING_TRANSPORT: '{{default "" .FORWARDING_TRANSPORT}}'
+      PUBLISHER_TRANSPORT: '{{default "" .PUBLISHER_TRANSPORT}}'
+      HELD_INTERVAL: '{{default "" .HELD_INTERVAL}}'
+      RESPONSE_BYTES: '{{default "" .RESPONSE_BYTES}}'
+      REUSE: '{{default "" .REUSE}}'
       CAPACITY_ONLY: '{{default "" .CAPACITY_ONLY}}'
       COMBINED: '{{default "" .COMBINED}}'
       HA_TOPOLOGY: "{{.HA_TOPOLOGY}}"

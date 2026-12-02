@@ -31,17 +31,23 @@ type ForwarderConfig struct {
 	QUIC            muxsession.Connector
 	Observer        OperationObserver
 	OnSessionClosed func(relayServiceID, relayID, origin string, cause error)
+	// DisableWebSocket and OnTransportSelected support controlled transport
+	// composition without changing the default QUIC/WSS race.
+	DisableWebSocket    bool
+	OnTransportSelected func(relayServiceID, relayID string, transport tunnel.Transport)
 }
 
 // Forwarder pools authenticated sessions to exact relay processes and waits for
 // each internal-forwarding stream's acceptance before sending visitor bytes.
 type Forwarder struct {
-	connector       relayConnector
-	quic            muxsession.Connector
-	observer        OperationObserver
-	context         context.Context
-	cancel          context.CancelFunc
-	onSessionClosed func(relayServiceID, relayID, origin string, cause error)
+	connector           relayConnector
+	quic                muxsession.Connector
+	observer            OperationObserver
+	context             context.Context
+	cancel              context.CancelFunc
+	onSessionClosed     func(relayServiceID, relayID, origin string, cause error)
+	disableWebSocket    bool
+	onTransportSelected func(relayServiceID, relayID string, transport tunnel.Transport)
 
 	mu        sync.Mutex
 	sessions  map[relaySessionKey]*relaySession
@@ -63,6 +69,7 @@ func NewForwarder(config ForwarderConfig) (*Forwarder, error) {
 	}
 	f.observer = config.Observer
 	f.onSessionClosed = config.OnSessionClosed
+	f.disableWebSocket, f.onTransportSelected = config.DisableWebSocket, config.OnTransportSelected
 	return f, nil
 }
 
@@ -197,10 +204,13 @@ func (f *Forwarder) connect(ctx context.Context, key relaySessionKey, target rel
 		quic = muxsession.DisabledConnector{}
 	}
 	endpoint := muxsession.Endpoint{Address: target.address, ServerName: target.serverName}
-	fallback := muxsession.ConnectorFunc(func(ctx context.Context, _ muxsession.Endpoint) (muxsession.Session, error) {
+	var fallback muxsession.Connector = muxsession.ConnectorFunc(func(ctx context.Context, _ muxsession.Endpoint) (muxsession.Session, error) {
 		return f.connector.Connect(ctx, target)
 	})
-	session, _, err := tunnel.Race(ctx,
+	if f.disableWebSocket {
+		fallback = muxsession.DisabledConnector{}
+	}
+	session, selected, err := tunnel.Race(ctx,
 		tunnel.Candidate{Connector: quic, Endpoint: endpoint, Transport: tunnel.TransportQUIC},
 		tunnel.Candidate{Connector: fallback, Endpoint: endpoint, Transport: tunnel.TransportWSS},
 		relayTransportFallbackDelay, tunnelv1.Message{
@@ -210,6 +220,9 @@ func (f *Forwarder) connect(ctx context.Context, key relaySessionKey, target rel
 	entry.cancel()
 	finish(err)
 	f.observe(ctx, observability.OpIngressRelayConnect, err, started)
+	if err == nil && f.onTransportSelected != nil {
+		f.onTransportSelected(target.relayServiceID, target.relayID, selected)
+	}
 
 	f.mu.Lock()
 	current := !f.closed && f.sessions[key] == entry
