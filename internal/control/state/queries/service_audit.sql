@@ -12,13 +12,14 @@ ORDER BY COALESCE(team_id,'guest/'||guest_id) COLLATE "C",id COLLATE "C";
 -- cursor at commit, so slow operations do not hold other services' audit clocks.
 INSERT INTO control.service_audit_events(id,team_id,guest_id,service_id,event_type,occurred_at,received_at,
     actor_identity_id,device_id,publisher_identity_id,run_id,visitor_connection_id,source_digest,outcome,reason,configuration_revision)
-SELECT e.id,NULLIF(e.team,''),s.guest_id,s.id,e.kind,e.happened,sqlc.arg(received_at),
+SELECT e.id,NULLIF(e.team,''),s.guest_id,s.id,e.kind,e.happened,e.received,
     NULLIF(e.actor,''),NULLIF(e.device,''),NULLIF(e.publisher,''),NULLIF(e.run,''),NULLIF(e.visitor,''),
     NULLIF(e.source,''),NULLIF(e.outcome,''),NULLIF(e.reason,''),NULLIF(e.revision,0)
 FROM control.services s CROSS JOIN (
     SELECT unnest(sqlc.arg(ids)::text[]) AS id,unnest(sqlc.arg(teams)::text[]) AS team,
         unnest(sqlc.arg(services)::text[]) AS service,unnest(sqlc.arg(kinds)::text[]) AS kind,
-        unnest(sqlc.arg(times)::timestamptz[]) AS happened,unnest(sqlc.arg(actors)::text[]) AS actor,
+        unnest(sqlc.arg(times)::timestamptz[]) AS happened,
+        unnest(sqlc.arg(received_times)::timestamptz[]) AS received,unnest(sqlc.arg(actors)::text[]) AS actor,
         unnest(sqlc.arg(devices)::text[]) AS device,unnest(sqlc.arg(publishers)::text[]) AS publisher,
         unnest(sqlc.arg(runs)::text[]) AS run,unnest(sqlc.arg(visitors)::text[]) AS visitor,
         unnest(sqlc.arg(sources)::text[]) AS source,unnest(sqlc.arg(outcomes)::text[]) AS outcome,

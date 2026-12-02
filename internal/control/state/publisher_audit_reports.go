@@ -108,15 +108,30 @@ func (d *Database) IngestServiceRunObservationReports(ctx context.Context, repor
 			return nil, err
 		}
 	}
-	results = make([]ServiceObservationResult, len(reports))
-	// retain report order and receipt times. inserts still use the existing
-	// duplicate-fact checks; this step amortizes transactions and final
-	// publication, not every insert statement or per-run authority read.
+	// normalize privacy facts once per service, then insert compatible reports
+	// together. each report keeps its own receipt and input-order result.
+	count := 0
+	for _, batch := range events {
+		count += len(batch)
+	}
+	flat := make([]serviceaudit.Event, 0, count)
+	receipts := make([]time.Time, len(reports))
 	for i, report := range reports {
-		results[i], err = d.insertServiceObservationBatch(ctx, tx, events[i], report.ReceivedAt)
-		if err != nil {
-			return nil, err
-		}
+		flat = append(flat, events[i]...)
+		receipts[i] = report.ReceivedAt
+	}
+	checked, err := d.checkedObservationEvents(ctx, tx, flat)
+	if err != nil {
+		return nil, err
+	}
+	offset := 0
+	for i, batch := range events {
+		events[i] = checked[offset : offset+len(batch)]
+		offset += len(batch)
+	}
+	results, err = insertServiceAuditReportBatches(ctx, tx, events, receipts)
+	if err != nil {
+		return nil, err
 	}
 	if err := controlstatedb.New(tx).FlushChangePublications(ctx); err != nil {
 		return nil, err

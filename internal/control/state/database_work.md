@@ -142,9 +142,11 @@ cancellation aborts that atomic transaction; the caller may separately schedule
 unaffected reports only after a known rollback. Delivery grace is checked again
 after final publication waits, before commit. Experimental audit reporting
 composes this operation through `control/reporting`; the default still writes
-reports directly. This step shares connection acquisition, transaction
-boundaries, and final publication, but still issues an insert and authority reads
-for each report.
+reports directly. Combined reports share one ordered insert and one privacy-key
+read per service. The insert carries each event's original report receipt, not
+one batch-wide write time. Fresh IDs count toward their first report; later
+occurrences count as duplicates. Saved-ID fact checks remain shared and atomic.
+Exact run authority is still read for each report, including repeated runs.
 
 `IngestIngressObservationReport` keeps receipt time separate from authorization
 after a queue wait. The original ingress entrypoint supplies one instant for
