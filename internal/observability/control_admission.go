@@ -13,10 +13,13 @@ const (
 	ControlAdmissionEnrollment
 	ControlAdmissionClose
 	ControlAdmissionAudit
+	ControlAdmissionRenew
+	ControlAdmissionEnrollmentCreate
+	ControlAdmissionRevoke
 )
 
 func (kind ControlAdmissionKind) operation() operationName {
-	return operationName(enumString([]string{"", "prepare", "start", "enrollment", "close", "audit"}, int(kind)))
+	return operationName(enumString([]string{"", "prepare", "start", "enrollment", "close", "audit", "renew", "enrollment_create", "revoke"}, int(kind)))
 }
 
 type ControlAdmissionOutcome uint8
