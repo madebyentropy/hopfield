@@ -48,17 +48,6 @@ func (r *serviceRoute) authorityTime(now time.Time) time.Time {
 	return r.observedAt.Add(now.Sub(r.startedAt))
 }
 
-type routedVisitor struct {
-	serviceID        string
-	hostname         string
-	runID            string
-	runNumber        int64
-	endpointRevision int64
-	source           netip.Addr
-	until            time.Time
-	stop             func()
-}
-
 type sourceCounter struct {
 	next       atomic.Uint64
 	validUntil int64
@@ -80,8 +69,10 @@ type ServiceRouting struct {
 	validUntil     time.Time
 	runs           map[string]*serviceRoute
 	endpoints      map[serviceEndpoint][]*serviceRoute
-	visitors       map[*routedVisitor]struct{}
-	stopping       []*routedVisitor
+	visitorGroups  map[visitorGroupKey]*visitorGroup
+	expiries       visitorExpiryHeap
+	visitorCount   int
+	stopping       []visitorStops
 	changed        chan struct{}
 	updated        chan struct{}
 	done           chan struct{}
@@ -93,7 +84,7 @@ type ServiceRouting struct {
 func NewServiceRouting() *ServiceRouting {
 	r := &ServiceRouting{
 		runs: make(map[string]*serviceRoute), endpoints: make(map[serviceEndpoint][]*serviceRoute),
-		visitors: make(map[*routedVisitor]struct{}), changed: make(chan struct{}, 1), updated: make(chan struct{}), done: make(chan struct{}),
+		visitorGroups: make(map[visitorGroupKey]*visitorGroup), changed: make(chan struct{}, 1), updated: make(chan struct{}), done: make(chan struct{}),
 		sourceCounters: make(map[[32]byte]*sourceCounter),
 		terminalRuns:   make(map[ingressv1.ServiceRunReference]terminalServiceRun),
 	}
@@ -120,7 +111,7 @@ func (r *ServiceRouting) sampleState(now time.Time, wasStale bool, cause error) 
 		return RoutingState{}, false
 	}
 	state := RoutingState{State: "recovered", IngressRunID: r.lease.IngressRunId, LeaseRevision: r.lease.IngressLeaseRevision,
-		ObservedAt: r.observedAt, ValidUntil: r.validUntil, ActiveStreams: len(r.visitors)}
+		ObservedAt: r.observedAt, ValidUntil: r.validUntil, ActiveStreams: r.visitorCount}
 	if stale {
 		state.State = "stale"
 		var problem *ControlProblemError
@@ -311,12 +302,7 @@ func (r *ServiceRouting) apply(started time.Time, lease ingressv1.IngressLease, 
 		}
 	}
 	r.pruneTerminalLocked(lease, now)
-	if r.lease.IngressLeaseRevision != 0 && !samePrivateLease(r.lease, lease) {
-		for visitor := range r.visitors {
-			r.stopping = append(r.stopping, visitor)
-		}
-		clear(r.visitors)
-	}
+	replacedLease := r.lease.IngressLeaseRevision != 0 && !samePrivateLease(r.lease, lease)
 	// keep sequence numbers for an unchanged authority even if a run briefly
 	// disappears from routing. another service cannot spend its replay window.
 	for key, counter := range r.sourceCounters {
@@ -340,7 +326,7 @@ func (r *ServiceRouting) apply(started time.Time, lease ingressv1.IngressLease, 
 	}
 	r.lease, r.startedAt, r.observedAt, r.runs, r.endpoints = cloneIngressLease(lease), started, snapshot.ObservedAt, runs, endpoints
 	r.validUntil = privateMinTime(snapshotDeadline, lease.ServingUntil)
-	r.stopping = append(r.stopping, r.expireVisitorsLocked(now)...)
+	r.refreshVisitorsLocked(now, replacedLease)
 	close(r.updated)
 	r.updated = make(chan struct{})
 	r.wake()
@@ -439,7 +425,7 @@ func (r *ServiceRouting) retireTerminal(lease ingressv1.IngressLease, refs []ing
 		}
 	}
 	r.runs, r.endpoints = runs, endpoints
-	r.stopping = append(r.stopping, r.expireVisitorsLocked(now)...)
+	r.refreshVisitorsLocked(now, false)
 	close(r.updated)
 	r.updated = make(chan struct{})
 	r.wake()
@@ -604,30 +590,6 @@ func sameServiceRelayAssignment(a, b ingressv1.ServiceRelay) bool {
 	return a == b
 }
 
-func (r *ServiceRouting) bind(route *serviceRoute, source netip.Addr, stop func()) (func(), error) {
-	r.mu.Lock()
-	now := time.Now()
-	current := r.runs[route.run.ServiceRunId]
-	if r.closed || current == nil || current.run.ServiceId != route.run.ServiceId || current.run.RunNumber != route.run.RunNumber ||
-		current.run.EndpointRevision != route.run.EndpointRevision || stop == nil ||
-		!current.servesHostname(route.selectedHostname) ||
-		!route.hostnameUntil(route.selectedHostname).After(now) || !current.hostnameUntil(route.selectedHostname).After(now) ||
-		current.ip != nil && !current.ip.Allows(source) {
-		r.mu.Unlock()
-		return nil, ErrServiceAdmission
-	}
-	visitor := &routedVisitor{serviceID: route.run.ServiceId, runID: route.run.ServiceRunId, runNumber: route.run.RunNumber, endpointRevision: route.run.EndpointRevision,
-		hostname: route.selectedHostname, source: source, until: current.hostnameUntil(route.selectedHostname), stop: stop}
-	r.visitors[visitor] = struct{}{}
-	r.wake()
-	r.mu.Unlock()
-	return sync.OnceFunc(func() {
-		r.mu.Lock()
-		delete(r.visitors, visitor)
-		r.mu.Unlock()
-	}), nil
-}
-
 func (s *Server) RoutingReady(now time.Time) bool {
 	r := s.services
 	r.mu.Lock()
@@ -657,23 +619,6 @@ func (s *Server) RunRoutingValidity(runID string) (observedAt, until time.Time) 
 	return time.Time{}, time.Time{}
 }
 
-func (r *ServiceRouting) expireVisitorsLocked(now time.Time) []*routedVisitor {
-	var stopped []*routedVisitor
-	for visitor := range r.visitors {
-		current := r.runs[visitor.runID]
-		if !visitor.until.After(now) || current == nil || current.run.ServiceId != visitor.serviceID || current.run.RunNumber != visitor.runNumber ||
-			current.run.EndpointRevision != visitor.endpointRevision ||
-			!current.servesHostname(visitor.hostname) ||
-			!current.hostnameUntil(visitor.hostname).After(now) || current.ip != nil && !current.ip.Allows(visitor.source) {
-			delete(r.visitors, visitor)
-			stopped = append(stopped, visitor)
-		} else {
-			visitor.until = current.hostnameUntil(visitor.hostname)
-		}
-	}
-	return stopped
-}
-
 // public selection captures the requested address, independently of the run's
 // canonical hostname. withdrawing an alias fences its in-flight visitors too.
 func (r *serviceRoute) servesHostname(hostname string) bool {
@@ -686,47 +631,6 @@ func (r *serviceRoute) hostnameUntil(hostname string) time.Time {
 		return privateMinTime(r.until, r.aliasUntil)
 	}
 	return r.until
-}
-
-// one worker owns expiry and connection stops. Close wakes it and waits for it;
-// no timer callback or connection stop can outlive the routing owner.
-func (r *ServiceRouting) expireVisitors() {
-	defer close(r.done)
-	timer := time.NewTimer(0)
-	defer timer.Stop()
-	for {
-		r.mu.Lock()
-		now := time.Now()
-		stopped := append(r.stopping, r.expireVisitorsLocked(now)...)
-		r.stopping = nil
-		closed := r.closed
-		var next time.Time
-		for visitor := range r.visitors {
-			if closed {
-				stopped = append(stopped, visitor)
-			} else if next.IsZero() || visitor.until.Before(next) {
-				next = visitor.until
-			}
-		}
-		if closed {
-			clear(r.visitors)
-		}
-		r.mu.Unlock()
-		stopRoutedVisitors(stopped)
-		if closed {
-			return
-		}
-		var expiry <-chan time.Time
-		if !next.IsZero() {
-			timer.Reset(time.Until(next))
-			expiry = timer.C
-		}
-		select {
-		case <-r.changed:
-			timer.Stop()
-		case <-expiry:
-		}
-	}
 }
 
 func (r *ServiceRouting) Close() {
@@ -748,11 +652,5 @@ func (r *ServiceRouting) wake() {
 	select {
 	case r.changed <- struct{}{}:
 	default:
-	}
-}
-
-func stopRoutedVisitors(visitors []*routedVisitor) {
-	for _, visitor := range visitors {
-		visitor.stop()
 	}
 }

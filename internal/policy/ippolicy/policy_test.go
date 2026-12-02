@@ -71,3 +71,25 @@ func TestEmptyKeyedPolicyDeniesEverySource(t *testing.T) {
 		t.Fatal("accepted empty policy without a verifier")
 	}
 }
+
+func TestPolicyEqualityUsesValidatedContents(t *testing.T) {
+	entry, _ := Hash([32]byte{1}, netip.MustParsePrefix("192.0.2.0/24"))
+	otherEntry, _ := Hash([32]byte{1}, netip.MustParsePrefix("2001:db8::/64"))
+	first, _ := New([32]byte{1}, []Entry{entry, otherEntry})
+	reordered, _ := New([32]byte{1}, []Entry{otherEntry, entry, entry})
+	changed, _ := New([32]byte{1}, []Entry{entry})
+	wrongKey, _ := New([32]byte{2}, []Entry{entry, otherEntry})
+	empty, _ := New([32]byte{1}, nil)
+	var absent *Policy
+	if !first.Equal(&reordered) || !first.Equal(&first) || !absent.Equal(nil) {
+		t.Fatal("equivalent policies differed")
+	}
+	for _, other := range []*Policy{&changed, &wrongKey, &empty, nil} {
+		if first.Equal(other) || other.Equal(&first) {
+			t.Fatal("different policies compared equal")
+		}
+	}
+	if empty.Equal(nil) || absent.Equal(&empty) {
+		t.Fatal("no filter equaled deny-all")
+	}
+}

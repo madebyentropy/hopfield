@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"maps"
 	"net/netip"
 )
 
@@ -26,6 +27,23 @@ type Policy struct {
 }
 
 var ErrInvalidPolicy = errors.New("ippolicy: invalid allowed IP policy")
+
+// Equal compares validated contents, independent of entry order or duplicates.
+// nil represents no filter and is distinct from an empty policy, which denies all.
+func (p *Policy) Equal(other *Policy) bool {
+	if p == nil || other == nil {
+		return p == other
+	}
+	if p.key != other.key || len(p.allowed) != len(other.allowed) {
+		return false
+	}
+	for size, digests := range p.allowed {
+		if !maps.Equal(digests, other.allowed[size]) {
+			return false
+		}
+	}
+	return true
+}
 
 func Hash(key [32]byte, prefix netip.Prefix) (Entry, error) {
 	if key == [32]byte{} || !prefix.IsValid() || prefix.Addr().Zone() != "" {
