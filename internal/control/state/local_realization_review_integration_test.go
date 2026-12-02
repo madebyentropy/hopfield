@@ -101,9 +101,7 @@ func TestIntegrationAppliedProjectLocalProjectionAndMemberBinding(t *testing.T) 
 	}
 	// matching created_by is insufficient when the namespace claim disagrees
 	// with the service's captured membership owner.
-	if _, err = d.pool.Exec(t.Context(), `UPDATE control.service_namespace_claims SET membership_id=$2 WHERE namespace=$1`, local.Configuration.Hostname, other.ID); err != nil {
-		t.Fatal(err)
-	}
+	corruptTestNamespaceMembership(t, d, local.Configuration.Hostname, other.ID)
 	if _, err = d.RealizeLocalProjectService(t.Context(), local); !errors.Is(err, ErrServiceAccess) {
 		t.Fatal("member binding was ignored", err)
 	}

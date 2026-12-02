@@ -77,9 +77,12 @@ func TestIntegrationDeploymentPublisherRevocationRechecksHumanAfterPublication(t
 			workers := newIntegrationWorkers(t, cancel)
 			defer workers.stop()
 			done := make(chan error, 1)
+			// the saved cutoff uses wall time. start the operation's original
+			// clock here, rather than before this fixture's setup.
+			requestedAt := time.Now()
 			workers.Go(func() {
 				done <- caller.RevokeDeploymentPublisher(ctx, f.scope, f.replica.member.DeploymentID,
-					f.replica.member.PublisherIdentityID, f.now)
+					f.replica.member.PublisherIdentityID, requestedAt)
 			})
 			waitForPostgresBlock(t, ctx, d, int32(gate.Conn().PgConn().PID()), done)
 			if change == "expired-proof" {
