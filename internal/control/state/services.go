@@ -80,11 +80,11 @@ func managedServiceAuthority(ctx context.Context, tx pgx.Tx, serviceID, actorID 
 		return controlstatedb.ControlService{}, err
 	}
 	q := controlstatedb.New(tx)
-	teamGuard, serviceGuard := q.LockLocalTeamForMutation, q.LockService
+	serviceGuard := q.LockService
 	if observe {
-		teamGuard, serviceGuard = q.LockLocalTeamForSession, q.ObservePublisherEnrollmentService
+		serviceGuard = q.ObservePublisherEnrollmentService
 	}
-	_, err = teamGuard(ctx, teamID)
+	_, err = q.LockLocalTeamForSession(ctx, teamID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return controlstatedb.ControlService{}, ErrServiceAccess
 	}
@@ -106,15 +106,43 @@ func managedServiceAuthority(ctx context.Context, tx pgx.Tx, serviceID, actorID 
 	if service.TeamID.String != teamID || service.GuestID.Valid || service.DeletedAt.Valid {
 		return service, ErrServiceAccess
 	}
-	if observe {
-		if err := recheckServiceMembership(ctx, tx, teamID, actorID, member, clock); err != nil {
-			return service, err
-		}
+	if err := recheckServiceMembership(ctx, tx, teamID, actorID, member, clock); err != nil {
+		return service, err
 	}
 	if err = requireServiceManagement(ctx, tx, service, member); err != nil {
 		return service, err
 	}
 	return service, nil
+}
+
+// the operation has already consumed any signed assertion. deferred publications
+// and constraint checks can wait, so spend the original clock only after them.
+// deletion retains the original locked ownership receipt, not a replacement
+// service that might later use its name.
+func commitManagedService(ctx context.Context, tx pgx.Tx, row controlstatedb.ControlService, actor string, clock authorizationClock, deadlines ...time.Time) error {
+	if _, err := tx.Exec(ctx, "SET CONSTRAINTS ALL IMMEDIATE"); err != nil {
+		return err
+	}
+	var identity *OIDCIdentity
+	if proof, signed := serviceActor(ctx); signed {
+		if err := validateServiceActorProof(proof, clock.current()); err != nil {
+			return err
+		}
+		identity = &proof.identity
+	}
+	member, err := currentServiceMembership(ctx, tx, row.TeamID.String, actor, identity, clock.current())
+	if err != nil {
+		return err
+	}
+	if err := requireStoredServiceManagement(ctx, tx, row, member, row.DeletedAt.Valid); err != nil {
+		return err
+	}
+	for _, until := range deadlines {
+		if !until.After(clock.current()) {
+			return ErrServiceAccess
+		}
+	}
+	return tx.Commit(ctx)
 }
 
 func checkedServiceRecord(row controlstatedb.ControlService) (ServiceRecord, error) {
@@ -278,10 +306,14 @@ func (d *Database) CreateServiceAt(ctx context.Context, teamID, actorID, name, k
 		return result, err
 	}
 	defer rollback(ctx, tx, "create service", &retErr)()
-	// queue on the team advisory guard before taking its row, as apply does.
-	if _, err = controlstatedb.New(tx).LockLocalTeamForMutation(ctx, teamID); errors.Is(err, pgx.ErrNoRows) {
+	// retain exclusion with authority changes and previous broad writers, but
+	// reserve only this request and name against other common operations.
+	if _, err = controlstatedb.New(tx).LockLocalTeamForSession(ctx, teamID); errors.Is(err, pgx.ErrNoRows) {
 		return result, ErrServiceAccess
 	} else if err != nil {
+		return result, err
+	}
+	if err = lockCommonOperation(ctx, tx, "service-create-request", actorID, key); err != nil {
 		return result, err
 	}
 	var parentUntil *time.Time
@@ -327,6 +359,28 @@ func (d *Database) CreateServiceAt(ctx context.Context, teamID, actorID, name, k
 			}
 			nameScope = "named/" + actorID
 		}
+	}
+	if !placement.Reserve && placement.Hostname != "" && placement.SourceKey == "" {
+		domain := placement.DomainID
+		if domain == "" {
+			if err := tx.QueryRow(ctx, `SELECT COALESCE(default_domain_id,'') FROM control.teams WHERE id=$1`, teamID).Scan(&domain); err != nil {
+				return result, err
+			}
+		}
+		facts, factsErr := serviceHostnameAuthority(ctx, tx, teamID, actorID, domain, clock.current())
+		if factsErr != nil {
+			return result, factsErr
+		}
+		owner, ownerErr := d.newServiceSourceOwner(ctx, tx, facts, teamID, placement.Hostname, "adhoc/"+placement.WorktreeKey+"/"+name, true, true)
+		if ownerErr != nil {
+			return result, ownerErr
+		}
+		if owner.scope == NamespaceScopeShared {
+			nameScope = "shared"
+		}
+	}
+	if err = lockCommonOperation(ctx, tx, "service-name", teamID, nameScope, name); err != nil {
+		return result, err
 	}
 	receipt, err := q.GetServiceCreationRequest(ctx, controlstatedb.GetServiceCreationRequestParams{CreatedByIdentityID: actorID, IdempotencyKey: key})
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -438,25 +492,6 @@ func (d *Database) CreateServiceAt(ctx context.Context, teamID, actorID, name, k
 	}
 	if err = requireNewServiceWork(ctx, controlstatedb.New(tx), MaintenanceControlServiceCreation); err != nil {
 		return result, err
-	}
-	if !placement.Reserve && placement.Hostname != "" && placement.SourceKey == "" {
-		domain := placement.DomainID
-		if domain == "" {
-			if err := tx.QueryRow(ctx, `SELECT COALESCE(default_domain_id,'') FROM control.teams WHERE id=$1`, teamID).Scan(&domain); err != nil {
-				return result, err
-			}
-		}
-		facts, factsErr := serviceHostnameAuthority(ctx, tx, teamID, actorID, domain, clock.current())
-		if factsErr != nil {
-			return result, factsErr
-		}
-		owner, ownerErr := d.newServiceSourceOwner(ctx, tx, facts, teamID, placement.Hostname, "adhoc/"+placement.WorktreeKey+"/"+name, true, true)
-		if ownerErr != nil {
-			return result, ownerErr
-		}
-		if owner.scope == NamespaceScopeShared {
-			nameScope = "shared"
-		}
 	}
 	_, err = controlstatedb.New(tx).InsertService(ctx, controlstatedb.InsertServiceParams{
 		ID: id, TeamID: text(teamID), Name: name, NameScope: nameScope, CreatedByIdentityID: text(actorID),

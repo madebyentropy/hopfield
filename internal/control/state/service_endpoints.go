@@ -36,6 +36,11 @@ func (d *Database) ensureServiceEndpoint(ctx context.Context, tx pgx.Tx, service
 	certificateScope := namespace
 	if placement.Hostname != "" {
 		hostname = placement.Hostname
+		// reserve the certificate parent before the endpoint child, never upgrade
+		// an ancestor after another transaction has acquired its shared guard.
+		if err := lockServiceClaimNames(ctx, tx, placement.CertificateScope, hostname); err != nil {
+			return err
+		}
 		facts, err := serviceHostnameAuthority(ctx, tx, team, actor, domain, now)
 		if err != nil {
 			return err
@@ -67,7 +72,8 @@ func (d *Database) ensureServiceEndpoint(ctx context.Context, tx pgx.Tx, service
 		}
 		var conflict bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM control.service_namespace_claims
-		    WHERE ($1=namespace OR right($1,length(namespace)+1)='.'||namespace)
+		    WHERE ($1=namespace OR right($1,length(namespace)+1)='.'||namespace
+		      OR right(namespace,length($1)+1)='.'||$1)
 		    AND deployment_id IS DISTINCT FROM $2::text
 		    AND (retired_at IS NULL OR NOT control.service_namespace_reusable(namespace,$3)))`,
 			hostname, deployment, now).Scan(&conflict); err != nil {

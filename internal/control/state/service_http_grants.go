@@ -13,6 +13,7 @@ import (
 )
 
 func (d *Database) CreateServiceHTTPGrant(ctx context.Context, service, actor string, input controlv1.CreateVisitorCredentialRequest, now time.Time) (result controlv1.VisitorCredential, retErr error) {
+	clock := newAuthorizationClock(now)
 	kind := string(input.Kind)
 	if kind != "token" || !input.ExpiresAt.After(now) || input.ExpiresAt.After(now.Add(7*24*time.Hour)) {
 		return result, ErrServiceAccess
@@ -22,7 +23,8 @@ func (d *Database) CreateServiceHTTPGrant(ctx context.Context, service, actor st
 		return result, err
 	}
 	defer rollback(ctx, tx, "create service HTTP grant", &retErr)()
-	if _, err = lockService(ctx, tx, service, actor); err != nil {
+	row, err := lockService(ctx, tx, service, actor)
+	if err != nil {
 		return result, err
 	}
 	q := controlstatedb.New(tx)
@@ -63,14 +65,14 @@ func (d *Database) CreateServiceHTTPGrant(ctx context.Context, service, actor st
 	if err != nil {
 		return result, err
 	}
-	issued, err := d.issueVisitorToken(ctx, tx, issuer, visitorscope.Scope{Kind: visitorscope.Service, ID: service}, GrantTokenSource{Credential: secret}, newAuthorizationClock(now))
+	issued, err := d.issueVisitorToken(ctx, tx, issuer, visitorscope.Scope{Kind: visitorscope.Service, ID: service}, GrantTokenSource{Credential: secret}, clock)
 	if err != nil {
 		return result, err
 	}
 	permission := issued.Permission
 	result = controlv1.VisitorCredential{GrantId: id, Kind: controlv1.VisitorCredentialKind(input.Kind), RefreshCredential: secret, ExpiresAt: input.ExpiresAt,
 		Permission: controlv1.VisitorTokenResponse{Resource: controlv1.VisitorResourceScope{Kind: "service", Id: service}, Hostname: permission.Hostname, Port: int(permission.Port), ServiceTrustRevision: &issued.ServiceTrustRevision, VisitorPolicyRevision: permission.VisitorPolicyRevision, ExpiresAt: permission.ExpiresAt, VisitorToken: issued.Token.Reveal()}}
-	return result, tx.Commit(ctx)
+	return result, commitManagedService(ctx, tx, row, actor, clock, input.ExpiresAt)
 }
 
 func (d *Database) ListServiceHTTPGrants(ctx context.Context, service, actor string, now time.Time) (result []controlv1.ServiceHTTPGrantSummary, retErr error) {
@@ -95,12 +97,14 @@ func (d *Database) ListServiceHTTPGrants(ctx context.Context, service, actor str
 }
 
 func (d *Database) RevokeServiceHTTPGrant(ctx context.Context, service, actor, id string, now time.Time) (retErr error) {
+	clock := newAuthorizationClock(now)
 	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return err
 	}
 	defer rollback(ctx, tx, "revoke service HTTP grant", &retErr)()
-	if _, err = lockManagedService(ctx, tx, service, actor); err != nil {
+	row, err := lockManagedService(ctx, tx, service, actor)
+	if err != nil {
 		return err
 	}
 	q := controlstatedb.New(tx)
@@ -111,5 +115,5 @@ func (d *Database) RevokeServiceHTTPGrant(ctx context.Context, service, actor, i
 	if n != 1 {
 		return ErrServiceAccess
 	}
-	return tx.Commit(ctx)
+	return commitManagedService(ctx, tx, row, actor, clock)
 }

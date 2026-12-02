@@ -94,5 +94,12 @@ func (d *Database) deleteService(ctx context.Context, serviceID, actorID string,
 	if service.GuestID.Valid && !service.ExpiresAt.Time.After(clock.current()) {
 		return ErrGuestTrialSpent
 	}
+	if credential == nil {
+		service, err = q.LockService(ctx, serviceID)
+		if err != nil {
+			return err
+		}
+		return commitManagedService(ctx, tx, service, actorID, clock)
+	}
 	return tx.Commit(ctx)
 }

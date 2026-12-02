@@ -14,6 +14,7 @@ import (
 )
 
 func (d *Database) CreateServiceGrant(ctx context.Context, serviceID, actorID, key, kind, identityID string, expires *time.Time, now time.Time) (result ServiceGrant, retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(serviceID, opaqueid.ServicePrefix) || len(key) == 0 || len(key) > 128 ||
 		(kind != "team" && kind != "identity") || (kind == "team") != (identityID == "") ||
 		expires != nil && !expires.After(now) {
@@ -28,7 +29,7 @@ func (d *Database) CreateServiceGrant(ctx context.Context, serviceID, actorID, k
 		expiry = expires.UTC().Format(time.RFC3339Nano)
 	}
 	digest := sha256.Sum256([]byte(serviceID + "\x00" + kind + "\x00" + identityID + "\x00" + expiry))
-	tx, err := d.pool.Begin(ctx)
+	tx, err := d.beginServiceAccess(ctx, pgx.TxOptions{})
 	if err != nil {
 		return result, err
 	}
@@ -65,7 +66,7 @@ func (d *Database) CreateServiceGrant(ctx context.Context, serviceID, actorID, k
 		if existing.ServiceID.String != serviceID || existing.RevokedAt.Valid || !bytes.Equal(existing.RequestDigest, digest[:]) {
 			return result, ErrServiceConflict
 		}
-		if err = tx.Commit(ctx); err != nil {
+		if err = commitManagedService(ctx, tx, service, actorID, clock); err != nil {
 			return result, err
 		}
 		return privateGrantRecord(existing), nil
@@ -84,7 +85,14 @@ func (d *Database) CreateServiceGrant(ctx context.Context, serviceID, actorID, k
 	if err = auditPrivateMutation(ctx, tx, serviceID, actorID, "grant.create", row.ID, now); err != nil {
 		return result, err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if expires != nil && !expires.After(clock.current()) {
+		return result, ErrServiceAccess
+	}
+	var deadlines []time.Time
+	if expires != nil {
+		deadlines = append(deadlines, *expires)
+	}
+	if err = commitManagedService(ctx, tx, service, actorID, clock, deadlines...); err != nil {
 		return result, err
 	}
 	return privateGrantRecord(row), nil
@@ -120,6 +128,7 @@ func (d *Database) ListServiceGrants(ctx context.Context, serviceID, actorID, af
 }
 
 func (d *Database) RevokeServiceGrant(ctx context.Context, serviceID, actorID, grantID string, now time.Time) (retErr error) {
+	clock := newAuthorizationClock(now)
 	if !opaqueid.Valid(grantID, opaqueid.ServiceGrantPrefix) {
 		return ErrServiceAccess
 	}
@@ -128,7 +137,8 @@ func (d *Database) RevokeServiceGrant(ctx context.Context, serviceID, actorID, g
 		return err
 	}
 	defer rollback(ctx, tx, "revoke service grant", &retErr)()
-	if _, err = lockManagedService(ctx, tx, serviceID, actorID); err != nil {
+	service, err := lockManagedService(ctx, tx, serviceID, actorID)
+	if err != nil {
 		return err
 	}
 	if err = rejectProjectManagedGrant(ctx, tx, grantID); err != nil {
@@ -144,5 +154,5 @@ func (d *Database) RevokeServiceGrant(ctx context.Context, serviceID, actorID, g
 	if err = auditPrivateMutation(ctx, tx, serviceID, actorID, "grant.revoke", grantID, now); err != nil {
 		return err
 	}
-	return tx.Commit(ctx)
+	return commitManagedService(ctx, tx, service, actorID, clock)
 }

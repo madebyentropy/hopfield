@@ -113,11 +113,11 @@ func (d *Database) AllocatePublisherService(ctx context.Context, p PublisherIden
 	}
 	defer rollback(ctx, tx, "allocate namespace service", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, p.Scope.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, p.Scope.TeamID); err != nil {
 		return result, publisherLookupError(err, ErrPublisherIdentity)
 	}
-	// the team guard serializes retries, membership and namespace mutations.
-	// only the allocation record can authorize recovery of an existing service.
+	// authority changes still exclude allocation. retries serialize on their
+	// exact invocation below, not every publisher in this team.
 	current, err := d.currentServiceAllocator(ctx, q, p, clock.current(), false)
 	if err != nil {
 		return result, err
@@ -157,6 +157,9 @@ func (d *Database) AllocatePublisherService(ctx context.Context, p PublisherIden
 }
 
 func (d *Database) allocateService(ctx context.Context, tx pgx.Tx, p PublisherIdentity, deployment, domain, namespace string, r AllocateServiceRequest, s ProjectServiceConfiguration, mode string, clock authorizationClock) (ServiceRecord, error) {
+	if err := lockCommonOperation(ctx, tx, "service-allocation", p.ID, p.GrantID, r.Invocation); err != nil {
+		return ServiceRecord{}, err
+	}
 	q := controlstatedb.New(tx)
 	requestedExpiry := allocationDeadline(r.ExpiresAt)
 	existing, err := q.FindPublisherAllocation(ctx, controlstatedb.FindPublisherAllocationParams{PublisherIdentityID: p.ID, PublisherGrantID: p.GrantID, InvocationID: r.Invocation})
@@ -279,7 +282,7 @@ func (d *Database) DeletePublisherService(ctx context.Context, p PublisherIdenti
 	}
 	defer rollback(ctx, tx, "delete allocated service", &retErr)()
 	q := controlstatedb.New(tx)
-	if _, err = q.LockLocalTeamForMutation(ctx, p.Scope.TeamID); err != nil {
+	if _, err = q.LockLocalTeamForSession(ctx, p.Scope.TeamID); err != nil {
 		return publisherLookupError(err, ErrServiceAccess)
 	}
 	allocation, err := q.GetPublisherAllocation(ctx, id)
