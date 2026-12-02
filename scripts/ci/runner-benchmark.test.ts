@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { cpuGroups, parallelQueue, parseCpuList, workloads } from "./runner-benchmark.ts";
+import {
+  cloneArguments,
+  cpuGroups,
+  parallelQueue,
+  parseCpuList,
+  workloads,
+} from "./runner-benchmark.ts";
+
+it("trusts only the exact runner-owned clone source and its Git directory", () => {
+  expect(cloneArguments("/source", "/destination")).toEqual([
+    "-c",
+    "safe.directory=/source",
+    "-c",
+    "safe.directory=/source/.git",
+    "clone",
+    "--no-local",
+    "--no-hardlinks",
+    "--no-checkout",
+    "--upload-pack=/usr/bin/git -c 'safe.directory=/source/.git' upload-pack",
+    "--",
+    "/source",
+    "/destination",
+  ]);
+  expect(() => cloneArguments("relative", "/destination")).toThrow();
+  expect(cloneArguments("/a'b", "/destination")).toContain(
+    "--upload-pack=/usr/bin/git -c 'safe.directory=/a'\"'\"'b/.git' upload-pack",
+  );
+});
 
 describe("runner benchmark budgets", () => {
   it.each([
