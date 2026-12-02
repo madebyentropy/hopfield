@@ -80,14 +80,13 @@ describe("CI runner trust boundaries", () => {
     },
   );
 
-  it("keeps the runner benchmark branch-scoped and outside PR execution", () => {
+  it("keeps the runner benchmark manual-only in the intended repository", () => {
     const benchmark = workflow("runner-benchmark");
-    expect(Object.keys(benchmark.on).toSorted()).toEqual(["push", "workflow_dispatch"]);
-    expect(benchmark.on.push).toMatchObject({ branches: ["0xcadams/hub-ci-runners"] });
+    expect(Object.keys(benchmark.on)).toEqual(["workflow_dispatch"]);
     expect(benchmark.permissions).toEqual({ contents: "read" });
     expect(benchmark.jobs.benchmark?.["runs-on"]).toBe("tnl-hub");
     expect(benchmark.jobs.benchmark?.if).toBe(
-      "github.repository == 'madebyentropy/tnl' && github.ref == 'refs/heads/0xcadams/hub-ci-runners'",
+      "github.repository == 'madebyentropy/tnl' && github.event_name == 'workflow_dispatch'",
     );
   });
 

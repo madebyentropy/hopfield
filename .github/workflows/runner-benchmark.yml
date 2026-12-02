@@ -2,12 +2,6 @@ name: Runner benchmark
 
 on:
   workflow_dispatch:
-  # bootstrap this branch's manual workflow without changing ordinary CI routing.
-  push:
-    branches: [0xcadams/hub-ci-runners]
-    paths:
-      - .github/workflows/runner-benchmark.yml
-      - scripts/ci/runner-benchmark.ts
 
 permissions:
   contents: read
@@ -18,7 +12,7 @@ concurrency:
 
 jobs:
   benchmark:
-    if: github.repository == 'madebyentropy/tnl' && github.ref == 'refs/heads/0xcadams/hub-ci-runners'
+    if: github.repository == 'madebyentropy/tnl' && github.event_name == 'workflow_dispatch'
     runs-on: tnl-hub
     timeout-minutes: 150
     steps:
