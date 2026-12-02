@@ -15,7 +15,8 @@ concurrency:
 jobs:
   postgres:
     name: PostgreSQL (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    # fork PRs stay hosted; reuse this selector across the integration jobs.
+    runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: ${{ matrix.suite == 'runtime:shard' && 16 || matrix.suite == 'runtime:workload' && 14 || 12 }}
     strategy:
       fail-fast: false
@@ -114,7 +115,7 @@ jobs:
 
   clients:
     name: Clients (${{ matrix.suite }}, ${{ matrix.shard }})
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -190,7 +191,7 @@ jobs:
 
   binary:
     name: Binary (${{ matrix.suite }})
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 20
     strategy:
       fail-fast: false
@@ -223,7 +224,7 @@ jobs:
 
   compose:
     name: Compose publisher integration
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 20
     steps:
       - name: Check out repository
@@ -244,7 +245,7 @@ jobs:
 
   dns:
     name: DNS integration
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -264,7 +265,7 @@ jobs:
     name: Go integration
     if: always()
     needs: [postgres, clients, binary, compose, dns]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 5
     permissions: {}
     steps:

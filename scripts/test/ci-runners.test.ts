@@ -55,7 +55,7 @@ describe("CI runner trust boundaries", () => {
     (name) => {
       for (const [id, job] of Object.entries(workflow(name).jobs)) {
         if (name === "checks" && ["go-macos", "dns-e2e"].includes(id)) continue;
-        const onlyPRs = name === "go-api" || id === "framework-compatibility";
+        const onlyPRs = name === "go-api";
         expect(job["runs-on"]).toBe(
           onlyPRs
             ? "${{ github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER || 'ubuntu-latest' }}"

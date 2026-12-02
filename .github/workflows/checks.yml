@@ -43,7 +43,8 @@ jobs:
 
   javascript:
     name: JavaScript
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    # fork PRs stay hosted; reuse this selector for ordinary Linux jobs.
+    runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -97,7 +98,7 @@ jobs:
 
   python:
     name: Python
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 25
     steps:
       - name: Check out repository
@@ -122,7 +123,7 @@ jobs:
   framework-compatibility:
     name: ${{ matrix.framework }} ${{ matrix.version }}
     if: github.event_name == 'pull_request'
-    runs-on: ${{ github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -178,7 +179,7 @@ jobs:
 
   go-linux-checks:
     name: Go checks (Linux)
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -232,7 +233,7 @@ jobs:
 
   go-linux-tests:
     name: Go tests (Linux)
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 10
     steps:
       - name: Check out repository
@@ -254,7 +255,7 @@ jobs:
     name: Go (Linux)
     if: always()
     needs: [go-linux-checks, go-linux-tests]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -295,7 +296,7 @@ jobs:
 
   go-race-tests:
     name: Go race (${{ matrix.partition }})
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: ${{ matrix.partition == 'rest' && 15 || 10 }}
     strategy:
       fail-fast: false
@@ -326,7 +327,7 @@ jobs:
     name: Go race
     if: always()
     needs: [go-race-tests]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 5
     permissions: {}
     steps:
@@ -339,7 +340,7 @@ jobs:
 
   container:
     name: Container
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 15
     steps:
       - name: Check out repository
@@ -456,7 +457,7 @@ jobs:
 
   github-actions:
     name: GitHub Actions
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 10
     steps:
       - name: Check out repository

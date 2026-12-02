@@ -24,7 +24,8 @@ concurrency:
 jobs:
   database:
     name: Database workload
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    # fork PRs stay hosted; reuse this selector across the load jobs.
+    runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -51,7 +52,7 @@ jobs:
 
   runtime:
     name: Runtime workload (${{ matrix.scenario }})
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -96,7 +97,7 @@ jobs:
   runtime-extended:
     name: Extended runtime workloads
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 45
     steps:
       - name: Check out repository
@@ -131,7 +132,7 @@ jobs:
     name: Load tests
     if: always()
     needs: [database, runtime, runtime-extended]
-    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: *linux-ci
     timeout-minutes: 5
     permissions: {}
     steps:
