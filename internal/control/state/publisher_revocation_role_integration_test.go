@@ -46,7 +46,13 @@ func TestIntegrationPublisherRevocationRuntimeRole(t *testing.T) {
 					_ = connection.Close(ctx)
 				}
 				var denied *pgconn.PgError
-				if !errors.As(err, &denied) || denied.Code != "28P01" {
+				wantDenial := "28P01"
+				if *workflowPooler {
+					// the pinned pooler reports failed client SASL as a
+					// protocol rejection, not PostgreSQL's password code.
+					wantDenial = "08P01"
+				}
+				if connection != nil || !errors.As(err, &denied) || denied.Code != wantDenial {
 					t.Fatal("runtime role login did not reject an incorrect password", err)
 				}
 				databases := make([]*Database, controls)
@@ -93,8 +99,8 @@ func TestIntegrationPublisherRevocationRuntimeRole(t *testing.T) {
 						t.Fatal("runtime role acknowledged without durable revocation audit", count, err)
 					}
 				}
-				t.Logf("runtime_role_verified=true schema_create_allowed=false controls=%d ordinary=%t transaction_pooler=%t",
-					controls, ordinary, *workflowPooler)
+				t.Logf("runtime_role_verified=true schema_create_allowed=false controls=%d ordinary=%t transaction_pooler=%t wrong_password_sqlstate=%s",
+					controls, ordinary, *workflowPooler, wantDenial)
 				workers.Wait()
 			})
 		}
