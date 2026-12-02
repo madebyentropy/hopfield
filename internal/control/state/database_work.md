@@ -154,6 +154,8 @@ are pipelined before their reads, so every read uses a fresh statement snapshot
 after all lock waits. No authority result survives the transaction. Batched
 query-duration windows include earlier commands in the pipeline; they do not
 identify the exact instant a PostgreSQL statement starts.
+`SendBatch` counts describe driver batches, not wire round trips; preparing a
+statement or communicating through a transaction pooler can add exchanges.
 
 `IngestIngressObservationReport` keeps receipt time separate from authorization
 after a queue wait. The original ingress entrypoint supplies one instant for

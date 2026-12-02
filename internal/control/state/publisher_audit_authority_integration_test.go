@@ -79,7 +79,7 @@ func TestIntegrationPublisherAuditAuthorityBatches(t *testing.T) {
 			for i := range reports {
 				reports[i] = publisherAuditReport(t, senders[i%distinct], f.now)
 			}
-			exchanges := min(distinct, 2)
+			batchCalls := min(distinct, 2)
 			for pass := range 2 {
 				batches, guards, reads := tracer.batches.Load(), tracer.guards.Load(), tracer.reads.Load()
 				results, err := reader.IngestServiceRunObservationReports(t.Context(), reports, f.now)
@@ -92,11 +92,11 @@ func TestIntegrationPublisherAuditAuthorityBatches(t *testing.T) {
 						t.Fatal("shared authority lost a fresh or replay result", result)
 					}
 				}
-				if tracer.batches.Load()-batches != int64(exchanges) || tracer.guards.Load()-guards != int64(distinct) ||
+				if tracer.batches.Load()-batches != int64(batchCalls) || tracer.guards.Load()-guards != int64(distinct) ||
 					tracer.reads.Load()-reads != int64(distinct) {
 					t.Fatal("reports repeated an exact authority tuple or acquired it outside the bounded pipeline")
 				}
-				t.Logf("reports=16 distinct_runs=%d pass=%d authority_exchanges=%d guard_statements=%d authority_reads=%d", distinct, pass, exchanges, distinct, distinct)
+				t.Logf("reports=16 distinct_runs=%d pass=%d authority_batches=%d guard_statements=%d authority_reads=%d", distinct, pass, batchCalls, distinct, distinct)
 			}
 			families := exportedDurationMetrics(t, metrics)
 			assertDurationCount(t, families, "tnl_database_query_duration_seconds", "LockServiceRunForAudit", "success", 2*uint64(distinct))
