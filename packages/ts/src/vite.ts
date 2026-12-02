@@ -3,6 +3,7 @@ import { canonicalLoopbackTarget } from "./internal/publisher/target.js";
 import { NODATA, NOTFOUND } from "node:dns";
 import { Resolver } from "node:dns/promises";
 import { fileURLToPath } from "node:url";
+import { styleText } from "node:util";
 import { resolve } from "node:path";
 import type { Plugin } from "vite";
 import { TnlError, TnlCleanupError, classifyTnlError } from "./errors.js";
@@ -107,25 +108,18 @@ export default function tnl(options: FrameworkOptions = {}): Plugin {
       const { hostname, publicURL } = configured;
       const urlLine =
         publicURL !== undefined && (server.config.logLevel ?? "info") === "info"
-          ? `  ➜  tnl:     ${publicURL}`
+          ? `  ${styleText("green", "➜")}  ${styleText("bold", "tnl:")}     ${styleText("cyan", publicURL)}`
           : undefined;
-      let announcement: { startup: boolean } | undefined;
+      let announcement: { startup: boolean; waiting: boolean } | undefined;
       const originalPrintUrls = server.printUrls.bind(server);
       server.printUrls = () => {
         originalPrintUrls();
         if (announcement === undefined || urlLine === undefined) return;
-        const { startup } = announcement;
-        const printed = { startup: false };
-        announcement = printed;
-        if (!startup || hostname === undefined) {
-          server.config.logger.info(urlLine);
-          return;
-        }
-        void waitingForDns(hostname).then((waiting) => {
-          if (announcement === printed && listener.listening) {
-            server.config.logger.info(waiting ? `${urlLine} (waiting for DNS)` : urlLine);
-          }
-        });
+        const { startup, waiting } = announcement;
+        announcement.startup = false;
+        server.config.logger.info(
+          startup && waiting ? `${urlLine} ${styleText("dim", "(waiting for DNS)")}` : urlLine,
+        );
       };
       const originalListen = server.listen.bind(server);
       server.listen = (port, isRestart) =>
@@ -157,7 +151,11 @@ export default function tnl(options: FrameworkOptions = {}): Plugin {
             return await closeAfterFailure(server.close.bind(server), error);
           }
           if (registered && urlLine !== undefined) {
-            const pending = { startup: true };
+            // resolve the bounded hint before Vite prints URLs and keyboard help.
+            const pending = {
+              startup: true,
+              waiting: hostname !== undefined && (await waitingForDns(hostname)),
+            };
             announcement = pending;
             // vite prints startup urls immediately after listen. if a restart doesn't
             // print them, don't treat a later shortcut as startup.

@@ -2,6 +2,7 @@ package state
 
 import (
 	"database/sql"
+	"errors"
 	"io/fs"
 	"path/filepath"
 	"sync"
@@ -10,6 +11,72 @@ import (
 	"testing/fstest"
 	"time"
 )
+
+func TestReportingNoticeIsSharedAcrossProcessesAndRestarts(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "state")
+	first, second := openFileDatabase(t, root), openFileDatabase(t, root)
+	var notices atomic.Int64
+	show := func() error { notices.Add(1); return nil }
+	var workers sync.WaitGroup
+	for i := range 20 {
+		workers.Go(func() {
+			db := first
+			if i%2 == 0 {
+				db = second
+			}
+			if err := db.ShowTelemetryNotice(t.Context(), show); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	workers.Wait()
+	reopened := openFileDatabase(t, root)
+	if err := reopened.ShowTelemetryNotice(t.Context(), show); err != nil {
+		t.Fatal(err)
+	}
+	if notices.Load() != 1 {
+		t.Fatalf("notices = %d", notices.Load())
+	}
+	var receipts int
+	if err := reopened.db.QueryRow("SELECT count(*) FROM telemetry_notices WHERE version=1").Scan(&receipts); err != nil || receipts != 2 {
+		t.Fatal("disclosure did not cover both reporting paths", receipts, err)
+	}
+}
+
+func TestReportingNoticeCompletesOldReceiptsAndRetriesFailedOutput(t *testing.T) {
+	for _, previous := range []string{"none", "minimal", "usage", "both"} {
+		t.Run(previous, func(t *testing.T) {
+			db := openFileDatabase(t, filepath.Join(t.TempDir(), "state"))
+			for _, mode := range []string{"minimal", "usage"} {
+				if previous == mode || previous == "both" {
+					if _, err := db.db.Exec("INSERT INTO telemetry_notices(mode,version) VALUES(?,1)", mode); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			failed := errors.New("output closed")
+			err := db.ShowTelemetryNotice(t.Context(), func() error { return failed })
+			if previous == "both" {
+				if err != nil {
+					t.Fatal("already disclosed policy printed again", err)
+				}
+				return
+			}
+			if !errors.Is(err, failed) {
+				t.Fatal("lost failed disclosure", err)
+			}
+			notices := 0
+			for range 2 {
+				if err := db.ShowTelemetryNotice(t.Context(), func() error { notices++; return nil }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if notices != 1 {
+				t.Fatal("failed notice was not retried exactly once", notices)
+			}
+		})
+	}
+}
 
 func TestReportingClaimsAreAtomicAcrossDatabaseHandles(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "state")

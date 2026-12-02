@@ -184,6 +184,7 @@ type httpObservation struct {
 
 type PublisherHTTPCompletion struct {
 	RequestNumber         uint64
+	ResponseOrigin        string
 	ApplicationEntered    bool
 	HeadersAfter, Elapsed time.Duration
 	HeadersStarted        bool
@@ -286,7 +287,7 @@ func (b *publisherUpgrade) CloseWrite() error {
 func PublisherHTTPError(ctx context.Context, err error) {
 	if o, ok := ctx.Value(httpObservationKey{}).(*httpObservation); ok {
 		o.mu.Lock()
-		o.err = err
+		o.err = errors.Join(o.err, err)
 		o.origin = "tnl"
 		o.mu.Unlock()
 	}
@@ -330,7 +331,7 @@ func PublisherHTTP(next http.Handler) http.Handler {
 			origin, err, entered := o.origin, o.err, o.applicationEntered
 			o.mu.Unlock()
 			if ctx.Err() != nil {
-				err = context.Cause(ctx)
+				err = errors.Join(err, context.Cause(ctx))
 			}
 			if err == nil && interrupted != nil {
 				if cause, ok := interrupted.(error); ok && origin == "local_service" && errors.Is(cause, http.ErrAbortHandler) {
@@ -366,7 +367,7 @@ func PublisherHTTP(next http.Handler) http.Handler {
 				}
 			}
 			if completion != nil {
-				result := PublisherHTTPCompletion{RequestNumber: requestNumber, ApplicationEntered: entered, Elapsed: time.Since(started), Status: writer.status, Err: err}
+				result := PublisherHTTPCompletion{RequestNumber: requestNumber, ResponseOrigin: origin, ApplicationEntered: entered, Elapsed: time.Since(started), Status: writer.status, Err: err}
 				if !writer.headers.IsZero() {
 					result.HeadersStarted, result.HeadersAfter = true, writer.headers.Sub(started)
 				}
@@ -445,7 +446,7 @@ func PublisherHTTPWriteError(ctx context.Context, err error) {
 	if err != nil {
 		if o, ok := ctx.Value(httpObservationKey{}).(*httpObservation); ok {
 			o.mu.Lock()
-			o.err = err
+			o.err = errors.Join(o.err, err)
 			o.mu.Unlock()
 		}
 	}

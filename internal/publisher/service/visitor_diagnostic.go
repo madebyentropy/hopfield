@@ -3,10 +3,15 @@ package service
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
+	"net"
+	"syscall"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/failure/diagnostic"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/transport/tunnel"
@@ -16,18 +21,61 @@ import (
 type publicVisitorDiagnosticKey struct{}
 
 type publicVisitorDiagnostic struct {
-	header     tunnelv1.ServiceForwardingHeader
-	transport  tunnel.Transport
-	step       string
-	started    time.Time
-	tls, setup time.Duration
-	cause      error
+	header        tunnelv1.ServiceForwardingHeader
+	transport     tunnel.Transport
+	step          string
+	started       time.Time
+	tls, setup    time.Duration
+	cause         error
+	refusal       string
+	used, limit   int
+	summaryBudget *operatorlog.Budget
 }
 
 // a persistent outage must not turn every browser console or native publisher
 // log into a copy of the visitor request stream. ordinary successes are silent.
 var publicVisitorLogBudget = operatorlog.NewBudget(1, 8)
 var publicHTTPLogBudget = operatorlog.NewBudget(1, 8)
+
+func recordHTTPRefusal(ctx context.Context, reason string, used, limit int) {
+	if d, _ := ctx.Value(publicVisitorDiagnosticKey{}).(*publicVisitorDiagnostic); d != nil {
+		d.refusal, d.used, d.limit = reason, used, limit
+	}
+}
+
+func (d *publicVisitorDiagnostic) budget(ctx context.Context, debug *operatorlog.Budget) *operatorlog.Budget {
+	if !operatorlog.ClientDebug(ctx) && d.summaryBudget != nil {
+		return d.summaryBudget
+	}
+	return debug
+}
+
+func routinePublicDisconnect(err error) bool {
+	// an owned failure remains a failure even when its cause is an EOF or reset.
+	if _, classified := diagnostic.CodeOf(err); classified {
+		return false
+	}
+	switch err {
+	case context.Canceled, io.EOF, io.ErrUnexpectedEOF, io.ErrClosedPipe, net.ErrClosed, syscall.ECONNRESET, syscall.EPIPE, syscall.ECONNABORTED:
+		return true
+	}
+	switch cause := err.(type) {
+	case interface{ Unwrap() []error }:
+		children := cause.Unwrap()
+		if len(children) == 0 {
+			return false
+		}
+		for _, child := range children {
+			if !routinePublicDisconnect(child) {
+				return false
+			}
+		}
+		return true
+	case interface{ Unwrap() error }:
+		return routinePublicDisconnect(cause.Unwrap())
+	}
+	return false
+}
 
 // markPublicVisitor records a completed owner transition on this stream's goroutine.
 func markPublicVisitor(ctx context.Context, step string) {
@@ -37,17 +85,33 @@ func markPublicVisitor(ctx context.Context, step string) {
 }
 
 func (d *publicVisitorDiagnostic) finish(ctx context.Context, err error) {
+	if d.cause != nil {
+		err = errors.Join(err, d.cause)
+	}
 	if (err == nil && d.setup < time.Second) || failure.Only(err, context.Canceled) {
 		return
 	}
-	suppressed, allowed := publicVisitorLogBudget.Take(ctx, observability.PublisherVisitorClose)
+	summary := "tnl: A visitor connection could not be served."
+	var denied *tunnel.ProtocolError
+	switch {
+	case d.refusal == "draining" && (failure.Only(err, ErrPrivateStream) ||
+		errors.As(err, &denied) && failure.Only(err, denied)):
+		summary = ""
+	case d.limit != 0:
+		summary = fmt.Sprintf("tnl: Visitor setup limit reached (%s: %d/%d).", d.refusal, d.used, d.limit)
+	case d.cause == nil && routinePublicDisconnect(err):
+		summary = ""
+	case err == nil:
+		summary = ""
+	}
+	if summary == "" && !operatorlog.ClientDebug(ctx) {
+		return
+	}
+	suppressed, allowed := d.budget(ctx, publicVisitorLogBudget).Take(ctx, observability.PublisherVisitorClose)
 	if !allowed {
 		return
 	}
 	ctx = observability.ExtractWireTrace(ctx, d.header.TraceContext)
-	if d.cause != nil {
-		err = d.cause
-	}
 	fields := []slog.Attr{
 		slog.String("visitor_connection_id", d.header.VisitorConnectionID),
 		slog.String("service_run_id", d.header.ServiceRunID),
@@ -67,11 +131,16 @@ func (d *publicVisitorDiagnostic) finish(ctx context.Context, err error) {
 	if d.setup != 0 {
 		fields = append(fields, slog.Int64("setup_done_ms", d.setup.Milliseconds()))
 	}
-	var denied *tunnel.ProtocolError
 	if errors.As(err, &denied) {
 		fields = append(fields, slog.String("protocol_code", string(denied.Code)))
 	}
-	operatorlog.Line(ctx, "publisher visitor", fields...)
+	if d.refusal != "" {
+		fields = append(fields, slog.String("admission_reason", d.refusal))
+	}
+	if d.limit != 0 {
+		fields = append(fields, slog.Int("used", d.used), slog.Int("limit", d.limit))
+	}
+	operatorlog.ClientLine(ctx, summary, "publisher visitor", fields...)
 }
 
 func (d *publicVisitorDiagnostic) observeHTTP(ctx context.Context, result observability.PublisherHTTPCompletion) {
@@ -79,7 +148,23 @@ func (d *publicVisitorDiagnostic) observeHTTP(ctx context.Context, result observ
 	if !slowHeaders && result.Err == nil && result.Status < 500 {
 		return
 	}
-	suppressed, allowed := publicHTTPLogBudget.Take(ctx, observability.PublisherHTTPAbort)
+	summary := "tnl: A request could not be completed."
+	switch {
+	case result.Status >= 500 && result.ResponseOrigin == "local_service":
+		summary = fmt.Sprintf("tnl: The local app returned HTTP %d.", result.Status)
+	case result.Status == 502:
+		summary = fmt.Sprintf("tnl: The request to the local app failed (HTTP %d).", result.Status)
+	case result.Status >= 500:
+		summary = fmt.Sprintf("tnl: The request failed (HTTP %d).", result.Status)
+	case routinePublicDisconnect(result.Err):
+		summary = ""
+	case result.Err == nil:
+		summary = ""
+	}
+	if summary == "" && !operatorlog.ClientDebug(ctx) {
+		return
+	}
+	suppressed, allowed := d.budget(ctx, publicHTTPLogBudget).Take(ctx, observability.PublisherHTTPAbort)
 	if !allowed {
 		return
 	}
@@ -102,9 +187,13 @@ func (d *publicVisitorDiagnostic) observeHTTP(ctx context.Context, result observ
 	fields := []slog.Attr{slog.String("visitor_connection_id", d.header.VisitorConnectionID), slog.String("service_run_id", d.header.ServiceRunID),
 		slog.String("publisher_connection_id", d.header.PublisherConnectionID), slog.Uint64("request_number", result.RequestNumber),
 		slog.String("last_progress", progress), slog.String("close_trigger", ending), slog.String("result", operatorlog.CauseClass(result.Err)),
+		slog.String("response_origin", result.ResponseOrigin),
 		slog.Int64("elapsed_ms", result.Elapsed.Milliseconds()), slog.Int64("suppressed", suppressed)}
+	if code, ok := diagnostic.CodeOf(result.Err); ok {
+		fields = append(fields, slog.String("code", string(code)))
+	}
 	if result.HeadersStarted {
 		fields = append(fields, slog.Int("status", result.Status), slog.Int64("headers_ms", result.HeadersAfter.Milliseconds()))
 	}
-	operatorlog.Line(ctx, "publisher http request", fields...)
+	operatorlog.ClientLine(ctx, summary, "publisher http request", fields...)
 }

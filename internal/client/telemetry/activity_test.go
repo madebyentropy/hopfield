@@ -252,14 +252,14 @@ func TestReportingNoticePrecedesFirstSendAndFailedDisclosureCanRetry(t *testing.
 			deliveries++
 			return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
 		})}})
-	c.notice = func(string) error { return errors.New("closed output") }
+	c.notice = func(Notice) error { return errors.New("closed output") }
 	s := c.BeginScope("connector")
 	s.Active()
 	flushForTest(t, c)
 	if deliveries != 0 {
 		t.Fatal("failed disclosure permitted reporting")
 	}
-	c.notice = func(string) error { disclosed = true; return nil }
+	c.notice = func(Notice) error { disclosed = true; return nil }
 	s.Active()
 	flushForTest(t, c)
 	s.Close()

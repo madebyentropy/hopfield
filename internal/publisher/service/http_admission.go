@@ -132,7 +132,16 @@ func (b *Bound) reserveHTTP(ctx context.Context, ref tunnelv1.ServicePublisherCo
 		return nil, tunnelv1.Unavailable
 	}
 	resources := b.resourceLimits()
-	if !b.drainUntil.IsZero() || b.httpPending >= resources.HTTPPending || b.httpPendingRelays[ref.RelayServiceID] >= resources.HTTPPendingRelay {
+	if !b.drainUntil.IsZero() {
+		recordHTTPRefusal(ctx, "draining", 0, 0)
+		return nil, tunnelv1.CapacityExceeded
+	}
+	if b.httpPending >= resources.HTTPPending {
+		recordHTTPRefusal(ctx, "http_pending", b.httpPending, resources.HTTPPending)
+		return nil, tunnelv1.CapacityExceeded
+	}
+	if b.httpPendingRelays[ref.RelayServiceID] >= resources.HTTPPendingRelay {
+		recordHTTPRefusal(ctx, "http_pending_relay", b.httpPendingRelays[ref.RelayServiceID], resources.HTTPPendingRelay)
 		return nil, tunnelv1.CapacityExceeded
 	}
 	if b.httpPendingRelays == nil {
@@ -177,6 +186,7 @@ func (a *httpAdmission) verifySource(source netip.Addr) error {
 		return ErrPrivateStream
 	}
 	if b.httpPendingSources[network] >= b.resourceLimits().HTTPPendingSource {
+		recordHTTPRefusal(a.ctx, "http_pending_source", b.httpPendingSources[network], b.resourceLimits().HTTPPendingSource)
 		return &tunnel.ProtocolError{Code: tunnelv1.CapacityExceeded}
 	}
 	b.httpPendingSources[network]++

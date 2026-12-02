@@ -117,7 +117,7 @@ func TestPublisherConnBytesPreservePartialResultsAndErrors(t *testing.T) {
 				if operation == "read" && errors.Is(result.err, io.EOF) {
 					wantError = nil
 				}
-				if o.err != wantError {
+				if !errors.Is(o.err, wantError) {
 					t.Fatalf("HTTP error observation=%v want=%v", o.err, wantError)
 				}
 				points := publisherBytePoints(t, owner)

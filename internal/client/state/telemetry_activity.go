@@ -26,20 +26,23 @@ func (d *Database) ClaimTelemetryActivity(ctx context.Context, kind string, ci b
 
 // ShowTelemetryNotice commits the once-only marker only after the notice is
 // written. another process cannot skip an uncommitted or failed disclosure.
-func (d *Database) ShowTelemetryNotice(ctx context.Context, mode string, show func() error) error {
-	if mode != "minimal" && mode != "usage" {
-		return errors.New("invalid reporting notice")
-	}
+func (d *Database) ShowTelemetryNotice(ctx context.Context, show func() error) error {
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	n, err := clientstatedb.New(tx).ClaimTelemetryNotice(ctx, clientstatedb.ClaimTelemetryNoticeParams{Mode: mode, Version: 1})
-	if err != nil {
-		return err
+	// one disclosure covers both reporting paths. keep the existing receipts so
+	// older processes also recognize it, and complete partial older disclosures.
+	var claimed int64
+	for _, mode := range []string{"minimal", "usage"} {
+		n, err := clientstatedb.New(tx).ClaimTelemetryNotice(ctx, clientstatedb.ClaimTelemetryNoticeParams{Mode: mode, Version: 1})
+		if err != nil {
+			return err
+		}
+		claimed += n
 	}
-	if n == 1 {
+	if claimed != 0 {
 		if err := show(); err != nil {
 			return err
 		}
