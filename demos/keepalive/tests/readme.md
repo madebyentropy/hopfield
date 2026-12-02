@@ -15,6 +15,19 @@ The browser check runs that build under the site's CSP in Chrome with fixture
 peers and a fixture publisher worker. It checks background check-ins, host
 reports, asset verification, volunteering, stopping and failed lazy loads.
 
+`task go:test:integration:keepalive` starts actual Go/WASM publishers in Chrome
+against disposable control, ingress, relays, and PostgreSQL. It holds a peer copy
+and an exact-run readiness reply, copies the donor's certificate, and stops the
+donor with a visitor response still open. Independent visitors check both hosts.
+Only the fleet suffix and browser-to-fixture network hop are adapted; visitor
+TLS and the publication owners are real. This does not test the hosted enrollment
+endpoint or a complete unattended 15-minute browser turn.
+The fixture uses registered deployment credentials with narrow certificate names,
+not Keepalive's enrolled wildcard scope. Each real publisher therefore obtains
+its own certificate; this check does not qualify cross-publisher installation of
+the copied certificate. Certificate selection and authorization have separate
+unit and state integration coverage.
+
 `task js:keepalive:handoff` uses Chrome and an empty test deployment to check
 browser handoffs, certificate reuse, final-host outage, and restart.
 
@@ -133,7 +146,9 @@ audience sampling. The turnover fixture supplies a volunteer at each donor tick
 and a fixed 30-second startup, not a measured browser startup or a real HTTP
 invitation confirmation. It retains the production 12-second confirmation receipt
 before early donor departure, the worker's 0–5 second replacement jitter, and its
-fresh-surplus retirement check without requiring a replacement. Natural turn
+fresh-surplus retirement check without requiring a replacement. Pending copies
+block early retirement, and startup and confirmation deadlines cannot outlive
+their donor's turn. Natural turn
 expiry sends final reports; the loss scenario does not. Test real admissions
 separately. Earlier reports without these lifecycle paths are superseded fixture
 results, not evidence that the real worker cannot reduce surplus capacity.

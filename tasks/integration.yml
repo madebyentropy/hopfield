@@ -24,6 +24,12 @@ tasks:
       - go test -race -v ./internal/daemon -run='^TestIntegrationNativePublisherFactory$' -count=1 -timeout=8m -args -tnl-test-tier=integration
       - go -C tools/testharness run . postgres -- go test -race -v ./internal/daemon -run='^TestIntegrationNativePublisherRelayTraffic$' -count=1 -timeout=8m -args -tnl-test-tier=integration
 
+  keepalive:
+    desc: Check Keepalive peer copy, readiness, certificate transfer, and donor drain through real browser publishers
+    cmds:
+      - task: :js:build
+      - go -C tools/testharness run . postgres -- go test -race -v ./internal/daemon -run='^TestIntegrationPublisherWASMFixture$' -count=1 -timeout=8m -args -tnl-test-tier=integration -tnl-publisher-wasm-fixture-command='["node","scripts/test/portable-publisher.ts","--fixture","{fixture}","--runtime","keepalive"]'
+
   websocket:
     desc: Check Chrome and workerd WASM WebSocket/yamux bytes and authentication against the native relay transport
     cmds:

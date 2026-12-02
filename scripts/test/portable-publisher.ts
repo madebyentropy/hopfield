@@ -30,7 +30,7 @@ const { values } = parseArgs({
   },
 });
 check(values.fixture !== undefined, "pass --fixture with the private daemon descriptor");
-const runtime = z.enum(["all", "chrome", "workerd"]).parse(values.runtime);
+const runtime = z.enum(["all", "chrome", "workerd", "keepalive"]).parse(values.runtime);
 const descriptor = await stat(values.fixture);
 check(
   descriptor.isFile() && (descriptor.mode & 0o077) === 0 && descriptor.size < 4 << 20,
@@ -84,10 +84,15 @@ const apiFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<R
   });
 };
 
-async function chromeSmoke(configuration: PublisherFixture) {
+async function chromeSmoke(configuration: PublisherFixture, keepalive = false) {
   const output = path.join(directory, "browser");
   const bundled = await build({
-    entryPoints: [path.join(source, "browser.ts")],
+    entryPoints: [
+      keepalive
+        ? path.join(root, "demos/keepalive/tests/publisher-integration.ts")
+        : path.join(source, "browser.ts"),
+    ],
+    entryNames: "browser",
     outdir: output,
     bundle: true,
     write: false,
@@ -97,7 +102,28 @@ async function chromeSmoke(configuration: PublisherFixture) {
     conditions: ["browser"],
     chunkNames: "chunks/[name]-[hash]",
     tsconfigRaw: {},
-    plugins: [packagedGoRuntime()],
+    plugins: [
+      packagedGoRuntime(),
+      {
+        name: "fixture-keepalive-fleet",
+        setup(builder) {
+          if (!keepalive) return;
+          // only the peer trust suffix changes to the disposable deployment.
+          // the production peer server, publication and handoff code are real.
+          builder.onLoad({ filter: /\/demos\/keepalive\/src\/fleets\.ts$/ }, () => ({
+            contents: `export const fleetName = "prod";
+              const fixture = ${JSON.stringify({
+                site: "fixture.invalid",
+                start: "start.fixture.invalid",
+                parent: configuration.publisher_alias_parent,
+              })};
+              export const fleets = {prod: fixture, ramp: fixture};
+              export const fleet = fixture;`,
+            loader: "ts",
+          }));
+        },
+      },
+    ],
   });
   const assets = new Map(
     bundled.outputFiles.map((file) => [
@@ -532,11 +558,16 @@ try {
       signal: lifetime.signal,
     });
   }
-  if (runtime !== "workerd") {
-    console.log(JSON.stringify({ runtime: "chrome", proof: await chromeSmoke(fixture) }));
+  if (runtime === "keepalive") {
+    console.log(
+      JSON.stringify({ runtime: "keepalive-chrome", proof: await chromeSmoke(fixture, true) }),
+    );
+  } else {
+    if (runtime !== "workerd")
+      console.log(JSON.stringify({ runtime: "chrome", proof: await chromeSmoke(fixture) }));
+    if (runtime !== "chrome")
+      console.log(JSON.stringify({ runtime: "workerd", proof: await workerdSmoke(fixture) }));
   }
-  if (runtime !== "chrome")
-    console.log(JSON.stringify({ runtime: "workerd", proof: await workerdSmoke(fixture) }));
 } catch (error) {
   // playwright and provider diagnostics may include source/request values.
   console.error(redact(error instanceof Error ? error.message : "portable publisher failed"));

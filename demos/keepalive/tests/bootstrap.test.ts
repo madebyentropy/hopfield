@@ -197,6 +197,51 @@ async function releaseFixture() {
   return { id: await digest(encoder.encode(JSON.stringify(verified))), assets: verified };
 }
 
+it("releases a donor invitation that cannot fit startup without starting another copy", async () => {
+  const origin = "https://keepthisalive.com";
+  const release = await releaseFixture();
+  const now = Date.now();
+  const invitation = crypto.randomUUID();
+  const host = {
+    origin: `https://p-${"a".repeat(26)}.${HOST_PARENT}`,
+    publisherID: `pub_${"A".repeat(22)}`,
+    runID: `srun_${"A".repeat(22)}`,
+    runNumber: "1",
+    seq: 1,
+    reportedAt: now,
+    left: false,
+    startingUntil: 0,
+    endsAt: now + 1_000,
+  };
+  browserLocks();
+  vi.stubGlobal("location", { origin });
+  const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(Response.json(release))
+    .mockResolvedValueOnce(
+      Response.json({ releaseID: release.id, startedAt: now, from: host, changes: [] }),
+    )
+    .mockResolvedValueOnce(Response.json(invitation))
+    .mockResolvedValueOnce(new Response(null, { status: 204 }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    await expect(
+      hostTab(false, new AbortController().signal, vi.fn(), vi.fn()),
+    ).rejects.toMatchObject({ name: "TimeoutError" });
+    expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
+      RELEASE_PATH,
+      origin + PEERS_PATH,
+      host.origin + "/__keepalive/wait",
+      host.origin + INVITATION_PATH,
+    ]);
+    expect(new Headers(fetch.mock.calls[3]?.[1]?.headers).get(READY_HEADER)).toBe(invitation);
+  } finally {
+    clock.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
+
 it("ends a volunteer wait after discovery confirms that no host remains", async () => {
   const origin = "https://keepthisalive.com";
   const release = await releaseFixture();

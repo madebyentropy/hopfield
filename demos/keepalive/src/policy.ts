@@ -8,6 +8,11 @@ export const REPLACE_BEFORE_MS = STARTUP_MS + MINUTE_MS;
 export const UPLOAD_BYTES = 1024 * 1024;
 export const UPLOAD_MS = 5_000;
 
+export function startupDeadline(now: number, donorEndsAt = Infinity) {
+  // leave time to release the invitation without extending the donor's turn.
+  return Math.min(now + STARTUP_MS, donorEndsAt) - 2_000;
+}
+
 export function turnLength(bootstrap: boolean) {
   return bootstrap ? BOOTSTRAP_TURN_MS : HOST_TURN_MS;
 }

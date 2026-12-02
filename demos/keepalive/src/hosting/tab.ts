@@ -1,5 +1,5 @@
 import { browserHostName } from "../peers/host-names.ts";
-import type { Host } from "../peers/host.ts";
+import type { Change } from "../peers/gossip.ts";
 import {
   ARTIFACT_PREFIX,
   WORKER_PATH,
@@ -17,7 +17,7 @@ import {
   releaseInvitation,
   waitForWork,
 } from "../peers/http.ts";
-import { STARTUP_MS } from "../policy.ts";
+import { startupDeadline } from "../policy.ts";
 import { NoReachableHost, request, requireStatus, retryDelay, retryOnce } from "../network.ts";
 
 export type HostState =
@@ -204,7 +204,7 @@ async function runHostTab(
 
 async function serveTurn(
   release: Release,
-  selected: { host: Host; invitation: string } | undefined,
+  selected: { host: Change; invitation: string } | undefined,
   signal: AbortSignal,
   update: (state: HostState) => void,
   activity: (state: Extract<HostUpdate, { type: "activity" }>) => void,
@@ -216,14 +216,16 @@ async function serveTurn(
   const source = firstHostToContact?.origin ?? ARTIFACT_PREFIX;
   // begin measuring before upload, so the local deadline cannot outlive the
   // donor's full startup window even if the upload reply has to be retried.
-  const startupEndsAt = Date.now() + STARTUP_MS - 2_000;
+  const startupEndsAt = startupDeadline(Date.now(), selected?.host.endsAt);
   if (!bootstrap) performance.mark("keepalive invited");
   const preparation = new AbortController();
   const preparing = AbortSignal.any([
     signal,
     preparation.signal,
-    AbortSignal.timeout(startupEndsAt - Date.now()),
+    AbortSignal.timeout(Math.max(0, startupEndsAt - Date.now())),
   ]);
+  if (startupEndsAt <= Date.now())
+    throw new DOMException("The hosting invitation expired.", "TimeoutError");
   if (invitation !== undefined && firstHostToContact !== undefined) {
     update({ type: "checking" });
     if (!(await checkUpload(firstHostToContact, invitation, preparing))) throw new UploadTooSlow();
