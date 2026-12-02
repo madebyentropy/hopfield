@@ -156,9 +156,9 @@ func TestPublicServicePromotionDebitsLifetimeOnce(t *testing.T) {
 	if reason := second.reserve(limits); reason != "service_connection_total" {
 		t.Fatal("closing released the lifetime connection debit", reason)
 	}
-	p.traffic.mu.Lock()
+	p.traffic.lockSnapshot()
 	run := *p.traffic.runs[key]
-	p.traffic.mu.Unlock()
+	p.traffic.unlockSnapshot()
 	if run.active != 0 || run.connections != 1 {
 		t.Fatal("promotion changed its lifetime debit on retry or close", run)
 	}
@@ -214,9 +214,9 @@ func TestPublicServiceReservationKeepsUnacknowledgedBytesPending(t *testing.T) {
 	if err := v.beforeWrite(t.Context(), true, size); err != nil {
 		t.Fatal("acknowledged visitor retained its pending byte budget", err)
 	}
-	p.traffic.mu.Lock()
+	p.traffic.lockSnapshot()
 	uploaded := p.traffic.runs[key].upload
-	p.traffic.mu.Unlock()
+	p.traffic.unlockSnapshot()
 	if uploaded != int64(size) {
 		t.Fatal("ordinary bytes were not debited once", uploaded)
 	}
@@ -254,8 +254,8 @@ func TestPublicServiceDirectionalTotalsShareOnlyTheExactRunAndProcess(t *testing
 	if release == nil {
 		t.Fatal(reason)
 	}
-	defer release()
-	if err := otherProcess.bytes(t.Context(), key, true, 4, true); err != nil {
+	defer release.release()
+	if err := otherProcess.bytes(t.Context(), release, true, 4, nil); err != nil {
 		t.Fatal("one ingress process consumed another process's run budget", err)
 	}
 }
@@ -350,13 +350,13 @@ func TestPublicServiceAnonymousAccountingStillWaitsForPublisherAuthorization(t *
 	}
 	a := p.traffic
 	key := trafficKey{service: c.service, id: c.run, run: 1}
-	a.mu.Lock()
+	a.lockSnapshot()
 	run := *a.runs[key]
 	pendingRuns, pendingSources := len(a.pendingRuns), 0
 	for _, source := range a.sources {
 		pendingSources += source.active
 	}
-	a.mu.Unlock()
+	a.unlockSnapshot()
 	if run.connections != 1 || run.upload != 4 || run.download != 4 || pendingRuns != 0 || pendingSources != 0 || f.count() != 2 {
 		t.Fatal("anonymous accounting reset on fallback or charged metadata/pending budgets", run, pendingRuns, pendingSources, f.count())
 	}
@@ -444,9 +444,9 @@ func TestPublicServiceChargesInitialBytesOnceAcrossFallbackWithoutMetadata(t *te
 		t.Fatal("prefix forwarding failed", string(reply), err)
 	}
 	a := p.traffic
-	a.mu.Lock()
+	a.lockSnapshot()
 	upload, download := a.uploads.tokens, a.downloads.tokens
-	a.mu.Unlock()
+	a.unlockSnapshot()
 	if f.count() != 2 || upload != float64(a.config.ProcessUpload)-4 || download != float64(a.config.ProcessDownload)-4 {
 		t.Fatalf("prefix/metadata charged incorrectly: attempts=%d upload=%g download=%g", f.count(), upload, download)
 	}
@@ -464,7 +464,7 @@ func TestPublicServiceTerminalLookupIsExactAndOutsideMeterLock(t *testing.T) {
 		if release == nil {
 			t.Fatal(reason)
 		}
-		release()
+		release.release()
 	}
 	c.closedRuns = []ingressv1.ServiceRunReference{{ServiceId: key.service, ServiceRunId: key.id, RunNumber: int64(key.run)}}
 	c.closureStarted, c.closureGate = make(chan struct{}, 1), make(chan struct{})
@@ -510,7 +510,7 @@ func TestPublicServiceTerminalLookupRetainsUnknownAndRejectsUnrequestedProof(t *
 			limits := a.config.Default
 			limits.TotalConnections = 1
 			release, _ := a.acquire(key, limits)
-			release()
+			release.release()
 			ref := ingressv1.ServiceRunReference{ServiceId: key.service, ServiceRunId: key.id, RunNumber: 1}
 			switch mode {
 			case "outage":

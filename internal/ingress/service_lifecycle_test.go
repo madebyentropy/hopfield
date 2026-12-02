@@ -158,13 +158,13 @@ func TestTrafficTerminalRetirementIsBoundedAndExact(t *testing.T) {
 		if len(a.runs) != maxTrafficKeys {
 			t.Fatal("retired active or unknown run")
 		}
-		release()
+		release.release()
 		time.Sleep(31 * time.Second)
 		a.retireTerminal(terminal)
 		if r, reason := a.acquire(trafficKey{service: "new", id: "new", run: 1}, limits); r == nil {
 			t.Fatal("terminal proof did not free a bounded slot", reason)
 		} else {
-			r()
+			r.release()
 		}
 		if _, exists := a.runs[key]; exists {
 			t.Fatal("closed run retained totals after its last copy joined")

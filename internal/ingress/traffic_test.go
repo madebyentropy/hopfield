@@ -2,6 +2,8 @@ package ingress
 
 import (
 	"context"
+	"errors"
+	"net"
 	"net/netip"
 	"sync"
 	"sync/atomic"
@@ -25,6 +27,20 @@ func trafficFixture(t testing.TB) *trafficAdmission {
 	return newTrafficAdmission(c, p)
 }
 
+// tests snapshot admission and byte state together; production never needs to
+// nest inventory and direction locks.
+func (a *trafficAdmission) lockSnapshot() {
+	a.mu.Lock()
+	a.uploadMu.Lock()
+	a.downloadMu.Lock()
+}
+
+func (a *trafficAdmission) unlockSnapshot() {
+	a.downloadMu.Unlock()
+	a.uploadMu.Unlock()
+	a.mu.Unlock()
+}
+
 func TestDefaultTrafficAdmits1024VisitorsFromOneSource(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := trafficFixture(t)
@@ -43,7 +59,7 @@ func TestDefaultTrafficAdmits1024VisitorsFromOneSource(t *testing.T) {
 			if release == nil {
 				t.Fatal("default service budget rejected the browser burst", reason)
 			}
-			defer release()
+			defer release.release()
 		}
 		if release, reason := a.acquire(key, a.config.Default); release != nil || reason != "service_connections" {
 			t.Fatal("raised service concurrency was not enforced", reason)
@@ -60,7 +76,7 @@ func TestDefaultTrafficRateBurstAndPendingSourceStillBoundWork(t *testing.T) {
 			if release == nil {
 				t.Fatal("default burst stopped at an old threshold", reason)
 			}
-			release()
+			release.release()
 		}
 		if release, reason := a.acquire(key, a.config.Default); release != nil || reason != "service_connection_rate" {
 			t.Fatal("raised connection burst was not enforced", reason)
@@ -70,7 +86,7 @@ func TestDefaultTrafficRateBurstAndPendingSourceStillBoundWork(t *testing.T) {
 		if release == nil {
 			t.Fatal("rate did not refill", reason)
 		}
-		release()
+		release.release()
 		source := netip.MustParseAddr("192.0.2.1")
 		for range 128 {
 			release, reason := a.acquirePending(key, source)
@@ -96,19 +112,19 @@ func TestRunBucketsSurviveRefreshAndSeparateRuns(t *testing.T) {
 	if release == nil {
 		t.Fatal(reason)
 	}
-	release()
+	release.release()
 	if release, reason := a.acquire(key, l); release != nil || reason != "service_connection_rate" {
 		t.Fatal("same run refilled", reason)
 	}
 	if release, reason := a.acquire(trafficKey{service: "service", id: "run-2", run: 2}, l); release == nil {
 		t.Fatal(reason)
 	} else {
-		release()
+		release.release()
 	}
 	if release, reason := a.acquire(trafficKey{service: "other", id: "run", run: 1}, l); release == nil {
 		t.Fatal(reason)
 	} else {
-		release()
+		release.release()
 	}
 	for _, independent := range []trafficKey{
 		{service: key.service, id: "different-run-id", run: key.run},
@@ -117,7 +133,7 @@ func TestRunBucketsSurviveRefreshAndSeparateRuns(t *testing.T) {
 		if release, reason := a.acquire(independent, l); release == nil {
 			t.Fatal("different exact run reused another run's rate bucket", reason)
 		} else {
-			release()
+			release.release()
 		}
 	}
 }
@@ -128,7 +144,7 @@ func TestRunTrafficApprovalCannotChangeOrRefill(t *testing.T) {
 	limits := a.config.Default
 	limits.TotalConnections = 1
 	release, _ := a.acquire(key, limits)
-	release()
+	release.release()
 	changed := limits
 	changed.TotalConnections = 0
 	if release, reason := a.acquire(key, changed); release != nil || reason != "invalid_traffic_projection" {
@@ -152,7 +168,7 @@ func TestRunConcurrencyAndTotalsAreAtomic(t *testing.T) {
 		group.Go(func() {
 			if release, _ := a.acquire(trafficKey{service: "service", id: "run", run: 1}, l); release != nil {
 				accepted.Add(1)
-				releases <- release
+				releases <- release.release
 			}
 		})
 	}
@@ -178,18 +194,18 @@ func TestEncryptedBytesTotalsWaitAndCancellation(t *testing.T) {
 		l.TotalDownloadBytes = 4
 		key := trafficKey{service: "service", id: "run", run: 1}
 		release, _ := a.acquire(key, l)
-		defer release()
-		if err := a.bytes(t.Context(), key, false, 4, true); err != nil {
+		defer release.release()
+		if err := a.bytes(t.Context(), release, false, 4, nil); err != nil {
 			t.Fatal(err)
 		}
-		if err := a.bytes(t.Context(), key, false, 1, true); err == nil {
+		if err := a.bytes(t.Context(), release, false, 1, nil); err == nil {
 			t.Fatal("total exceeded")
 		}
-		if err := a.bytes(t.Context(), key, true, 64<<10, true); err != nil {
+		if err := a.bytes(t.Context(), release, true, 64<<10, nil); err != nil {
 			t.Fatal(err)
 		}
 		start := time.Now()
-		if err := a.bytes(t.Context(), key, true, 32<<10, true); err != nil {
+		if err := a.bytes(t.Context(), release, true, 32<<10, nil); err != nil {
 			t.Fatal(err)
 		}
 		if time.Since(start) < 500*time.Millisecond {
@@ -197,14 +213,14 @@ func TestEncryptedBytesTotalsWaitAndCancellation(t *testing.T) {
 		}
 		ctx, cancel := context.WithCancel(t.Context())
 		cancel()
-		if err := a.bytes(ctx, key, true, 1, true); err == nil {
+		if err := a.bytes(ctx, release, true, 1, nil); err == nil {
 			t.Fatal("cancellation ignored")
 		}
 		time.Sleep(3 * time.Minute)
 		a.mu.Lock()
 		a.prune(time.Now())
 		a.mu.Unlock()
-		if err := a.bytes(t.Context(), key, false, 1, true); err == nil {
+		if err := a.bytes(t.Context(), release, false, 1, nil); err == nil {
 			t.Fatal("idle pruning reset total")
 		}
 	})
@@ -248,7 +264,7 @@ func TestRunTotalsRetireOnlyAfterTrustedRunClosure(t *testing.T) {
 		l := a.config.Default
 		l.TotalConnections = 1
 		release, _ := a.acquire(key, l)
-		release()
+		release.release()
 		time.Sleep(3 * time.Minute)
 		if release, reason := a.acquire(key, l); release != nil || reason != "service_connection_total" {
 			t.Fatal("refresh reset live totals", reason)
@@ -263,4 +279,168 @@ func TestRunTotalsRetireOnlyAfterTrustedRunClosure(t *testing.T) {
 			t.Fatal("retired run retained total state")
 		}
 	})
+}
+
+func TestConcurrentByteDebitsAreAtomicAndDirectional(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := trafficFixture(t)
+		limits := a.config.Default
+		limits.TotalUploadBytes, limits.TotalDownloadBytes = 17, 23
+		budget, reason := a.acquire(trafficKey{service: "service", id: "run", run: 1}, limits)
+		if budget == nil {
+			t.Fatal(reason)
+		}
+		defer budget.release()
+		var workers sync.WaitGroup
+		var upload, download atomic.Int32
+		for range 100 {
+			for _, direction := range []bool{true, false} {
+				workers.Go(func() {
+					err := a.bytes(t.Context(), budget, direction, 1, nil)
+					if err == nil {
+						if direction {
+							upload.Add(1)
+						} else {
+							download.Add(1)
+						}
+					} else if err != trafficError("service_byte_total") {
+						t.Error(err)
+					}
+				})
+			}
+		}
+		workers.Wait()
+		a.lockSnapshot()
+		defer a.unlockSnapshot()
+		if upload.Load() != 17 || download.Load() != 23 || budget.run.upload != 17 || budget.run.download != 23 ||
+			a.uploads.tokens != float64(a.config.ProcessUpload)-17 || a.downloads.tokens != float64(a.config.ProcessDownload)-23 {
+			t.Fatal("joint process/run debit exceeded or charged a failed reservation")
+		}
+	})
+}
+
+func TestReleasedByteHandleWakesWaiterAndCannotChargeReplacement(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := trafficFixture(t)
+		limits := a.config.Default
+		limits.UploadBytes = 64 << 10
+		key := trafficKey{service: "service", id: "run", run: 1}
+		budget, _ := a.acquire(key, limits)
+		if err := a.bytes(t.Context(), budget, true, 64<<10, nil); err != nil {
+			t.Fatal(err)
+		}
+		started := time.Now()
+		done := make(chan error, 1)
+		go func() { done <- a.bytes(t.Context(), budget, true, 32<<10, nil) }()
+		synctest.Wait()
+		budget.release()
+		budget.release()
+		if err := <-done; !errors.Is(err, net.ErrClosed) || !time.Now().Equal(started) {
+			t.Fatal("release did not wake byte waiter immediately", err)
+		}
+		a.retireTerminal([]ingressv1.ServiceRunReference{{ServiceId: key.service, ServiceRunId: key.id, RunNumber: 1}})
+		replacement, reason := a.acquire(key, limits)
+		if replacement == nil {
+			t.Fatal(reason)
+		}
+		defer replacement.release()
+		if budget.run == replacement.run {
+			t.Fatal("retirement fixture did not replace the budget")
+		}
+		if err := a.bytes(t.Context(), budget, false, 1, nil); !errors.Is(err, net.ErrClosed) {
+			t.Fatal("stale handle charged after retirement", err)
+		}
+		if replacement.run.download != 0 || replacement.run.active != 1 {
+			t.Fatal("stale release or debit altered replacement")
+		}
+	})
+}
+
+func TestThrottledRunDoesNotBlockOtherRunsOrDirections(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := trafficFixture(t)
+		limits := a.config.Default
+		limits.UploadBytes = 64 << 10
+		first, _ := a.acquire(trafficKey{service: "service", id: "first", run: 1}, limits)
+		defer first.release()
+		second, _ := a.acquire(trafficKey{service: "service", id: "second", run: 2}, limits)
+		defer second.release()
+		if err := a.bytes(t.Context(), first, true, 64<<10, nil); err != nil {
+			t.Fatal(err)
+		}
+		waiting := make(chan error, 1)
+		go func() { waiting <- a.bytes(t.Context(), first, true, 32<<10, nil) }()
+		synctest.Wait()
+		now := time.Now()
+		for _, check := range []struct {
+			budget *runBudget
+			upload bool
+		}{{first, false}, {second, true}} {
+			if err := a.bytes(t.Context(), check.budget, check.upload, 32<<10, nil); err != nil || !time.Now().Equal(now) {
+				t.Fatal("throttled run blocked eligible work", err)
+			}
+		}
+		first.release()
+		if err := <-waiting; !errors.Is(err, net.ErrClosed) {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestEstablishedMeterDoesNotTakeVisitorOrInventoryMutex(t *testing.T) {
+	server, admission := pendingHTTPCopyFixture(t)
+	defer admission.close()
+	if reason := admission.reserveForVisitor(); reason != "" {
+		t.Fatal(reason)
+	}
+	admission.meterOrdinaryBytes()
+	admission.mu.Lock()
+	server.traffic.mu.Lock()
+	done := make(chan error, 1)
+	go func() { done <- admission.beforeWrite(t.Context(), true, 1) }()
+	// unlock before reporting failure so cleanup can still join the caller.
+	timer := time.NewTimer(time.Second)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		server.traffic.mu.Unlock()
+		admission.mu.Unlock()
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-timer.C:
+		server.traffic.mu.Unlock()
+		admission.mu.Unlock()
+		<-done
+		t.Fatal("ordinary byte reservation took an admission mutex")
+	}
+}
+
+func TestAdmissionCloseWakesPendingAndOrdinaryByteWaits(t *testing.T) {
+	for _, ordinary := range []bool{false, true} {
+		t.Run(map[bool]string{false: "pending", true: "ordinary"}[ordinary], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				server, admission := pendingHTTPCopyFixture(t)
+				if ordinary {
+					if reason := admission.reserveForVisitor(); reason != "" {
+						t.Fatal(reason)
+					}
+					admission.meterOrdinaryBytes()
+				}
+				server.traffic.config.ProcessUpload = 64 << 10
+				server.traffic.uploads = tokenBucket{last: time.Now()}
+				now := time.Now()
+				done := make(chan error, 1)
+				go func() { done <- admission.beforeWrite(t.Context(), true, 32<<10) }()
+				synctest.Wait()
+				admission.close()
+				if err := <-done; !errors.Is(err, net.ErrClosed) || !time.Now().Equal(now) {
+					t.Fatal("closure left a bandwidth waiter asleep", err)
+				}
+				if err := admission.beforeWrite(t.Context(), true, 1); !errors.Is(err, net.ErrClosed) {
+					t.Fatal("closed admission resumed metering", err)
+				}
+			})
+		})
+	}
 }

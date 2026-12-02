@@ -32,6 +32,7 @@ type pendingHTTPRecorder struct {
 	write      func([]byte) (int, error)
 	data       []byte
 	writes     []int
+	writesMu   sync.Mutex
 	halfCloses int
 	closes     int
 	closeErr   error
@@ -45,13 +46,21 @@ func (c *pendingHTTPRecorder) Read(p []byte) (int, error) {
 }
 
 func (c *pendingHTTPRecorder) Write(p []byte) (int, error) {
+	c.writesMu.Lock()
 	c.writes = append(c.writes, len(p))
+	c.writesMu.Unlock()
 	n, err := len(p), error(nil)
 	if c.write != nil {
 		n, err = c.write(p)
 	}
 	c.data = append(c.data, p[:n]...)
 	return n, err
+}
+
+func (c *pendingHTTPRecorder) writeCount() int {
+	c.writesMu.Lock()
+	defer c.writesMu.Unlock()
+	return len(c.writes)
 }
 
 func (c *pendingHTTPRecorder) Close() error {
@@ -138,10 +147,10 @@ func TestPendingHTTPCopyFragmentsBothDirectionsUntilAcknowledged(t *testing.T) {
 			t.Fatal("reservation signaled an acknowledgment")
 		default:
 		}
-		server.traffic.mu.Lock()
+		server.traffic.lockSnapshot()
 		run := server.traffic.runs[admission.key]
 		connections, uploadTotal, downloadTotal := run.connections, run.upload, run.download
-		server.traffic.mu.Unlock()
+		server.traffic.unlockSnapshot()
 		if connections != 1 || uploadTotal != 0 || downloadTotal != 0 ||
 			len(records[0].data) != prefixes[0] || len(records[1].data) != prefixes[1] {
 			t.Fatal("unacknowledged reservation released or metered pending bytes")
@@ -164,9 +173,9 @@ func TestPendingHTTPCopyFragmentsBothDirectionsUntilAcknowledged(t *testing.T) {
 				}
 			}
 		}
-		server.traffic.mu.Lock()
+		server.traffic.lockSnapshot()
 		connections, uploadTotal, downloadTotal = run.connections, run.upload, run.download
-		server.traffic.mu.Unlock()
+		server.traffic.unlockSnapshot()
 		if connections != 1 || uploadTotal != int64(len(payloads[0])-prefixes[0]) ||
 			downloadTotal != int64(len(payloads[1])-prefixes[1]) {
 			t.Fatal("promotion changed the single debit or charged a suffix twice", connections, uploadTotal, downloadTotal)
@@ -474,7 +483,7 @@ func TestPendingHTTPCopyPartialWriteKeepsConservativeCharge(t *testing.T) {
 						if pendingHTTPAllowance(admission, upload) != remaining {
 							t.Fatal("partial write refunded a conservative pending reservation")
 						}
-						server.traffic.mu.Lock()
+						server.traffic.lockSnapshot()
 						process, rate := server.traffic.downloads, server.traffic.config.ProcessDownload
 						if upload {
 							process, rate = server.traffic.uploads, server.traffic.config.ProcessUpload
@@ -486,7 +495,7 @@ func TestPendingHTTPCopyPartialWriteKeepsConservativeCharge(t *testing.T) {
 								total = run.upload
 							}
 						}
-						server.traffic.mu.Unlock()
+						server.traffic.unlockSnapshot()
 						expectedTotal := int64(0)
 						if ordinary {
 							expectedTotal = int64(len(payload))
@@ -575,7 +584,7 @@ func TestPendingHTTPCopyBandwidthWaitUsesCapacityGuard(t *testing.T) {
 					return err
 				})
 				synctest.Wait()
-				if len(record.writes) != 0 || pendingHTTPAllowance(admission, true) != server.config.Pending.UploadBytes-(32<<10) {
+				if record.writeCount() != 0 || pendingHTTPAllowance(admission, true) != server.config.Pending.UploadBytes-(32<<10) {
 					t.Fatal("bandwidth wait wrote before process accounting")
 				}
 				if reason := admission.reserveForVisitor(); reason != "" {
@@ -594,10 +603,10 @@ func TestPendingHTTPCopyBandwidthWaitUsesCapacityGuard(t *testing.T) {
 						!bytes.Equal(record.data, payload) || ctx.Err() != nil || !time.Now().After(deadline) {
 						t.Fatal("obsolete setup deadline killed promoted bandwidth waiting", written, err, ctx.Err())
 					}
-					server.traffic.mu.Lock()
+					server.traffic.lockSnapshot()
 					run := server.traffic.runs[admission.key]
 					connections, total := run.connections, run.upload
-					server.traffic.mu.Unlock()
+					server.traffic.unlockSnapshot()
 					if connections != 1 || total != 1 || !admission.deadline.Equal(deadline) {
 						t.Fatal("promotion recharged the pending reservation or renewed the deadline", connections, total)
 					}

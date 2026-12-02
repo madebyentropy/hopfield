@@ -123,15 +123,20 @@ func BenchmarkIngressAccounting(b *testing.B) {
 						if release == nil {
 							b.Fatal(reason)
 						}
-						b.Cleanup(release)
-						admissions[i] = &visitorAdmission{server: &Server{traffic: a}, key: key, state: reservedCapacity, metered: true}
+						b.Cleanup(release.release)
+						admissions[i] = &visitorAdmission{server: &Server{traffic: a}, key: key, state: reservedCapacity, metered: true, budget: release}
+						admissions[i].meter.Store(release)
 					}
 					var next atomic.Uint64
+					b.SetParallelism(100)
 					b.SetBytes(int64(size))
 					b.ResetTimer()
 					b.RunParallel(func(pb *testing.PB) {
 						index := next.Add(1) - 1
-						admission := admissions[index%uint64(runs)]
+						template := admissions[index%uint64(runs)]
+						// each worker owns visitor state; only run budgets are shared.
+						admission := &visitorAdmission{server: template.server, key: template.key, state: reservedCapacity, metered: true, budget: template.budget}
+						admission.meter.Store(template.budget)
 						upload := direction == "upload" || direction == "both" && index%2 == 0
 						connection := budgetConn{Conn: benchmarkWriteConn{}, reserveWrite: func(size int) (int, error) {
 							return admission.reserveHTTPCopy(b.Context(), upload, size)

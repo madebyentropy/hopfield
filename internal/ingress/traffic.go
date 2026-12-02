@@ -8,6 +8,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
@@ -53,6 +54,26 @@ type runTraffic struct {
 	terminalCheck                      time.Time
 }
 
+// runBudget owns one admitted connection's reference until its copy workers join.
+// closing it wakes waiters and prevents a retained handle charging after release.
+type runBudget struct {
+	owner  *trafficAdmission
+	run    *runTraffic
+	closed atomic.Bool
+	done   chan struct{}
+}
+
+func (b *runBudget) release() {
+	if b.closed.Swap(true) {
+		return
+	}
+	close(b.done)
+	b.owner.mu.Lock()
+	b.run.active--
+	b.run.seen = time.Now()
+	b.owner.mu.Unlock()
+}
+
 type sourceTraffic struct {
 	attempts    tokenBucket
 	pending     tokenBucket
@@ -70,7 +91,11 @@ type pendingTraffic struct {
 // totals stay resident for the run's lifetime; exhaustion of the bounded key
 // table fails closed rather than resetting an old run's counters.
 type trafficAdmission struct {
+	// mu protects inventory and admission; uploadMu and downloadMu each protect
+	// the process and all run byte buckets/totals in that direction. byte work
+	// never takes mu, and no production operation nests these locks.
 	mu                              sync.Mutex
+	uploadMu, downloadMu            sync.Mutex
 	config                          TrafficConfig
 	pending                         PendingConfig
 	runs                            map[trafficKey]*runTraffic
@@ -170,7 +195,7 @@ func (a *trafficAdmission) sourceLocked(addr netip.Addr) *sourceTraffic {
 	return s
 }
 
-func (a *trafficAdmission) acquire(key trafficKey, limits TrafficLimits) (func(), string) {
+func (a *trafficAdmission) acquire(key trafficKey, limits TrafficLimits) (*runBudget, string) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	now := time.Now()
@@ -190,7 +215,7 @@ func (a *trafficAdmission) acquire(key trafficKey, limits TrafficLimits) (func()
 	r.newConnections.tokens--
 	r.active++
 	r.connections = min(math.MaxInt64-1, r.connections) + 1
-	return sync.OnceFunc(func() { a.mu.Lock(); r.active--; r.seen = time.Now(); a.mu.Unlock() }), ""
+	return &runBudget{owner: a, run: r, done: make(chan struct{})}, ""
 }
 
 // available never debits ordinary quotas or creates a run for pending visitors.
@@ -300,29 +325,52 @@ type trafficError string
 
 func (e trafficError) Error() string { return "ingress: " + string(e) }
 
-func (a *trafficAdmission) bytes(ctx context.Context, key trafficKey, upload bool, size int, ordinary bool) error {
+func (a *trafficAdmission) bytes(ctx context.Context, budget *runBudget, upload bool, size int, closed <-chan struct{}) error {
+	if budget != nil && budget.owner != a {
+		return trafficError("service_traffic_missing")
+	}
 	deadline := time.Now().Add(maxTrafficWait)
+	mu, process, rate := &a.downloadMu, &a.downloads, a.config.ProcessDownload
+	if upload {
+		mu, process, rate = &a.uploadMu, &a.uploads, a.config.ProcessUpload
+	}
+	if closed == nil && budget != nil {
+		closed = budget.done
+	}
 	for {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		now := time.Now()
-		a.mu.Lock()
-		process, rate := &a.downloads, a.config.ProcessDownload
-		if upload {
-			process, rate = &a.uploads, a.config.ProcessUpload
+		select {
+		case <-closed:
+			return net.ErrClosed
+		default:
 		}
+		mu.Lock()
+		if err := ctx.Err(); err != nil {
+			mu.Unlock()
+			return err
+		}
+		select {
+		case <-closed:
+			mu.Unlock()
+			return net.ErrClosed
+		default:
+		}
+		if budget != nil && budget.closed.Load() {
+			mu.Unlock()
+			return net.ErrClosed
+		}
+		// sample after waiting for the direction lock so an older caller cannot
+		// move the refill timestamp backwards.
+		now := time.Now()
 		available := process.refill(float64(rate), float64(rate), now)
 		wait := max(0, float64(size)-available) / float64(rate)
 		reason := "process_bandwidth"
 		var bucket *tokenBucket
 		var total *int64
-		if ordinary {
-			r := a.runs[key]
-			if r == nil {
-				a.mu.Unlock()
-				return trafficError("service_traffic_missing")
-			}
+		if budget != nil {
+			r := budget.run
 			bucket, total = &r.downloads, &r.download
 			limit, cap := r.limits.DownloadBytes, r.limits.TotalDownloadBytes
 			if upload {
@@ -330,7 +378,7 @@ func (a *trafficAdmission) bytes(ctx context.Context, key trafficKey, upload boo
 				limit, cap = r.limits.UploadBytes, r.limits.TotalUploadBytes
 			}
 			if cap > 0 && int64(size) > cap-*total {
-				a.mu.Unlock()
+				mu.Unlock()
 				return trafficError("service_byte_total")
 			}
 			runWait := max(0, float64(size)-bucket.refill(float64(limit), float64(limit), now)) / float64(limit)
@@ -338,7 +386,6 @@ func (a *trafficAdmission) bytes(ctx context.Context, key trafficKey, upload boo
 				wait = runWait
 				reason = "service_bandwidth"
 			}
-			r.seen = now
 		}
 		if wait <= 0 {
 			process.tokens -= float64(size)
@@ -346,10 +393,10 @@ func (a *trafficAdmission) bytes(ctx context.Context, key trafficKey, upload boo
 				bucket.tokens -= float64(size)
 				*total = min(math.MaxInt64-int64(size), *total) + int64(size)
 			}
-			a.mu.Unlock()
+			mu.Unlock()
 			return nil
 		}
-		a.mu.Unlock()
+		mu.Unlock()
 		delay := max(time.Millisecond, time.Duration(wait*float64(time.Second)))
 		if now.Add(delay).After(deadline) {
 			return trafficError(reason)
@@ -359,6 +406,9 @@ func (a *trafficAdmission) bytes(ctx context.Context, key trafficKey, upload boo
 		case <-ctx.Done():
 			timer.Stop()
 			return ctx.Err()
+		case <-closed:
+			timer.Stop()
+			return net.ErrClosed
 		case <-timer.C:
 		}
 	}

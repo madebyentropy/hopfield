@@ -119,9 +119,9 @@ func TestHTTPRelayReplacementBeforeFirstByteKeepsVisitorAndSingleCapacityDebit(t
 	server.StopAccepting()
 	server.active.Wait()
 	key := trafficKey{service: before.ServiceID, id: before.ServiceRunID, run: before.RunNumber}
-	server.traffic.mu.Lock()
+	server.traffic.lockSnapshot()
 	budget := *server.traffic.runs[key]
-	server.traffic.mu.Unlock()
+	server.traffic.unlockSnapshot()
 	if budget.connections != 1 || budget.active != 0 {
 		t.Fatal("relay replacement duplicated or retained the original capacity debit", budget)
 	}

@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -29,10 +30,15 @@ type visitorAdmission struct {
 	upload, download int64
 	release          func()
 	copyReady        chan struct{}
+	done             chan struct{}
+	budget           *runBudget // protected by mu until ordinary metering is published.
+	meter            atomic.Pointer[runBudget]
 }
 
+var closedVisitorMeter = &runBudget{}
+
 func (s *Server) newServiceAdmission() *visitorAdmission {
-	return &visitorAdmission{server: s, release: func() {}, copyReady: make(chan struct{}),
+	return &visitorAdmission{server: s, release: func() {}, copyReady: make(chan struct{}), done: make(chan struct{}),
 		deadline: time.Now().Add(s.config.Pending.Timeout), upload: s.config.Pending.UploadBytes, download: s.config.Pending.DownloadBytes}
 }
 
@@ -87,6 +93,7 @@ func (v *visitorAdmission) selectRun(key trafficKey, limits TrafficLimits, sourc
 			return reason
 		}
 		v.metered = true
+		v.meter.Store(v.budget)
 	} else {
 		if reason := v.admitPendingLocked(); reason != "" {
 			return reason
@@ -109,6 +116,8 @@ func (v *visitorAdmission) close() {
 		return
 	}
 	v.state = closedCapacity
+	v.meter.Store(closedVisitorMeter)
+	close(v.done)
 	v.signalCopyLocked()
 	v.release()
 }
@@ -129,12 +138,22 @@ func (v *visitorAdmission) reserveBytes(ctx context.Context, upload bool, size i
 		if fragment && ctx.Err() != nil {
 			return 0, context.Cause(ctx)
 		}
+		if budget := v.meter.Load(); budget != nil {
+			if budget == closedVisitorMeter {
+				return 0, net.ErrClosed
+			}
+			return size, v.chargeBytes(ctx, budget, upload, size)
+		}
 		v.mu.Lock()
 		if v.state == closedCapacity {
 			v.mu.Unlock()
 			return 0, net.ErrClosed
 		}
 		ordinary := v.state == reservedCapacity && v.metered
+		var budget *runBudget
+		if ordinary {
+			budget = v.budget
+		}
 		allowed := size
 		if !ordinary {
 			remaining := &v.download
@@ -166,17 +185,20 @@ func (v *visitorAdmission) reserveBytes(ctx context.Context, upload bool, size i
 			// partial writes. both directions share this locked phase check.
 			*remaining -= int64(allowed)
 		}
-		key := v.key
 		v.mu.Unlock()
 		// live copying uses the capacity guard's cancelable context, not a
 		// context permanently fenced by the obsolete setup deadline.
-		err := v.server.traffic.bytes(ctx, key, upload, allowed, ordinary)
-		if err != nil {
-			v.server.rejectCapacity("traffic_bandwidth")
-			v.server.observeTraffic("bytes", "bandwidth")
-		}
-		return allowed, err
+		return allowed, v.chargeBytes(ctx, budget, upload, allowed)
 	}
+}
+
+func (v *visitorAdmission) chargeBytes(ctx context.Context, budget *runBudget, upload bool, size int) error {
+	err := v.server.traffic.bytes(ctx, budget, upload, size, v.done)
+	if err != nil {
+		v.server.rejectCapacity("traffic_bandwidth")
+		v.server.observeTraffic("bytes", "bandwidth")
+	}
+	return err
 }
 
 func (v *visitorAdmission) reserve(limits TrafficLimits) string {
@@ -202,6 +224,7 @@ func (v *visitorAdmission) meterOrdinaryBytes() {
 	defer v.mu.Unlock()
 	if v.state == reservedCapacity && !v.metered {
 		v.metered = true
+		v.meter.Store(v.budget)
 		v.signalCopyLocked()
 	}
 }
@@ -223,13 +246,14 @@ func (v *visitorAdmission) reserveLocked(limits TrafficLimits) string {
 	if release == nil {
 		return resource
 	}
-	budgetRelease, resource := s.traffic.acquire(v.key, limits)
-	if budgetRelease == nil {
+	budget, resource := s.traffic.acquire(v.key, limits)
+	if budget == nil {
 		release()
 		return resource
 	}
 	v.release()
-	v.release = func() { release(); budgetRelease() }
+	v.budget = budget
+	v.release = func() { release(); budget.release() }
 	v.state = reservedCapacity
 	return ""
 }

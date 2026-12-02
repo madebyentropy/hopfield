@@ -74,11 +74,14 @@ func TestServiceTrafficRestorationExhaustedTotalsSurviveRoutingOmissionAndRecove
 			t.Fatal(reason)
 		}
 		for _, upload := range []bool{true, false} {
-			if err := server.traffic.bytes(t.Context(), key, upload, 4, true); err != nil {
+			if err := server.traffic.bytes(t.Context(), release, upload, 4, nil); err != nil {
 				t.Fatal(err)
 			}
+			if err := server.traffic.bytes(t.Context(), release, upload, 1, nil); err != trafficError("service_byte_total") {
+				t.Fatal("directional total was not exhausted", err)
+			}
 		}
-		release()
+		release.release()
 		// these are two actual full-snapshot omissions, separated by the original
 		// two 31s prune phases, not direct meter-only aging.
 		for range 2 {
@@ -107,13 +110,13 @@ func TestServiceTrafficRestorationExhaustedTotalsSurviveRoutingOmissionAndRecove
 		}
 		if release, reason := server.traffic.acquire(key, limits); release != nil || reason != "service_connection_total" {
 			if release != nil {
-				release()
+				release.release()
 			}
 			t.Fatal("routing recovery reset exhausted connection total", reason)
 		}
 		for _, upload := range []bool{true, false} {
-			if err := server.traffic.bytes(t.Context(), key, upload, 1, true); err != trafficError("service_byte_total") {
-				t.Fatal("routing recovery reset exhausted directional total", upload, err)
+			if err := server.traffic.bytes(t.Context(), release, upload, 1, nil); !errors.Is(err, net.ErrClosed) {
+				t.Fatal("routing recovery revived a released budget", upload, err)
 			}
 		}
 		server.traffic.mu.Lock()
@@ -163,7 +166,7 @@ func TestServiceTrafficRestorationTrustedTerminalQueryCannotReviveSameRun(t *tes
 		if release == nil {
 			t.Fatal(reason)
 		}
-		release()
+		release.release()
 		time.Sleep(time.Millisecond)
 		if err := server.services.apply(time.Now(), lease, restorationTrafficSnapshot(t, lease)); err != nil {
 			t.Fatal(err)

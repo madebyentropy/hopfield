@@ -295,9 +295,9 @@ func TestPublicServiceTimedOutPromotionRecoversOnlyFromFreshAcknowledgment(t *te
 					t.Fatal("recovery did not wait for an in-deadline acknowledgment", opened)
 				}
 				key := trafficKey{service: f.receipt.service, id: f.receipt.run, run: 1}
-				f.server.traffic.mu.Lock()
+				f.server.traffic.lockSnapshot()
 				run := *f.server.traffic.runs[key]
-				f.server.traffic.mu.Unlock()
+				f.server.traffic.unlockSnapshot()
 				if run.connections != 1 || run.active != 1 || run.newConnections.tokens != float64(f.server.config.Traffic.Default.Burst-1) {
 					t.Fatal("promotion retry spent another connection or rate token", run)
 				}
