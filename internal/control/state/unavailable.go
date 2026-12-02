@@ -19,7 +19,7 @@ func IsUnavailable(err error) bool {
 		return false
 	}
 	switch err {
-	case ErrPublicationAdmissionFull, errPublisherRevocationInventoryChanged:
+	case ErrPublicationAdmissionFull, errPublisherRevocationInventoryChanged, errWorkloadPolicySessionsBusy:
 		return true
 	case context.DeadlineExceeded, os.ErrDeadlineExceeded, io.EOF, io.ErrUnexpectedEOF, net.ErrClosed,
 		syscall.ECONNREFUSED, syscall.ECONNRESET, syscall.ECONNABORTED, syscall.EPIPE,

@@ -52,6 +52,9 @@ func TestWorkloadPolicyApplyPreservesRollbackFailure(t *testing.T) {
 		if calls != 1 || got != err {
 			t.Fatal("apply treated failed cleanup as a clean retry", calls, got)
 		}
+		if IsUnavailable(got) {
+			t.Fatal("apply hid an independent failure behind temporary contention", got)
+		}
 	}
 }
 
@@ -63,6 +66,9 @@ func TestWorkloadPolicyApplyRetryBudgetAndCancellation(t *testing.T) {
 	})
 	if calls != workloadPolicyApplyAttempts || err != errWorkloadPolicySessionsBusy {
 		t.Fatal("apply exceeded its bounded session-conflict retry budget", calls, err)
+	}
+	if !IsUnavailable(err) {
+		t.Fatal("known session contention did not retain its temporary outcome", err)
 	}
 	ctx, cancel := context.WithCancelCause(t.Context())
 	cause := errors.New("original request stopped")

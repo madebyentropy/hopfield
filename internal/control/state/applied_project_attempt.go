@@ -16,7 +16,7 @@ var errWorkloadPolicySessionsBusy = errors.New("project workload sessions are bu
 // only the session inventory's NOWAIT can request another complete apply.
 // the attempt owns rollback; its return proves that all prior writes and locks
 // were discarded. a failed cleanup or uncertain commit is never retried.
-// eight attempts bound this request's retry work; exhaustion returns the denial
+// eight attempts bound this request's retry work; exhaustion returns unavailable
 // without changing another session or restarting the original authorization clock.
 func retryWorkloadPolicyApply(ctx context.Context, work func() (AppliedProjectConfiguration, error)) (AppliedProjectConfiguration, error) {
 	for attempt := range workloadPolicyApplyAttempts {
