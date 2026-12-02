@@ -24,9 +24,12 @@ import (
 
 const (
 	// serving roles require the latest embedded migration or a newer schema.
-	minimumSchemaVersion int64 = 10
-	versionTable               = "control.goose_db_version"
-	bootstrapRetryDelay        = 25 * time.Millisecond
+	minimumSchemaVersion int64 = 11
+	// previous migrators know only the transactional prefix through v10.
+	// v11 and later also share a session guard, without retaining an old snapshot.
+	firstSessionLockedMigration int64 = 11
+	versionTable                      = "control.goose_db_version"
+	bootstrapRetryDelay               = 25 * time.Millisecond
 )
 
 const schemaVersionQuery = `
@@ -81,8 +84,9 @@ type Database struct {
 }
 
 // Migrate initializes or upgrades the control schema through a direct PostgreSQL URL.
-// a persistent table lock allows only one migration at a time. a newer schema
-// with the supported baseline is left unchanged.
+// a session guard serializes current migrators. the published row guard protects
+// their transactional prefix against older migrators, which know only that
+// prefix. a newer compatible schema and its history are left unchanged.
 func Migrate(ctx context.Context, directURL string) (retErr error) {
 	config, err := parseDirectConfig(directURL)
 	if err != nil {
@@ -99,6 +103,20 @@ func Migrate(ctx context.Context, directURL string) (retErr error) {
 	if err := db.PingContext(ctx); err != nil {
 		return fmt.Errorf("controlstate: migrate: connect database: %w", err)
 	}
+	session, err := db.Conn(ctx)
+	if err != nil {
+		return fmt.Errorf("controlstate: migrate: reserve session: %w", err)
+	}
+	defer func() {
+		retErr = errors.Join(retErr, session.Close())
+	}()
+	if err := acquireMigrationSessionLock(ctx, session); err != nil {
+		// db.Close also discards a lock whose acquisition response was lost.
+		return fmt.Errorf("controlstate: migrate: acquire session lock: %w", err)
+	}
+	defer func() {
+		retErr = errors.Join(retErr, releaseMigrationSessionLock(session))
+	}()
 	// only an empty control schema needs bootstrap writes. an existing schema
 	// missing its migration metadata must not acquire new tables on rejection.
 	var versioned, populated bool
@@ -117,7 +135,7 @@ func Migrate(ctx context.Context, directURL string) (retErr error) {
 		}
 	}
 
-	lockTx, err := db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
+	lockTx, err := session.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return fmt.Errorf("controlstate: migrate: begin lock transaction: %w", err)
 	}
@@ -169,26 +187,40 @@ func Migrate(ctx context.Context, directURL string) (retErr error) {
 	} else if err := checkSchemaLayout(lockTx.QueryRowContext(ctx, schemaLayoutQuery)); err != nil {
 		return err
 	}
+	prefix := min(target, firstSessionLockedMigration-1)
+	if current < prefix {
+		if _, err := provider.UpTo(ctx, prefix); err != nil {
+			return fmt.Errorf("controlstate: migrate database: %w", err)
+		}
+		current = prefix
+		if err := checkSchemaLayout(lockTx.QueryRowContext(ctx, schemaLayoutQuery)); err != nil {
+			return err
+		}
+	}
+	// an idle transaction can retain a catalog snapshot that makes concurrent
+	// index creation wait for this migrator itself. commit the old row guard
+	// after its complete prefix. older migrators can now only check that prefix;
+	// current and future migrators still serialize through the session guard.
+	if err := lockTx.Commit(); err != nil {
+		return fmt.Errorf("controlstate: migrate: release row lock: %w", err)
+	}
 	if current < target {
 		if _, err := provider.Up(ctx); err != nil {
 			return fmt.Errorf("controlstate: migrate database: %w", err)
 		}
 		current = target
-		if err := checkSchemaLayout(lockTx.QueryRowContext(ctx, schemaLayoutQuery)); err != nil {
+		if err := checkSchemaLayout(session.QueryRowContext(ctx, schemaLayoutQuery)); err != nil {
 			return err
 		}
 	}
 	// goose reports the highest recorded version. verify it is applied before
 	// returning success, including when this binary has no newer SQL to run.
 	var applied int64
-	if err := lockTx.QueryRowContext(ctx, schemaVersionQuery).Scan(&applied); err != nil {
+	if err := session.QueryRowContext(ctx, schemaVersionQuery).Scan(&applied); err != nil {
 		return fmt.Errorf("controlstate: migrate: verify schema version: %w", err)
 	}
 	if applied != current {
 		return fmt.Errorf("controlstate: migrate: expected applied schema version %d, found %d", current, applied)
-	}
-	if err := lockTx.Commit(); err != nil {
-		return fmt.Errorf("controlstate: migrate: release lock: %w", err)
 	}
 	return nil
 }

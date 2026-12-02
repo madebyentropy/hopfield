@@ -159,6 +159,9 @@ func TestIntegrationPublisherHistoryLookupFacts(t *testing.T) {
 func TestLoadPublisherHistoryLookups(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierDatabaseLoad)
 	history := *loadRetiredPublishers
+	if history == 0 {
+		t.Skip("set RETIRED_PUBLISHERS=10000 or 100000 to profile publisher history lookups")
+	}
 	if history != 10000 && history != 100000 {
 		t.Fatal("publisher lookup profiles require RETIRED_PUBLISHERS=10000 or 100000")
 	}
@@ -215,6 +218,8 @@ func TestLoadPublisherHistoryLookups(t *testing.T) {
 					if err != nil {
 						t.Fatal("lookup failed without extending its request deadline", err)
 					}
+					t.Logf("history=%d query=%s round=%d sample=%d warmup=%t elapsed_ns=%d",
+						history, query.name, round, sample, sample < 5, elapsed.Nanoseconds())
 					if sample >= 5 {
 						times = append(times, elapsed)
 						total += elapsed
