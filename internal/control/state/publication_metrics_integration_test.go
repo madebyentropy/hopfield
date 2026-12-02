@@ -79,8 +79,20 @@ func TestIntegrationDeploymentLifecycleMetrics(t *testing.T) {
 		assertDurationCount(t, families, "tnl_control_operation_duration_seconds", operation, "success", 1)
 		assertDurationCount(t, families, "tnl_database_transaction_duration_seconds", operation, "success", 1)
 	}
-	for _, operation := range []string{"LockLocalTeamForSession", "LockLocalTeamForMutation", "LockDeploymentPublisherEnrollment"} {
-		assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", operation, "success", 1)
+	// enrollment redemption and revocation each share team authority.
+	assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", "LockLocalTeamForSession", "success", 2)
+	assertDurationCount(t, families, "tnl_database_guard_held_duration_seconds", "LockDeploymentPublisherEnrollment", "success", 1)
+	for _, family := range families {
+		if family.GetName() != "tnl_database_guard_held_duration_seconds" {
+			continue
+		}
+		for _, metric := range family.Metric {
+			for _, label := range metric.Label {
+				if label.GetName() == "tnl_operation" && label.GetValue() == "LockLocalTeamForMutation" {
+					t.Fatal("deployment enrollment or revocation took exclusive team authority")
+				}
+			}
+		}
 	}
 }
 
