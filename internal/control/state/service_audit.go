@@ -475,6 +475,9 @@ func (d *Database) IngestIngressServiceObservations(ctx context.Context, lease I
 	if err != nil {
 		return ServiceObservationResult{}, err
 	}
+	if err := q.FlushChangePublications(ctx); err != nil {
+		return ServiceObservationResult{}, err
+	}
 	if !current.LeaseExpiresAt.Time.After(clock.current()) {
 		return ServiceObservationResult{}, ErrIngressLeaseStale
 	}
