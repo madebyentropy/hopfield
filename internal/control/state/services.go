@@ -17,6 +17,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 var ErrServiceAccess = errors.New("service access denied or no current run")
@@ -33,6 +34,7 @@ type ServiceRecord struct {
 	Source                              *LocalServiceSource `json:"source,omitempty"`
 	HTTPLimits                          *ProjectHTTPApplicationLimits
 	HTTPRequestBodyIdleTimeout          *string
+	HTTPCache                           *applicationlimits.HTTPCache
 	Enabled                             bool
 	Ephemeral, RequirePostQuantum       bool
 	ExpiresAt                           *time.Time

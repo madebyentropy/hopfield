@@ -6,6 +6,7 @@ import (
 	"time"
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 func TestServiceProjectionsKeepActualOwnerAndFixedExpiry(t *testing.T) {
@@ -68,7 +69,11 @@ func TestServiceProjectionsPreserveSavedPostQuantumPolicy(t *testing.T) {
 }
 
 func TestServiceProjectionKeepsBodyTimeoutPublisherOnly(t *testing.T) {
-	record := controlstate.ServiceRecord{HTTPRequestBodyIdleTimeout: new("45s")}
+	record := controlstate.ServiceRecord{HTTPRequestBodyIdleTimeout: new("45s"),
+		HTTPCache: &applicationlimits.HTTPCache{Enabled: true, MaxEntries: new(42)}}
+	if service := Service(record); service.HttpCache == nil || service.HttpCache.Enabled == nil || !*service.HttpCache.Enabled || *service.HttpCache.MaxEntries != 42 {
+		t.Fatal("publisher projection lost approved response cache settings")
+	}
 	if service := Service(record); service.HttpRequestBodyIdleTimeout == nil || *service.HttpRequestBodyIdleTimeout != "45s" {
 		t.Fatal("publisher projection lost the configured HTTP body timeout")
 	}
@@ -77,7 +82,7 @@ func TestServiceProjectionKeepsBodyTimeoutPublisherOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(encoded, &fields); err != nil || fields["http_request_body_idle_timeout"] != nil {
+	if err := json.Unmarshal(encoded, &fields); err != nil || fields["http_request_body_idle_timeout"] != nil || fields["http_cache"] != nil {
 		t.Fatal("inventory exposed publisher-only HTTP settings", string(encoded), err)
 	}
 }

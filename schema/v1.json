@@ -289,6 +289,35 @@
                               "additionalProperties": false,
                               "type": "object"
                             },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                            },
                             "readiness": {
                               "properties": {
                                 "path": {
@@ -559,6 +588,35 @@
                               },
                               "additionalProperties": false,
                               "type": "object"
+                            },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
                             },
                             "readiness": {
                               "properties": {
@@ -834,6 +892,35 @@
                               "additionalProperties": false,
                               "type": "object"
                             },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                            },
                             "readiness": {
                               "properties": {
                                 "path": {
@@ -1101,6 +1188,35 @@
                               "additionalProperties": false,
                               "type": "object"
                             },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                            },
                             "readiness": {
                               "properties": {
                                 "path": {
@@ -1349,6 +1465,35 @@
                               },
                               "additionalProperties": false,
                               "type": "object"
+                            },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
                             },
                             "readiness": {
                               "properties": {
@@ -1605,6 +1750,35 @@
                               "additionalProperties": false,
                               "type": "object"
                             },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                            },
                             "readiness": {
                               "properties": {
                                 "path": {
@@ -1860,6 +2034,35 @@
                               },
                               "additionalProperties": false,
                               "type": "object"
+                            },
+                            "cache": {
+                              "properties": {
+                                "enabled": {
+                                  "type": "boolean",
+                                  "default": false
+                                },
+                                "max_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 33554432
+                                },
+                                "max_entry_bytes": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1048576
+                                },
+                                "max_entries": {
+                                  "type": "integer",
+                                  "maximum": 9007199254740991,
+                                  "minimum": 1,
+                                  "default": 1024
+                                }
+                              },
+                              "additionalProperties": false,
+                              "type": "object",
+                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
                             },
                             "readiness": {
                               "properties": {

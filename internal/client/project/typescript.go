@@ -323,6 +323,8 @@ var typeScriptKeyMappings = map[string]string{
 	"request_body_idle_timeout": "requestBodyIdleTimeout",
 	"source_ips":                "sourceIPs",
 	"max_bytes":                 "maxBytes",
+	"max_entry_bytes":           "maxEntryBytes",
+	"max_entries":               "maxEntries",
 	"rate_per":                  "ratePer",
 	"upload_bytes":              "uploadBytes",
 	"download_bytes":            "downloadBytes",

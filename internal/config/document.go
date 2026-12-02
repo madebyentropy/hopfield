@@ -15,6 +15,7 @@ import (
 	json "encoding/json/v2"
 
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
 const DocumentVersion = 1
@@ -113,21 +114,22 @@ type TargetTLS struct {
 }
 
 type HTTPService struct {
-	RequestBodyIdleTimeout *Duration            `json:"request_body_idle_timeout,omitempty" yaml:"request_body_idle_timeout,omitempty" jsonschema:"default=30s" jsonschema_description:"Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout."`
-	Access                 *Access              `json:"access,omitempty" yaml:"access,omitempty" jsonschema_description:"HTTP visitor access; restricted by default. Anonymous access and IP rules are independent of public endpoint access."`
-	Limits                 *WorkLimits          `json:"limits,omitempty" yaml:"limits,omitempty" jsonschema_description:"HTTP request limits for a local or remote service."`
-	Readiness              *Readiness           `json:"readiness,omitempty" yaml:"readiness,omitempty" jsonschema_description:"Readiness probe for a local HTTP service. Remote publisher assignments do not support readiness overrides."`
-	Paths                  map[string]PathMount `json:"paths,omitempty" yaml:"paths,omitempty" jsonschema_description:"Path mounts between local HTTP services. Remote publisher assignments do not support path mounts."`
-	Open                   *bool                `json:"open,omitempty" yaml:"open,omitempty"`
+	Cache                  *applicationlimits.HTTPCache `json:"cache,omitempty" yaml:"cache,omitempty" jsonschema_description:"Opt-in in-memory HTTP response caching controlled by app freshness headers."`
+	RequestBodyIdleTimeout *Duration                    `json:"request_body_idle_timeout,omitempty" yaml:"request_body_idle_timeout,omitempty" jsonschema:"default=30s" jsonschema_description:"Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout."`
+	Access                 *Access                      `json:"access,omitempty" yaml:"access,omitempty" jsonschema_description:"HTTP visitor access; restricted by default. Anonymous access and IP rules are independent of public endpoint access."`
+	Limits                 *WorkLimits                  `json:"limits,omitempty" yaml:"limits,omitempty" jsonschema_description:"HTTP request limits for a local or remote service."`
+	Readiness              *Readiness                   `json:"readiness,omitempty" yaml:"readiness,omitempty" jsonschema_description:"Readiness probe for a local HTTP service. Remote publisher assignments do not support readiness overrides."`
+	Paths                  map[string]PathMount         `json:"paths,omitempty" yaml:"paths,omitempty" jsonschema_description:"Path mounts between local HTTP services. Remote publisher assignments do not support path mounts."`
+	Open                   *bool                        `json:"open,omitempty" yaml:"open,omitempty"`
 }
 
 // HTTPRequestPolicy excludes publisher-only readiness, mounts, and browser opening.
 // the returned policy shares its nested values; callers must copy before editing.
 func HTTPRequestPolicy(value *HTTPService) *HTTPService {
-	if value == nil || value.Access == nil && value.Limits == nil && value.RequestBodyIdleTimeout == nil {
+	if value == nil || value.Access == nil && value.Limits == nil && value.RequestBodyIdleTimeout == nil && value.Cache == nil {
 		return nil
 	}
-	return &HTTPService{Access: value.Access, Limits: value.Limits, RequestBodyIdleTimeout: value.RequestBodyIdleTimeout}
+	return &HTTPService{Access: value.Access, Limits: value.Limits, RequestBodyIdleTimeout: value.RequestBodyIdleTimeout, Cache: value.Cache}
 }
 
 func ServicePaths(service Service) map[string]PathMount {

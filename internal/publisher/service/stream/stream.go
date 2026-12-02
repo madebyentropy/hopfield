@@ -17,6 +17,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/inspection"
+	"github.com/madebyentropy/tnl/internal/publisher/httpcache"
 	"github.com/madebyentropy/tnl/internal/publisher/proxy"
 	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 	"github.com/madebyentropy/tnl/internal/transport/streamcopy"
@@ -62,6 +63,7 @@ type Stream struct {
 	AdmitRequest           func(*http.Request) error
 	PrepareRequest         func(*http.Request) (func(context.Context) error, error)
 	HTTPResponseHooks      httpstream.ResponseHooks
+	HTTPCache              *httpcache.Cache
 	ConnectorHTTP          ConnectorHTTPFrontend
 	TLS                    *tls.Config
 	TargetTLS              *tls.Config
@@ -357,7 +359,7 @@ func (s Stream) Forward(ctx context.Context, visitor net.Conn) (result error) {
 		// capture the input stop before owned cleanup cancels the lifetime.
 		return errors.Join(httpVisitor.Frontend.Forward(ctx, secured, HTTPTarget{Address: s.Target, Handler: s.Handler, Transport: transport, Drain: s.HTTPDrain,
 			RequestBodyIdleTimeout: s.RequestBodyIdleTimeout,
-			Mounts:                 s.Mounts, ResolveTarget: s.ResolveHTTPTarget,
+			Mounts:                 s.Mounts, ResolveTarget: s.ResolveHTTPTarget, Cache: s.HTTPCache,
 			Connections: targetConnections(s.HTTPRequests), proxy: s.HTTPProxy,
 			lifetime: ctx, track: trackTarget, enter: enterTargetWork}), context.Cause(ctx))
 	}
@@ -400,6 +402,7 @@ func (s Stream) Forward(ctx context.Context, visitor net.Conn) (result error) {
 		go func() { defer close(done); s.guardVisitor(live, client, nil, secured.ConnectionState(), decision) }()
 		defer func() { cancel(); <-done }()
 		target := HTTPTarget{Address: s.Target, Mounts: s.Mounts, ResolveTarget: s.ResolveHTTPTarget, Transport: transport,
+			Cache:                  s.HTTPCache,
 			RequestBodyIdleTimeout: s.RequestBodyIdleTimeout,
 			Connections:            targetConnections(s.HTTPRequests), connector: connector, lifetime: ctx, track: trackTarget, enter: enterTargetWork}
 		wrap := func(next http.Handler) http.Handler {

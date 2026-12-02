@@ -24,6 +24,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/observability"
 	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/publisher/httpcache"
 	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
@@ -140,6 +141,7 @@ func waitForTarget(ctx context.Context, target string, preflight func(context.Co
 // Config selects targets, target trust, response hooks, and transport sizing.
 // the publisher owns application admission for base, mounted, and inline handlers.
 type Config struct {
+	Cache         *httpcache.Cache
 	Target        string
 	Hostname      string
 	Mounts        []Mount
@@ -293,6 +295,9 @@ type targetSlot struct {
 	address, identity string
 	resolve           func(*http.Request) (string, string, error)
 	create            func(string) (*targetProxy, error)
+	cache             *httpcache.Cache
+	cacheSlot         string
+	staticIdentity    string
 }
 
 func (s *targetSlot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -334,6 +339,11 @@ func (s *targetSlot) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.current = selected
 	s.address, s.identity = address, identity
 	s.owner.mu.Unlock()
+	cacheIdentity := s.staticIdentity
+	if s.resolve != nil {
+		cacheIdentity = address + "\x00" + identity
+	}
+	r = s.cache.Select(r, s.cacheSlot, cacheIdentity)
 	s.mu.Unlock()
 	defer s.owner.release(selected)
 	if previous != nil {
@@ -368,10 +378,10 @@ func New(config Config) (_ *Proxy, result error) {
 	if _, err := parseTarget(config.Target, config.TargetOptions); err != nil {
 		return nil, err
 	}
-	newSlot := func(target string, options TargetOptions, base bool, resolve func(*http.Request) (string, string, error)) (*targetSlot, error) {
+	newSlot := func(target string, options TargetOptions, base bool, cacheSlot string, resolve func(*http.Request) (string, string, error)) (*targetSlot, error) {
 		options = captureTargetOptions(options)
-		slot := &targetSlot{owner: owner, resolve: resolve, create: func(target string) (*targetProxy, error) {
-			return owner.newReverseProxy(target, config.MaxConnsPerHost, config.Hooks, options, base, config.OnTargetFailure, config.Transport)
+		slot := &targetSlot{owner: owner, resolve: resolve, cache: config.Cache, cacheSlot: cacheSlot, staticIdentity: target, create: func(target string) (*targetProxy, error) {
+			return owner.newReverseProxy(target, config.MaxConnsPerHost, config.Hooks, options, base, config.OnTargetFailure, config.Transport, config.Cache)
 		}}
 		if resolve == nil {
 			current, err := slot.create(target)
@@ -382,7 +392,7 @@ func New(config Config) (_ *Proxy, result error) {
 		}
 		return slot, nil
 	}
-	baseHandler, err := newSlot(config.Target, config.TargetOptions, true, config.ResolveTarget)
+	baseHandler, err := newSlot(config.Target, config.TargetOptions, true, "base", config.ResolveTarget)
 	if err != nil {
 		return nil, err
 	}
@@ -399,11 +409,11 @@ func New(config Config) (_ *Proxy, result error) {
 		seen[mount.Prefix] = true
 		var proxy http.Handler
 		if mount.ResolveTarget != nil {
-			proxy, err = newSlot("", mount.Options, false, func(r *http.Request) (string, string, error) {
+			proxy, err = newSlot("", mount.Options, false, mount.Prefix, func(r *http.Request) (string, string, error) {
 				return mount.ResolveTarget(r.Context())
 			})
 		} else {
-			proxy, err = newSlot(mount.Target, mount.Options, false, nil)
+			proxy, err = newSlot(mount.Target, mount.Options, false, mount.Prefix, nil)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("localproxy: mount %q: %w", mount.Prefix, err)
@@ -499,7 +509,7 @@ func parseTarget(target string, options TargetOptions) (*url.URL, error) {
 	return targetURL, nil
 }
 
-func (p *Proxy) newReverseProxy(target string, maxConnsPerHost int, hooks httpstream.ResponseHooks, options TargetOptions, base bool, onTargetFailure func(), factory func(*url.URL, TargetOptions, bool) (Transport, error)) (*targetProxy, error) {
+func (p *Proxy) newReverseProxy(target string, maxConnsPerHost int, hooks httpstream.ResponseHooks, options TargetOptions, base bool, onTargetFailure func(), factory func(*url.URL, TargetOptions, bool) (Transport, error), cache *httpcache.Cache) (*targetProxy, error) {
 	targetURL, err := parseTarget(target, options)
 	if err != nil {
 		return nil, err
@@ -536,7 +546,7 @@ func (p *Proxy) newReverseProxy(target string, maxConnsPerHost int, hooks httpst
 	}
 	var failing atomic.Bool
 	proxy := &httputil.ReverseProxy{
-		Transport:     transport,
+		Transport:     cache.Transport(transport),
 		FlushInterval: -1,
 		Rewrite: func(request *httputil.ProxyRequest) {
 			httpstream.ForwardTrailers(request.In, request.Out)

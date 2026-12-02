@@ -118,6 +118,15 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -232,6 +241,15 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
@@ -350,6 +368,15 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -466,6 +493,15 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -568,6 +604,15 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
@@ -674,6 +719,15 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -776,6 +830,15 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures.
+                     */
+                    cache?: {
+                      enabled?: boolean;
+                      maxBytes?: number;
+                      maxEntries?: number;
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.

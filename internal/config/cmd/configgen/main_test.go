@@ -93,6 +93,16 @@ func TestSchemaSourceScopesServerAndTeamToProject(t *testing.T) {
 	if idle, found := http.Properties.Get("request_body_idle_timeout"); !found || idle.Pattern != config.DurationPattern || idle.Default != "30s" {
 		t.Fatal("HTTP body idle timeout lost its syntax or default", idle)
 	}
+	if cache, found := http.Properties.Get("cache"); !found {
+		t.Fatal("HTTP response cache schema is missing")
+	} else {
+		for name, expected := range map[string]int{"max_bytes": 32 << 20, "max_entry_bytes": 1 << 20, "max_entries": 1024} {
+			field, found := cache.Properties.Get(name)
+			if !found || field.Minimum != "1" || field.Maximum != "9007199254740991" || field.Default != expected {
+				t.Fatal("cache limit lost its bounds or default", name, field)
+			}
+		}
+	}
 	if limits, found := http.Properties.Get("limits"); !found || limits.Properties == nil {
 		t.Fatal("HTTP limits are missing")
 	} else if concurrency, found := limits.Properties.Get("concurrency"); !found || concurrency.Minimum != "1" || concurrency.Maximum != "9007199254740991" {

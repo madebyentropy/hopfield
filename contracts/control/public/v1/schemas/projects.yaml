@@ -323,6 +323,7 @@ schemas:
     additionalProperties: false
     description: HTTP visitor access and request limits, independent of public endpoint access. Visitor access defaults to restricted; anonymous access does not enable a public endpoint or grant connector access. Project-local readiness, path mounts, and browser opening stay with the publisher and are not saved in control.
     properties:
+      cache: { $ref: "../openapi.yaml#/components/schemas/ProjectHTTPCache" }
       request_body_idle_timeout:
         type: string
         minLength: 1
@@ -347,6 +348,17 @@ schemas:
             service: { type: string }
             strip_prefix: { type: boolean }
       open: { type: boolean }
+  ProjectHTTPCache:
+    type: object
+    additionalProperties: false
+    description: Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+    properties:
+      enabled: { type: boolean, default: false }
+      max_bytes:
+        { type: integer, format: int64, minimum: 1, maximum: 9007199254740991, default: 33554432 }
+      max_entry_bytes:
+        { type: integer, format: int64, minimum: 1, maximum: 9007199254740991, default: 1048576 }
+      max_entries: { type: integer, minimum: 1, maximum: 9007199254740991, default: 1024 }
   ProjectHTTPAccess:
     type: object
     additionalProperties: false

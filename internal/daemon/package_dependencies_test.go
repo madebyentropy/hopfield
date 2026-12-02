@@ -82,6 +82,11 @@ var dependencyRules = []dependencyRule{
 		reason:    "shared request budgets must not depend on run or process orchestration",
 	},
 	{
+		owner:     dependencyTree("internal/publisher/httpcache"),
+		forbidden: []dependencyMatch{dependencyExact("internal/publisher"), dependencyTree("internal/publisher/service"), dependencyTree("internal/publisher/proxy"), dependencyTree("cmd"), dependencyTree("internal/installed"), dependencyTree("internal/daemon")},
+		reason:    "shared response storage must not depend on authorization, routing, or publication orchestration",
+	},
+	{
 		owner:     dependencyTree("internal/publisher/localapi"),
 		forbidden: []dependencyMatch{dependencyExact("internal/publisher/local")},
 		reason:    "the local API must not call back into its process owner",

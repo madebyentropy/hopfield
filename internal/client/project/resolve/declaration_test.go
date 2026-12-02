@@ -10,6 +10,7 @@ import (
 	clientproject "github.com/madebyentropy/tnl/internal/client/project"
 	"github.com/madebyentropy/tnl/internal/client/team"
 	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 	authorityv1 "github.com/madebyentropy/tnl/pkg/api/control/authority/v1"
 )
 
@@ -85,6 +86,7 @@ func TestServiceHTTPRequestPolicyDeclarationMatchesLocalAndRemote(t *testing.T) 
 			HTTP: &config.HTTPService{RequestBodyIdleTimeout: new(config.Duration(45 * time.Second)), Access: &config.Access{IP: []string{"192.0.2.1"}}, Limits: &config.WorkLimits{Total: new(100), Concurrency: new(2), Rate: &config.Rate{Count: new(5), Per: &period, Burst: new(2)}}},
 		}},
 	}}
+	project.Config.Services["web"].HTTP.Cache = &applicationlimits.HTTPCache{Enabled: true, MaxBytes: new(int64(64 << 20)), MaxEntryBytes: new(int64(2 << 20)), MaxEntries: new(2048)}
 	local, err := Declaration(t.Context(), project, appliedTestContext(), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -113,6 +115,9 @@ func TestServiceHTTPRequestPolicyDeclarationMatchesLocalAndRemote(t *testing.T) 
 	}
 	if timeout := local.Services["web"].Http.RequestBodyIdleTimeout; timeout == nil || *timeout != "45s" {
 		t.Fatal("declaration lost the HTTP body idle timeout", timeout)
+	}
+	if cache := local.Services["web"].Http.Cache; cache == nil || cache.Enabled == nil || !*cache.Enabled || *cache.MaxBytes != 64<<20 || *cache.MaxEntryBytes != 2<<20 || *cache.MaxEntries != 2048 {
+		t.Fatal("declaration lost response cache settings", cache)
 	}
 }
 

@@ -27,7 +27,7 @@ func (target HTTPTarget) Serve(ctx context.Context, client net.Conn, hostname st
 		if target.Address != "" || target.Transport.TLS != nil || len(target.Mounts) != 0 || target.ResolveTarget != nil || target.proxy != nil {
 			return ErrEndpoint
 		}
-		return httpstream.ServeHandler(ctx, client, wrap(target.Handler), target.Drain, target.RequestBodyIdleTimeout)
+		return httpstream.ServeHandler(ctx, client, wrap(target.Cache.Handler(target.Handler)), target.Drain, target.RequestBodyIdleTimeout)
 	}
 	if HandlerOnly {
 		return ErrEndpoint
@@ -63,6 +63,7 @@ func (target HTTPTarget) NewHTTPProxy(ctx context.Context, hostname string, hook
 		Hostname: hostname, Target: (&url.URL{Scheme: scheme, Host: target.Address}).String(),
 		TargetOptions: options, Mounts: target.Mounts, ResolveTarget: target.ResolveTarget,
 		Hooks: hooks, MaxConnsPerHost: connections,
+		Cache: target.Cache,
 		Transport: func(location *url.URL, options proxy.TargetOptions, base bool) (proxy.Transport, error) {
 			selected := target
 			selected.Address = location.Host

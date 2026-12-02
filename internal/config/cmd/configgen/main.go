@@ -250,6 +250,18 @@ func deploymentBindingSchema() *jsonschema.Schema {
 		Description: "Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout."})
 	httpProperties.Set("access", accessSchema("restricted", "anonymous"))
 	httpProperties.Set("limits", workLimitsSchema())
+	cache := jsonschema.NewProperties()
+	cache.Set("enabled", &jsonschema.Schema{Type: "boolean", Default: false})
+	for _, field := range []struct {
+		name  string
+		value int
+	}{{"max_bytes", 32 << 20}, {"max_entry_bytes", 1 << 20}, {"max_entries", 1024}} {
+		value := positiveInteger()
+		value.Default = field.value
+		cache.Set(field.name, value)
+	}
+	httpProperties.Set("cache", &jsonschema.Schema{Type: "object", Properties: cache, AdditionalProperties: jsonschema.FalseSchema,
+		Description: "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."})
 	readiness := jsonschema.NewProperties()
 	readiness.Set("path", &jsonschema.Schema{Type: "string", MinLength: integerPointer(1)})
 	httpProperties.Set("readiness", &jsonschema.Schema{Type: "object", Properties: readiness, Required: []string{"path"}, AdditionalProperties: jsonschema.FalseSchema, Description: "Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings."})

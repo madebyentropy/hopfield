@@ -173,6 +173,9 @@ Some boundaries worth knowing:
   not call back into the process owner.
 - `publisher/service` composes `httpaccess`, `requestlimit`, and `service/stream`
   for public and connector traffic. Those packages never import publisher root.
+- `publisher/httpcache` owns run-local response storage and the shared process
+  byte budget. Proxy and inline handlers use it after admission; it never
+  decides visitor access or selects a target.
 - `installed` uses publisher and connector operations. Shared client packages
   never import installed-process code.
 - Project configuration types belong to `config`; evaluation and resolution

@@ -3189,6 +3189,14 @@ type ProjectHTTPApplicationLimits struct {
 	Total       *int                    `json:"total,omitempty"`
 }
 
+// ProjectHTTPCache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+type ProjectHTTPCache struct {
+	Enabled       *bool  `json:"enabled,omitempty"`
+	MaxBytes      *int64 `json:"max_bytes,omitempty"`
+	MaxEntries    *int   `json:"max_entries,omitempty"`
+	MaxEntryBytes *int64 `json:"max_entry_bytes,omitempty"`
+}
+
 // ProjectPage defines model for ProjectPage.
 type ProjectPage struct {
 	NextCursor *string          `json:"next_cursor,omitempty"`
@@ -3292,7 +3300,10 @@ type ProjectServiceDeclarations map[string]ServiceProtocol
 
 // ProjectServiceHTTP HTTP visitor access and request limits, independent of public endpoint access. Visitor access defaults to restricted; anonymous access does not enable a public endpoint or grant connector access. Project-local readiness, path mounts, and browser opening stay with the publisher and are not saved in control.
 type ProjectServiceHTTP struct {
-	Access *ProjectHTTPAccess            `json:"access,omitempty"`
+	Access *ProjectHTTPAccess `json:"access,omitempty"`
+
+	// Cache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+	Cache  *ProjectHTTPCache             `json:"cache,omitempty"`
 	Limits *ProjectHTTPApplicationLimits `json:"limits,omitempty"`
 	Open   *bool                         `json:"open,omitempty"`
 	Paths  *map[string]struct {
@@ -3825,6 +3836,9 @@ type Service struct {
 	// ExpiresAt Fixed service expiration. Publisher renewal cannot extend it.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	GuestId   GuestID    `json:"guest_id,omitempty"`
+
+	// HttpCache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+	HttpCache *ProjectHTTPCache `json:"http_cache,omitempty"`
 
 	// HttpLimits Approved run-local HTTP request limits returned to the scoped publisher. Applies after visitor authorization on public and connector admissions.
 	HttpLimits *ProjectHTTPApplicationLimits `json:"http_limits,omitempty"`

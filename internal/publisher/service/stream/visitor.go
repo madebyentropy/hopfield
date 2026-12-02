@@ -11,6 +11,7 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/publisher/httpcache"
 	"github.com/madebyentropy/tnl/internal/publisher/proxy"
 	"github.com/madebyentropy/tnl/internal/security/visitorcert"
 	"github.com/madebyentropy/tnl/internal/transport/httpstream"
@@ -32,6 +33,7 @@ type HTTPFrontend interface {
 }
 
 type HTTPTarget struct {
+	Cache                  *httpcache.Cache
 	RequestBodyIdleTimeout time.Duration
 	Drain                  httpstream.Drain
 	Address                string

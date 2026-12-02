@@ -23,11 +23,13 @@ import (
 	"github.com/madebyentropy/tnl/internal/observability/inspection"
 	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 	"github.com/madebyentropy/tnl/internal/policy/serviceendpoint"
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 	"github.com/madebyentropy/tnl/internal/policy/visitorlease"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/httpcache"
 	"github.com/madebyentropy/tnl/internal/publisher/proxy"
 	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
 	servicestream "github.com/madebyentropy/tnl/internal/publisher/service/stream"
@@ -72,6 +74,8 @@ type Prepared struct {
 	serviceHTTPRequests    *requestlimit.HTTP
 	requestBodyIdleTimeout time.Duration
 	httpProxy              *proxy.Proxy
+	httpCacheSettings      applicationlimits.HTTPCache
+	httpCache              *httpcache.Cache
 	httpResponseHooks      httpstream.ResponseHooks
 	connectorHTTP          servicestream.ConnectorHTTPFrontend
 	policy                 *visitorlease.Lease
@@ -934,6 +938,7 @@ func (b *Bound) forwardManaged(ctx context.Context, stream net.Conn, visitor ser
 		AdmitRequest: b.prepared.admitRequest, PrepareRequest: b.prepared.prepareRequest, HTTPResponseHooks: b.prepared.httpResponseHooks, HTTPDrain: drain,
 		ConnectorHTTP: b.prepared.connectorHTTP, FinishVisitor: finishDelivery,
 		HTTPProxy: b.prepared.httpProxy,
+		HTTPCache: b.prepared.httpCache,
 		Authority: authority,
 		TLS:       b.prepared.visitorTLS, TargetTLS: targetTLS, Visitor: visitor}
 	if d, _ := ctx.Value(publicVisitorDiagnosticKey{}).(*publicVisitorDiagnostic); d != nil {
