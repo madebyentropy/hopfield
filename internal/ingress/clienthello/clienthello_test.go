@@ -232,6 +232,9 @@ func TestInspectClientHelloRejectsInvalidInput(t *testing.T) {
 }
 
 func FuzzInspectClientHello(f *testing.F) {
+	// captured and maximum-size handshakes have deterministic replay coverage.
+	// keep mutation seeds compact, including a leading empty TLS record.
+	f.Add(tlsRecords(buildClientHello(sni("demo.example")), 0, 1, 2, 4, 17, 33, 51))
 	f.Add(tlsRecords(buildClientHello(sni("demo.example")), 7))
 	f.Add(tlsRecords(buildClientHello(sni("demo.example"), alpnExtension("custom/1"))))
 	f.Add(tlsRecords(buildClientHello(sni("demo.example"), alpnExtension("h2", "http/1.1"))))

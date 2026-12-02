@@ -71,11 +71,11 @@ func InspectClientHello(connection net.Conn) (ClientHello, error) {
 }
 
 func inspectClientHello(reader io.Reader) (ClientHello, error) {
-	var buffered bytes.Buffer
+	var prefix []byte
 	var handshake []byte
 	handshakeLength := -1
 
-	for range MaxClientHelloRecords {
+	for record := range MaxClientHelloRecords {
 		var header [5]byte
 		if _, err := io.ReadFull(reader, header[:]); err != nil {
 			return ClientHello{}, clientHelloReadError(err)
@@ -85,17 +85,24 @@ func inspectClientHello(reader io.Reader) (ClientHello, error) {
 		}
 
 		recordLength := int(binary.BigEndian.Uint16(header[3:]))
-		if recordLength > maxTLSPlaintext || buffered.Len()+len(header)+recordLength > MaxClientHelloBytes {
+		if recordLength > maxTLSPlaintext || len(prefix)+len(header)+recordLength > MaxClientHelloBytes {
 			return ClientHello{}, clientHelloError(ErrorClientHelloTooLarge)
 		}
 
-		payload := make([]byte, recordLength)
+		start := len(prefix)
+		prefix = append(prefix, make([]byte, len(header)+recordLength)...)
+		copy(prefix[start:], header[:])
+		payload := prefix[start+len(header):]
 		if _, err := io.ReadFull(reader, payload); err != nil {
 			return ClientHello{}, clientHelloReadError(err)
 		}
-		buffered.Write(header[:])
-		buffered.Write(payload)
-		handshake = append(handshake, payload...)
+		if len(handshake) == 0 {
+			// a single-record handshake shares its owned replay buffer. limit
+			// capacity so a later fragment cannot overwrite a TLS record header.
+			handshake = payload[:len(payload):len(payload)]
+		} else {
+			handshake = append(handshake, payload...)
+		}
 
 		if handshakeLength < 0 && len(handshake) >= 4 {
 			if handshake[0] != clientHelloType {
@@ -122,10 +129,15 @@ func inspectClientHello(reader io.Reader) (ClientHello, error) {
 			seed = probe
 		}
 		digest := sha256.Sum256(seed)
+		if record != 0 {
+			// fragmented input may have spare growth capacity. retain the same
+			// bounded replay allocation as before instead of that larger backing.
+			prefix = bytes.Clone(prefix)
+		}
 		return ClientHello{
 			ID:         [16]byte(digest[:16]),
 			ServerName: serverName,
-			Prefix:     bytes.Clone(buffered.Bytes()),
+			Prefix:     prefix,
 			Remainder:  reader,
 		}, nil
 	}
