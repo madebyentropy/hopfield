@@ -93,7 +93,10 @@ func startSeparatedPrivateIngressRuntime(t *testing.T, f *privateSeparatedFixtur
 	d := &daemon{serviceHTTP: f.serviceHTTP, relayClientTLS: f.roots, clusterSecret: serviceRuntimeClusterSecret, clusterSecrets: secrets, cancel: cancel, componentDone: make(chan error, 1), startedAt: time.Now()}
 	f.owner.ownDaemon(daemonconfig.RoleIngress, d)
 	id := fmt.Sprintf("private-ingress-%d", index)
-	runID := fmt.Sprintf("private-ingress-run-%d-%d", index, time.Now().UnixNano())
+	runID, err := opaqueid.New(opaqueid.IngressRunPrefix)
+	if err != nil {
+		t.Fatal(err)
+	}
 	settings := ingressSettingsFrom(f.controlConfig)
 	registration := ingressRegistration(settings, id, runID)
 	registration.ServicePortRanges = []ingressv1.ServicePortRange{}

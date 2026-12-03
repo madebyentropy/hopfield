@@ -17,8 +17,47 @@ import (
 	"github.com/madebyentropy/tnl/internal/transport/peer"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
+	"github.com/miekg/dns"
 	"github.com/pion/stun/v4"
 )
+
+func newConnectorDirectFixture(t *testing.T) *privateSeparatedFixture {
+	t.Helper()
+	f := newServiceRuntimeFixture(t, false, nil)
+	hosts := make(map[string]bool)
+	for _, settings := range f.plannedRelays {
+		host, _, err := net.SplitHostPort(settings.relayAddress)
+		if err != nil {
+			t.Fatal(err)
+		}
+		hosts[dns.Fqdn(host)] = true
+	}
+	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	startOwnedDNSServer(t, &dns.Server{PacketConn: packet, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		response := new(dns.Msg)
+		response.SetReply(r)
+		response.Authoritative = true
+		for _, question := range r.Question {
+			if hosts[question.Name] && question.Qtype == dns.TypeA {
+				response.Answer = append(response.Answer, &dns.A{
+					Hdr: dns.RR_Header{Name: question.Name, Rrtype: dns.TypeA, Class: dns.ClassINET},
+					A:   net.IPv4(127, 0, 0, 1),
+				})
+			}
+		}
+		_ = w.WriteMsg(response)
+	})}, f.owner)
+	previous := net.DefaultResolver
+	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "udp4", packet.LocalAddr().String())
+	}}
+	// restore resolution only after every publisher, connector and relay has joined.
+	f.owner.cleanupResource(t, func() { net.DefaultResolver = previous })
+	return f
+}
 
 type connectorDirectObservation struct {
 	mu      sync.Mutex
@@ -201,7 +240,8 @@ func connectorDirectSockets(t *testing.T, f *privateSeparatedFixture, source *at
 		}
 		packet := &connectorDirectPacketConn{PacketConn: physical, relays: make(map[string]bool)}
 		for advertised, address := range f.quicAddresses {
-			if advertised != address {
+			resolved, err := net.ResolveUDPAddr("udp4", advertised)
+			if err != nil || resolved.String() != address {
 				t.Fatal("direct qualification requires real advertised relay UDP addresses")
 			}
 			packet.relays[address] = true

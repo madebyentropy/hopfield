@@ -14,7 +14,7 @@ import (
 
 func TestIntegrationConnectorDirectRetainsPostgresTransaction(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
-	f := newServiceRuntimeFixture(t, false, nil)
+	f := newConnectorDirectFixture(t)
 	database, err := pgx.ParseConfig(f.databaseURL)
 	if err != nil {
 		t.Fatal(err)

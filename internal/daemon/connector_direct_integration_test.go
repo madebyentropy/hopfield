@@ -16,7 +16,7 @@ import (
 
 func TestIntegrationConnectorDirectDefaultComposition(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
-	f := newServiceRuntimeFixture(t, false, nil)
+	f := newConnectorDirectFixture(t)
 	target := startPrivateEchoTarget(t, f.owner)
 	observations := connectorDirectObservations(t)
 	options := connectorDirectOptions(observations)
@@ -58,7 +58,7 @@ func TestIntegrationConnectorDirectDefaultComposition(t *testing.T) {
 
 func TestIntegrationConnectorDirectRetriesAndRepeatedFallback(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
-	f := newServiceRuntimeFixture(t, false, nil)
+	f := newConnectorDirectFixture(t)
 	target := startPrivateEchoTarget(t, f.owner)
 	observations := connectorDirectObservations(t)
 	sockets, packets := connectorDirectSockets(t, f, nil)
@@ -122,7 +122,7 @@ func TestIntegrationConnectorDirectSourceRebinding(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("real multi-source loopback sockets require Linux")
 	}
-	f := newServiceRuntimeFixture(t, false, nil)
+	f := newConnectorDirectFixture(t)
 	target := startPrivateEchoTarget(t, f.owner)
 	observations := connectorDirectObservations(t)
 	source := new(atomic.Uint32)
@@ -173,7 +173,7 @@ func TestIntegrationConnectorDirectSourceRebinding(t *testing.T) {
 
 func TestIntegrationConnectorDirectFailedChecksAndConsentExpiry(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
-	f := newServiceRuntimeFixture(t, false, nil)
+	f := newConnectorDirectFixture(t)
 	target := startPrivateEchoTarget(t, f.owner)
 	observations := connectorDirectObservations(t)
 	sockets, packets := connectorDirectSockets(t, f, nil)

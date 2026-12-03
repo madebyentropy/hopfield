@@ -1067,7 +1067,8 @@ func (f *cliWorkflow) relay(t *testing.T, database *controlstate.Database, id st
 		t.Fatal(err)
 	}
 	encodedKey := base64.RawURLEncoding.EncodeToString(publicKey)
-	controller, err := relay.NewController(relay.ControllerConfig{Client: client, Registration: relayv1.RelayRegistration{Region: "local", ProtocolVersion: 1, RelayServiceId: id, RelayId: id, RelayRunId: runID, PeerSigningPublicKey: &encodedKey, RelayAddress: net.JoinHostPort("localhost", fmt.Sprint(public.Addr().(*net.TCPAddr).Port)), InternalRelayAddress: internal.Addr().String(), InternalNetworks: []string{"127.0.0.0/8"}, TlsServerName: "localhost", ConnectionCapacity: 128, StreamCapacity: 128}, RenewalInterval: 200 * time.Millisecond, RetryInterval: 25 * time.Millisecond})
+	address := net.JoinHostPort("localhost", fmt.Sprint(public.Addr().(*net.TCPAddr).Port))
+	controller, err := relay.NewController(relay.ControllerConfig{Client: client, Registration: relayv1.RelayRegistration{Region: "local", ProtocolVersion: 1, RelayServiceId: id, RelayId: id, RelayRunId: runID, PeerSigningPublicKey: &encodedKey, RelayAddress: address, ConnectorAddress: address, ConnectorTlsServerName: "localhost", InternalRelayAddress: internal.Addr().String(), InternalNetworks: []string{"127.0.0.0/8"}, TlsServerName: "localhost", ConnectionCapacity: 128, StreamCapacity: 128}, RenewalInterval: 200 * time.Millisecond, RetryInterval: 25 * time.Millisecond})
 	if err != nil {
 		t.Fatal(err)
 	}

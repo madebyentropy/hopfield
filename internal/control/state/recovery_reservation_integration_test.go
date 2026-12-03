@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -177,7 +178,7 @@ func TestIntegrationRecoveryReservationFallback(t *testing.T) {
 			survivor := f.run.Connections[1]
 			lease := f.leases[slot.RelayServiceID]
 
-			spareReg := relayLifecycleRegistration("spare-" + reason)
+			spareReg := relayLifecycleRegistration("spare-" + strings.ReplaceAll(reason, "_", "-"))
 			spareReg.ConnectionCapacity = 10
 			if _, err := f.database.RegisterRelay(t.Context(), spareReg, f.now, time.Hour); err != nil {
 				t.Fatal(err)
