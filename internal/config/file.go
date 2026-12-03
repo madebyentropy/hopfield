@@ -191,6 +191,11 @@ func ValidateServiceHTTP(value *HTTPService) error {
 	if value == nil {
 		return nil
 	}
+	if value.Cache != nil {
+		if _, _, _, err := value.Cache.Resolve(); err != nil {
+			return err
+		}
+	}
 	if value.RequestBodyIdleTimeout != nil && value.RequestBodyIdleTimeout.Value() <= 0 {
 		return errors.New("http.request_body_idle_timeout must be positive")
 	}

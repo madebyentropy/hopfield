@@ -14,6 +14,9 @@ func Service(record controlstate.ServiceRecord) controlv1.Service {
 		Enabled:                    record.Enabled, CreatedAt: record.CreatedAt, Protocol: controlv1.ServiceProtocol(record.Protocol),
 		PublisherPool: record.PublisherPool, TrustRevision: record.TrustRevision, EndpointRevision: record.EndpointRevision, ServiceRevision: record.ServiceRevision,
 		Ephemeral: record.Ephemeral, ExpiresAt: record.ExpiresAt, RequirePostQuantum: record.RequirePostQuantum}
+	if cache := record.HTTPCache; cache != nil {
+		result.HttpCache = &controlv1.ProjectHTTPCache{Enabled: new(cache.Enabled), MaxBytes: cache.MaxBytes, MaxEntryBytes: cache.MaxEntryBytes, MaxEntries: cache.MaxEntries}
+	}
 	if t := record.Endpoint; t != nil {
 		result.Endpoint = &controlv1.ServiceEndpoint{Hostname: t.Hostname, Port: t.Port, Public: t.Public}
 	}

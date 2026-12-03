@@ -4,7 +4,27 @@ import (
 	"encoding/json"
 	"testing"
 	"time"
+
+	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
+
+func TestHTTPCachePolicyAndValidation(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		settings := &HTTPService{Cache: &applicationlimits.HTTPCache{Enabled: enabled, MaxBytes: new(int64(64 << 20)), MaxEntryBytes: new(int64(2 << 20)), MaxEntries: new(2000)}}
+		for _, validate := range []func(*HTTPService) error{ValidateServiceHTTP, ValidateRemoteHTTP} {
+			if err := validate(settings); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if policy := HTTPRequestPolicy(settings); policy == nil || policy.Cache == nil || policy.Cache.Enabled != enabled {
+			t.Fatal("cache settings lost from saved HTTP policy", policy)
+		}
+		settings.Cache.MaxBytes = new(int64(0))
+		if ValidateServiceHTTP(settings) == nil {
+			t.Fatal("zero cache budget accepted")
+		}
+	}
+}
 
 func TestRequestBodyIdleTimeoutValidation(t *testing.T) {
 	for _, value := range []string{"30s", "1ms", "2m30s", "25h", "2562047h47m16.854775807s"} {

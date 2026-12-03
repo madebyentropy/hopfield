@@ -5,6 +5,8 @@
   "machine_id": "machineId",
   "max_bytes": "maxBytes",
   "max_duration": "maxDuration",
+  "max_entries": "maxEntries",
+  "max_entry_bytes": "maxEntryBytes",
   "pipeline_source": "pipelineSource",
   "publisher_alias_parent": "publisherAliasParent",
   "publisher_pool": "publisherPool",

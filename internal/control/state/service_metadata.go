@@ -376,6 +376,10 @@ func (d *Database) publisherServiceRecord(ctx context.Context, tx pgx.Tx, row co
 	if settings != nil && settings.RequestBodyIdleTimeout != nil {
 		result.HTTPRequestBodyIdleTimeout = new(settings.RequestBodyIdleTimeout.Value().String())
 	}
+	if settings != nil && settings.Cache != nil {
+		cache := *settings.Cache
+		result.HTTPCache = &cache
+	}
 	if err = serviceSource(ctx, controlstatedb.New(tx), &result); err != nil {
 		return result, err
 	}

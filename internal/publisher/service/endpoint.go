@@ -23,6 +23,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/policy/tcptarget"
 	"github.com/madebyentropy/tnl/internal/policy/visitorscope"
 	"github.com/madebyentropy/tnl/internal/publisher/httpaccess"
+	"github.com/madebyentropy/tnl/internal/publisher/httpcache"
 	"github.com/madebyentropy/tnl/internal/publisher/requestlimit"
 	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
@@ -92,6 +93,23 @@ func newManagedPrepared(preparation controlv1.ServiceRunPreparation, approved co
 	}
 	preparation.Traffic = cloneTrafficApproval(preparation.Traffic)
 	prepared := &Prepared{Preparation: preparation, traffic: traffic, target: target, handler: cfg.Handler, managedHostname: approved.Endpoint.Hostname, servicePort: uint16(approved.Endpoint.Port), managedProtocol: serviceconfig.ProtocolName(approved.Protocol), clock: time.Now, preparedCertificate: &preparedCertificate{}}
+	if cache := approved.HttpCache; cache != nil {
+		if approved.Protocol != controlv1.ServiceProtocolHTTP {
+			return nil, ErrPrivateStream
+		}
+		prepared.httpCacheSettings = applicationlimits.HTTPCache{MaxBytes: cache.MaxBytes, MaxEntryBytes: cache.MaxEntryBytes, MaxEntries: cache.MaxEntries}
+		if cache.Enabled != nil {
+			prepared.httpCacheSettings.Enabled = *cache.Enabled
+		}
+		maxBytes, entryBytes, entries, err := prepared.httpCacheSettings.Resolve()
+		if err != nil {
+			return nil, err
+		}
+		// capture approved values rather than retaining mutable response fields.
+		prepared.httpCacheSettings.MaxBytes = new(maxBytes)
+		prepared.httpCacheSettings.MaxEntryBytes = new(entryBytes)
+		prepared.httpCacheSettings.MaxEntries = new(entries)
+	}
 	prepared.runHostname = runHostname
 	prepared.visitorTLS = &tls.Config{MinVersion: tls.VersionTLS12, GetCertificate: func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return prepared.currentCertificate() }}
 	if preparation.RequirePostQuantum {
@@ -205,6 +223,22 @@ func (p *Prepared) installManagedCertificate(certificate tls.Certificate) error 
 }
 
 func configureServiceRun(ctx context.Context, config RunConfig, prepared *Prepared, setup controlv1.ServiceRunSetup, control ManagedControl, profile LocalState, audit serviceaudit.Sink) (func() error, func() error, error) {
+	configured := false
+	defer func() {
+		if !configured {
+			prepared.httpCache.Close()
+		}
+	}()
+	if prepared.httpCacheSettings.Enabled {
+		budget, err := httpcache.ProcessBudget()
+		if err != nil {
+			return nil, nil, err
+		}
+		prepared.httpCache, err = httpcache.New(prepared.httpCacheSettings, budget)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
 	certificatesStore := config.CertificateStore
 	if certificatesStore == nil && profile != nil {
 		certificatesStore = profile
@@ -261,7 +295,7 @@ func configureServiceRun(ctx context.Context, config RunConfig, prepared *Prepar
 		if !servicestream.HandlerOnly && prepared.handler == nil && prepared.targetResolver == nil {
 			target := servicestream.HTTPTarget{Address: prepared.target, Mounts: prepared.mounts, ResolveTarget: prepared.resolveHTTPTarget,
 				Transport:   targettransport.Transport{Protocol: prepared.managedProtocol, TLS: prepared.managedTargetTLS},
-				Connections: prepared.serviceHTTPRequests.Limits().Concurrency}
+				Connections: prepared.serviceHTTPRequests.Limits().Concurrency, Cache: prepared.httpCache}
 			prepared.httpProxy, err = target.NewHTTPProxy(ctx, prepared.managedHostname, prepared.httpResponseHooks)
 			if err != nil {
 				return nil, nil, errors.Join(err, closeHTTP())
@@ -314,7 +348,9 @@ func configureServiceRun(ctx context.Context, config RunConfig, prepared *Prepar
 			prepared: prepared, setup: setup, installed: installed}
 		maintain = func() error { return worker.maintain(certificateCtx) }
 	}
+	configured = true
 	return maintain, func() error {
+		defer prepared.httpCache.Close()
 		cancel()
 		err := closeHTTP()
 		if prepared.httpProxy != nil {

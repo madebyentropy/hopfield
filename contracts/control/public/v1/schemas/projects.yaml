@@ -321,8 +321,9 @@ schemas:
   ProjectServiceHTTP:
     type: object
     additionalProperties: false
-    description: HTTP visitor access and request limits, independent of public endpoint access. Visitor access defaults to restricted; anonymous access does not enable a public endpoint or grant connector access. Project-local readiness, path mounts, and browser opening stay with the publisher and are not saved in control.
+    description: HTTP access, request limits, and response caching for this service. Access is restricted by default. Allowing anonymous visitors does not make the service public or grant connector access. Local readiness checks, path mounts, and browser opening stay with the publisher and are not saved in control.
     properties:
+      cache: { $ref: "../openapi.yaml#/components/schemas/ProjectHTTPCache" }
       request_body_idle_timeout:
         type: string
         minLength: 1
@@ -347,6 +348,49 @@ schemas:
             service: { type: string }
             strip_prefix: { type: boolean }
       open: { type: boolean }
+  ProjectHTTPCache:
+    type: object
+    additionalProperties: false
+    description: |
+      Save app responses in publisher memory so later requests can avoid calling
+      the app again. Caching is off by default. Only complete `200 GET` responses
+      whose app headers allow caching are saved.
+
+      For example, `Cache-Control: public, max-age=60` lets a matching GET reuse
+      the response for up to 60 seconds. Expired responses are never returned.
+      Requests with app login cookies or authorization are not cached.
+      Every request still needs visitor access and counts against HTTP request
+      limits, even when tnl uses a saved response.
+    example:
+      enabled: true
+      max_bytes: 33554432
+      max_entry_bytes: 1048576
+      max_entries: 1024
+    properties:
+      enabled:
+        type: boolean
+        default: false
+        description: Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+      max_bytes:
+        type: integer
+        x-go-type: int64
+        minimum: 1
+        maximum: 9007199254740991
+        default: 33554432
+        description: Maximum cache storage in bytes for one service run. Includes headers, keys, body storage, and responses still being captured or sent. The publisher-wide byte limit also applies. When full, tnl removes old entries or forwards without saving the response; it does not reject the request.
+      max_entry_bytes:
+        type: integer
+        x-go-type: int64
+        minimum: 1
+        maximum: 9007199254740991
+        default: 1048576
+        description: Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed max_bytes. Larger responses still reach the visitor but are not saved.
+      max_entries:
+        type: integer
+        minimum: 1
+        maximum: 9007199254740991
+        default: 1024
+        description: Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
   ProjectHTTPAccess:
     type: object
     additionalProperties: false

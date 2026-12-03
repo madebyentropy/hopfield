@@ -505,6 +505,8 @@ components:
       $ref: "./schemas/projects.yaml#/schemas/ProjectServiceConfiguration"
     ProjectServiceHTTP:
       $ref: "./schemas/projects.yaml#/schemas/ProjectServiceHTTP"
+    ProjectHTTPCache:
+      $ref: "./schemas/projects.yaml#/schemas/ProjectHTTPCache"
     ProjectHTTPAccess:
       $ref: "./schemas/projects.yaml#/schemas/ProjectHTTPAccess"
     ProjectHTTPApplicationLimits:

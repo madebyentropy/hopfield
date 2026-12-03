@@ -126,6 +126,7 @@ const config = defineConfig({
           type: "app",
           http: {
             requestBodyIdleTimeout: "45s",
+            cache: { enabled: true, maxBytes: 33554432, maxEntryBytes: 1048576, maxEntries: 1024 },
             access: { ip: ["192.0.2.0/24"] },
             limits: { total: 100, concurrency: 5, rate: { count: 10, per: "1m", burst: 3 } },
             open: true,

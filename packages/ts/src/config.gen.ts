@@ -118,6 +118,27 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -232,6 +253,27 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
@@ -350,6 +392,27 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -466,6 +529,27 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -568,6 +652,27 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
@@ -674,6 +779,27 @@ export interface TnlConfig {
                       };
                     };
                     /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
+                    };
+                    /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
                      */
                     readiness?: {
@@ -776,6 +902,27 @@ export interface TnlConfig {
                         per?: TnlRatePeriod;
                         burst?: number;
                       };
+                    };
+                    /**
+                     * Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply.
+                     */
+                    cache?: {
+                      /**
+                       * Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+                       */
+                      enabled?: boolean;
+                      /**
+                       * Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.
+                       */
+                      maxBytes?: number;
+                      /**
+                       * Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+                       */
+                      maxEntries?: number;
+                      /**
+                       * Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.
+                       */
+                      maxEntryBytes?: number;
                     };
                     /**
                      * Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings.
