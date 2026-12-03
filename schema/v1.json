@@ -3248,6 +3248,15 @@
           "type": "string",
           "description": "Public visitor TCP listen address."
         },
+        "ingress_http_listen": {
+          "type": "string",
+          "description": "Optional plaintext HTTP listener that redirects to the same hostname on HTTPS port 443."
+        },
+        "ingress_http_connection_limit": {
+          "type": "integer",
+          "description": "Maximum concurrent HTTP redirect connections per process; -1 sizes from process resources.",
+          "default": -1
+        },
         "relay_tcp_listen": {
           "type": "string",
           "description": "Public WSS publisher-connection listen address."

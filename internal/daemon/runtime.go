@@ -33,6 +33,8 @@ type daemon struct {
 	privateControlServer     *http.Server
 	privateControlListener   net.Listener
 	stopPublisherWatch       context.CancelFunc
+	redirectServer           *http.Server
+	redirectListener         net.Listener
 	ingresses                []*ingressRuntime
 	ingressLeases            atomic.Pointer[ingressLeaseSnapshot]
 	relays                   []*relayRuntime
@@ -65,6 +67,7 @@ type runtimeListeners struct {
 	privateControl  net.Listener
 	metrics         net.Listener
 	ingress         net.Listener
+	ingressHTTP     net.Listener
 	relayInternal   net.Listener
 	relayForwarding net.PacketConn
 	relayTCP        net.Listener
@@ -216,6 +219,12 @@ func serveRuntime(ctx context.Context, cfg daemonconfig.Config, options runtimeO
 		if err := d.startPrivateControlAPIs(lifetime, privateSettings, metrics); err != nil {
 			return err
 		}
+	}
+	if cfg.Role.RunsIngress() && cfg.IngressHTTPListen != "" {
+		if err := d.startIngressHTTP(lifetime, cfg.IngressHTTPListen, options.listeners.ingressHTTP, cfg.IngressHTTPConnectionLimit); err != nil {
+			return err
+		}
+		metrics.SetCapacityLimit("http_redirect_connections", int64(cfg.IngressHTTPConnectionLimit))
 	}
 	if metricsListener != nil {
 		handler := observability.ProcessHandler(metrics.Handler(), func() bool {

@@ -8,13 +8,13 @@ func TestAutomaticCapacitiesShareMemory(t *testing.T) {
 			var previous Config
 			for _, memoryMiB := range []int64{512, 1024, 2048} {
 				cfg := Config{
-					Role: role, ClientHelloConnectionLimit: -1,
+					Role: role, ClientHelloConnectionLimit: -1, IngressHTTPConnectionLimit: -1,
 					VisitorConnectionLimit: -1, PublisherConnectionLimit: -1, RelayStreamCapacity: -1,
 					StandaloneControlConnectionLimit: -1, StandaloneRelayConnectionLimit: -1,
 					PublisherConnectionStreamLimit: -1,
 				}
 				cfg.resolveCapacities(resourceBudget{CPUs: cpu, MemoryBytes: memoryMiB * mebibyte})
-				if cfg.ClientHelloConnectionLimit <= 0 || cfg.VisitorConnectionLimit <= 0 ||
+				if cfg.ClientHelloConnectionLimit <= 0 || cfg.IngressHTTPConnectionLimit <= 0 || cfg.VisitorConnectionLimit <= 0 ||
 					cfg.PublisherConnectionLimit <= 0 || cfg.RelayStreamCapacity <= 0 || cfg.StandaloneControlConnectionLimit <= 0 ||
 					cfg.StandaloneRelayConnectionLimit <= 0 || cfg.PublisherConnectionStreamLimit <= 0 {
 					t.Fatalf("%s %.1f CPU %d MiB: invalid limits: %+v", role, cpu, memoryMiB, cfg)
@@ -27,12 +27,15 @@ func TestAutomaticCapacitiesShareMemory(t *testing.T) {
 				relayBudget := usable
 				if role == RoleStandalone {
 					relayBudget = int64(float64(usable) * 0.45)
-					combined := cfg.VisitorConnectionLimit*96*1024 + int64(cfg.ClientHelloConnectionLimit)*32*1024 +
+					combined := cfg.VisitorConnectionLimit*96*1024 + int64(cfg.ClientHelloConnectionLimit+cfg.IngressHTTPConnectionLimit)*32*1024 +
 						cfg.PublisherConnectionLimit*96*1024 +
 						cfg.RelayStreamCapacity*128*1024 + int64(cfg.StandaloneControlConnectionLimit)*64*1024
 					if combined > usable {
 						t.Fatalf("%s %.1f CPU %d MiB: simultaneous standalone limits exceed memory budget", role, cpu, memoryMiB)
 					}
+				}
+				if role == RoleIngress && cfg.VisitorConnectionLimit*96*1024+int64(cfg.ClientHelloConnectionLimit+cfg.IngressHTTPConnectionLimit)*32*1024 > usable {
+					t.Fatal("simultaneous TLS and HTTP connections exceed the ingress budget")
 				}
 				if cfg.PublisherConnectionLimit*96*1024+cfg.RelayStreamCapacity*128*1024 > relayBudget {
 					t.Fatalf("%s %.1f CPU %d MiB: simultaneous relay limits exceed memory budget", role, cpu, memoryMiB)
