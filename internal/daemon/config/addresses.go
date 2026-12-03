@@ -86,5 +86,5 @@ func (c Config) ControlProxy() controlProxy.Config {
 	if peers == nil {
 		peers = []string{"127.0.0.1/32", "::1/128"}
 	}
-	return controlProxy.Config{Origin: c.ControlOrigin(), TrustedPeers: peers, Provider: c.ControlProxyProvider}
+	return controlProxy.Config{Origin: c.ControlOrigin(), TrustedPeers: peers, Mode: c.ControlProxyMode}
 }

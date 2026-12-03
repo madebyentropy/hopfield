@@ -359,7 +359,7 @@ func splitTestConfig(role daemonconfig.Role, metricsAddress string) daemonconfig
 	return daemonconfig.Config{
 		Role: role, MetricsListen: metricsAddress,
 		ManagedURLMode:        naming.ManagedURLModeGenerated,
-		ControlTrustedProxies: []string{"127.0.0.1/32"}, ControlProxyProvider: "single-xff",
+		ControlTrustedProxies: []string{"127.0.0.1/32"}, ControlProxyMode: "single-xff",
 		ServiceCertificateWorkers:        4,
 		ClientHelloConnectionLimit:       1024,
 		StandaloneControlConnectionLimit: 1024, StandaloneRelayConnectionLimit: 4096,

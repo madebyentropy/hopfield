@@ -134,7 +134,7 @@ func newServiceRuntimeFixturePlan(t *testing.T, standalone bool, opened chan<- p
 	if err := database.ConfigureIngressServicePorts(t.Context(), controlstate.PrimaryIngressPoolID, ports.Ranges()); err != nil {
 		t.Fatal(err)
 	}
-	config.ControlTrustedProxies, config.ControlProxyProvider = []string{"127.0.0.1/32"}, "single-xff"
+	config.ControlTrustedProxies, config.ControlProxyMode = []string{"127.0.0.1/32"}, "single-xff"
 	publicControlListener := serviceRuntimeListener(t, owner)
 	publicControlAddress := publicControlListener.Addr().String()
 	serveIntegrationControlProxy(t, owner, publicControlListener, config.ControlListen, controlTLS)

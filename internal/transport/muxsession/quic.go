@@ -16,18 +16,12 @@ const defaultQUICKeepAlivePeriod = 30 * time.Second
 
 const compatibleQUICPacketSize = 1200
 
-var errQUICWildcardListen = errors.New("muxsession: basic QUIC listener requires a specific local IP address")
-
 // QUICConfig configures the QUIC transport. peer-capable role owners opt in to
 // DATAGRAMs with Config.EnableDatagrams; ordinary sessions keep the default off.
 type QUICConfig struct {
 	Config *quic.Config
 	// UDPNetwork selects udp (the default), udp4, or udp6 for listeners.
 	UDPNetwork string
-	// BasicPacketConn limits listeners to net.PacketConn operations, so replies
-	// follow the socket route instead of received packet interface metadata.
-	// the resolved listen address must name one local IP, not a wildcard.
-	BasicPacketConn bool
 	// PinnedRemoteIPLimit isolates accepted QUIC connections by canonical source
 	// IP before packet dispatch. a nonzero bound opts in; port rebinding remains
 	// possible, but changing IP requires a new connection. role owners select a
@@ -162,13 +156,6 @@ func ListenQUICPacket(packet net.PacketConn, tlsConfig *tls.Config, config QUICC
 		_ = packet.Close()
 		return nil, errors.New("muxsession: source-bound QUIC requires a positive source limit")
 	}
-	if config.BasicPacketConn {
-		address, ok := packet.LocalAddr().(*net.UDPAddr)
-		if !ok || len(address.IP) == 0 || address.IP.IsUnspecified() {
-			_ = packet.Close()
-			return nil, errQUICWildcardListen
-		}
-	}
 	serverConfig, err := transportTLSConfigForALPN(tlsConfig, "", true, ALPN)
 	if err != nil {
 		_ = packet.Close()
@@ -177,11 +164,7 @@ func ListenQUICPacket(packet net.PacketConn, tlsConfig *tls.Config, config QUICC
 	if config.PinnedRemoteIPLimit > 0 {
 		return listenSourceQUIC(packet, serverConfig, config, ALPN)
 	}
-	connection := packet
-	if config.BasicPacketConn {
-		connection = struct{ net.PacketConn }{packet}
-	}
-	transport := &quic.Transport{Conn: connection}
+	transport := &quic.Transport{Conn: packet}
 	listener, err := transport.Listen(serverConfig, quicConfig(config.Config))
 	if err != nil {
 		_ = transport.Close()
@@ -207,22 +190,14 @@ func listenQUICWithALPN(address string, tlsConfig *tls.Config, config QUICConfig
 	if err != nil {
 		return nil, fmt.Errorf("muxsession: resolve QUIC listen address: %w", err)
 	}
-	// check after resolution too: a hostname can resolve to a wildcard IP.
-	if config.BasicPacketConn && (len(udpAddress.IP) == 0 || udpAddress.IP.IsUnspecified()) {
-		return nil, errQUICWildcardListen
-	}
 	packetConn, err := net.ListenUDP(network, udpAddress)
 	if err != nil {
 		return nil, fmt.Errorf("muxsession: listen QUIC UDP: %w", err)
 	}
-	var connection net.PacketConn = packetConn
 	if config.PinnedRemoteIPLimit > 0 {
 		return listenSourceQUIC(packetConn, serverConfig, config, alpn)
 	}
-	if config.BasicPacketConn {
-		connection = struct{ net.PacketConn }{packetConn}
-	}
-	transport := &quic.Transport{Conn: connection}
+	transport := &quic.Transport{Conn: packetConn}
 	listener, err := transport.Listen(serverConfig, quicConfig(config.Config))
 	if err != nil {
 		_ = transport.Close()

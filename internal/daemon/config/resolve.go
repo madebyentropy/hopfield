@@ -9,13 +9,7 @@ func Resolve(config Config) (Config, error) {
 	if config.PublisherConnectionStreamLimit < -1 {
 		return Config{}, errors.New("publisher connection stream limit must be positive or -1")
 	}
-	if err := config.resolveFlyIdentity(); err != nil {
-		return Config{}, err
-	}
 	config.resolveCapacities(processResources())
-	if config.RelayQUICProfile == "" {
-		config.RelayQUICProfile = "standard"
-	}
 	switch config.Role {
 	case RoleStandalone:
 		setControlDefaults(&config)

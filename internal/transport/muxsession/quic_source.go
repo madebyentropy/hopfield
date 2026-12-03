@@ -83,9 +83,7 @@ func listenSourceQUIC(packet net.PacketConn, trust *tls.Config, config QUICConfi
 	ctx, cancel := context.WithCancel(context.Background())
 	s := &sourceQUICListener{packet: packet, trust: trust, config: quicConfig(config.Config), limit: config.PinnedRemoteIPLimit,
 		ctx: ctx, cancel: cancel, sources: make(map[netip.Addr]*sourceQUICSocket), stop: make(chan struct{}), accepted: make(chan *quic.Conn, sourceQUICPendingLimit)}
-	if !config.BasicPacketConn {
-		s.oob, _ = packet.(quic.OOBCapablePacketConn)
-	}
+	s.oob, _ = packet.(quic.OOBCapablePacketConn)
 	// validate TLS and QUIC configuration at startup, not silently on the first
 	// source's packet. this probe owns no physical socket or accepted connection.
 	probeCtx, stopProbe := context.WithCancel(ctx)

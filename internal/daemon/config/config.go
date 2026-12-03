@@ -69,9 +69,7 @@ func (r Role) RunsRelay() bool   { return r == RoleStandalone || r == RoleRelay 
 // Config configures one tnld process. migration configuration is intentionally
 // absent: tnld migrate reads only TNLD_DATABASE_DIRECT_URL.
 type Config struct {
-	Role               Role   `name:"role" env:"TNLD_ROLE" default:"standalone" enum:"standalone,control,ingress,relay" help:"Process role: ${enum}."`
-	FlyMachineIdentity bool   `name:"fly-machine-identity" env:"TNLD_FLY_MACHINE_IDENTITY" help:"Derive ingress or relay process identity and exact private forwarding address from Fly Machine metadata."`
-	RelayIDPrefix      string `name:"relay-id-prefix" env:"TNLD_RELAY_ID_PREFIX" help:"Relay process identity prefix used with --fly-machine-identity."`
+	Role Role `name:"role" env:"TNLD_ROLE" default:"standalone" enum:"standalone,control,ingress,relay" help:"Process role: ${enum}."`
 
 	DatabaseURL               string `name:"database-url" env:"TNLD_DATABASE_URL" help:"Pooled PostgreSQL URL used by control and standalone."`
 	DisablePreparedStatements bool   `name:"disable-prepared-statements" env:"TNLD_DISABLE_PREPARED_STATEMENTS" help:"Use ordinary SQL execution on the control database pool. Set for transaction poolers without prepared-statement support."`
@@ -79,16 +77,15 @@ type Config struct {
 
 	ProjectPublisherLimits map[string]int `name:"project-publisher-limit" env:"TNLD_PROJECT_PUBLISHER_LIMITS" help:"Set a publisher identity quota for a project (TEAM_ID/PROJECT_KEY=LIMIT). Omit to use no project quota."`
 
-	ControlListen         string                `name:"control-listen" env:"TNLD_CONTROL_LISTEN" help:"Private HTTP backend for the deployment's control HTTPS proxy."`
-	ControlTrustedProxies []string              `name:"control-trusted-proxies" env:"TNLD_CONTROL_TRUSTED_PROXIES" default:"127.0.0.1/32,::1/128" help:"Exact trusted control HTTPS proxy peer CIDRs."`
-	ControlProxyProvider  controlproxy.Provider `name:"control-proxy-provider" env:"TNLD_CONTROL_PROXY_PROVIDER" enum:"single-xff,fly,aws-alb" help:"Client address policy of the trusted control HTTPS proxy: single-xff (overwritten X-Forwarded-For), fly (Fly-Client-IP), or aws-alb (appended X-Forwarded-For without ports)."`
-	PrivateControlListen  string                `name:"private-control-listen" env:"TNLD_PRIVATE_CONTROL_LISTEN" help:"Private control API listen address for ingress and relays."`
-	IngressListen         string                `name:"ingress-listen" env:"TNLD_INGRESS_LISTEN" help:"Public visitor TCP listen address."`
-	RelayTCPListen        string                `name:"relay-tcp-listen" env:"TNLD_RELAY_TCP_LISTEN" help:"Public WSS publisher-connection listen address."`
-	RelayUDPListen        string                `name:"relay-udp-listen" env:"TNLD_RELAY_UDP_LISTEN" help:"Public QUIC publisher-connection listen address."`
-	RelayQUICProfile      string                `name:"relay-quic-profile" env:"TNLD_RELAY_QUIC_PROFILE" default:"standard" help:"Relay QUIC listener profile: standard or fly."`
-	InternalRelayListen   string                `name:"internal-relay-listen" env:"TNLD_INTERNAL_RELAY_LISTEN" help:"Internal forwarding listen address (QUIC/UDP and WSS/TCP)."`
-	DNSServer             string                `name:"dns-server" env:"TNLD_DNS_SERVER" help:"DNS resolver used to verify custom domains. Defaults to the system resolver."`
+	ControlListen         string            `name:"control-listen" env:"TNLD_CONTROL_LISTEN" help:"Private HTTP backend for the deployment's control HTTPS proxy."`
+	ControlTrustedProxies []string          `name:"control-trusted-proxies" env:"TNLD_CONTROL_TRUSTED_PROXIES" default:"127.0.0.1/32,::1/128" help:"Exact trusted control HTTPS proxy peer CIDRs."`
+	ControlProxyMode      controlproxy.Mode `name:"control-proxy-mode" env:"TNLD_CONTROL_PROXY_MODE" enum:"single-xff,last-xff" help:"Read the trusted HTTPS proxy's X-Forwarded-For header: single-xff requires one address; last-xff uses the final address appended by the proxy. Addresses must not include ports."`
+	PrivateControlListen  string            `name:"private-control-listen" env:"TNLD_PRIVATE_CONTROL_LISTEN" help:"Private control API listen address for ingress and relays."`
+	IngressListen         string            `name:"ingress-listen" env:"TNLD_INGRESS_LISTEN" help:"Public visitor TCP listen address."`
+	RelayTCPListen        string            `name:"relay-tcp-listen" env:"TNLD_RELAY_TCP_LISTEN" help:"Public WSS publisher-connection listen address."`
+	RelayUDPListen        string            `name:"relay-udp-listen" env:"TNLD_RELAY_UDP_LISTEN" help:"Public QUIC publisher-connection listen address."`
+	InternalRelayListen   string            `name:"internal-relay-listen" env:"TNLD_INTERNAL_RELAY_LISTEN" help:"Internal forwarding listen address (QUIC/UDP and WSS/TCP)."`
+	DNSServer             string            `name:"dns-server" env:"TNLD_DNS_SERVER" help:"DNS resolver used to verify custom domains. Defaults to the system resolver."`
 
 	ServerDomain                      string                `name:"server-domain" env:"TNLD_SERVER_DOMAIN" help:"Infrastructure DNS suffix used to derive control, ingress, and relay hostnames."`
 	ControlURL                        string                `name:"control-url" env:"TNLD_CONTROL_URL" help:"External HTTPS origin of the control deployment proxy; defaults to https://control.<server-domain>."`
@@ -232,10 +229,6 @@ func (c Config) Validate() (retErr error) {
 	if c.Region != "" && !c.Region.Valid() {
 		return region.ErrPreference
 	}
-	if c.RelayQUICProfile != "" && c.RelayQUICProfile != "standard" && c.RelayQUICProfile != "fly" {
-		return failure.WrapSetting("validate relay QUIC profile", failure.ServerConfigInvalid,
-			failure.SettingRelayQUICProfile, errors.New("relay QUIC profile must be standard or fly"))
-	}
 	if c.Role.RunsControl() || c.Role.RunsIngress() {
 		if _, err := c.ServicePortInventory(); err != nil {
 			return err
@@ -352,9 +345,6 @@ func (c Config) Validate() (retErr error) {
 			return failure.WrapSetting(failure.Operation("validate "+listener.name+" listen address"),
 				failure.ServerListenAddressInvalid, listener.setting, err)
 		}
-	}
-	if err := c.validateRelayQUICListen(); err != nil {
-		return err
 	}
 	if c.Role.RunsIngress() && c.ClientHelloConnectionLimit <= 0 ||
 		c.Role == RoleStandalone && (c.StandaloneControlConnectionLimit <= 0 || c.StandaloneRelayConnectionLimit <= 0) {

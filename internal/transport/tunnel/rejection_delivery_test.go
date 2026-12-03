@@ -37,7 +37,7 @@ func TestPublisherRejectionRetainsQueuedFrame(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				listener, err := muxsession.ListenQUICPacket(&rejectionPacketConn{PacketConn: packet, probe: probe}, serverTLS, muxsession.QUICConfig{BasicPacketConn: true})
+				listener, err := muxsession.ListenQUICPacket(&rejectionPacketConn{PacketConn: packet, probe: probe}, serverTLS, muxsession.QUICConfig{})
 				if err != nil {
 					t.Fatal(err)
 				}

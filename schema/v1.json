@@ -3203,14 +3203,6 @@
           "description": "Process role: ${enum}.",
           "default": "standalone"
         },
-        "fly_machine_identity": {
-          "type": "boolean",
-          "description": "Derive ingress or relay process identity and exact private forwarding address from Fly Machine metadata."
-        },
-        "relay_id_prefix": {
-          "type": "string",
-          "description": "Relay process identity prefix used with --fly-machine-identity."
-        },
         "database_url": {
           "type": "string",
           "description": "Pooled PostgreSQL URL used by control and standalone."
@@ -3243,10 +3235,10 @@
           "description": "Exact trusted control HTTPS proxy peer CIDRs.",
           "default": "127.0.0.1/32,::1/128"
         },
-        "control_proxy_provider": {
+        "control_proxy_mode": {
           "type": "string",
-          "enum": ["single-xff", "fly", "aws-alb"],
-          "description": "Client address policy of the trusted control HTTPS proxy: single-xff (overwritten X-Forwarded-For), fly (Fly-Client-IP), or aws-alb (appended X-Forwarded-For without ports)."
+          "enum": ["single-xff", "last-xff"],
+          "description": "Read the trusted HTTPS proxy's X-Forwarded-For header: single-xff requires one address; last-xff uses the final address appended by the proxy. Addresses must not include ports."
         },
         "private_control_listen": {
           "type": "string",
@@ -3263,11 +3255,6 @@
         "relay_udp_listen": {
           "type": "string",
           "description": "Public QUIC publisher-connection listen address."
-        },
-        "relay_quic_profile": {
-          "type": "string",
-          "description": "Relay QUIC listener profile: standard or fly.",
-          "default": "standard"
         },
         "internal_relay_listen": {
           "type": "string",
