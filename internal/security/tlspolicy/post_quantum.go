@@ -15,15 +15,23 @@ func RequirePostQuantum(config *tls.Config) *tls.Config {
 		config = &tls.Config{}
 	}
 	result := config.Clone()
-	result.MinVersion = tls.VersionTLS13
-	result.MaxVersion = tls.VersionTLS13
-	result.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
-	result.SessionTicketsDisabled = true
-	result.ClientSessionCache = nil
-	result.WrapSession = nil
-	result.UnwrapSession = nil
+	ConfigurePostQuantum(result)
+	return result
+}
+
+// ConfigurePostQuantum applies the policy to an unused, exclusively owned
+// configuration. drivers that associate certificate loaders with a TLS config's
+// pointer use this form; shared configurations must use RequirePostQuantum.
+func ConfigurePostQuantum(config *tls.Config) {
+	config.MinVersion = tls.VersionTLS13
+	config.MaxVersion = tls.VersionTLS13
+	config.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+	config.SessionTicketsDisabled = true
+	config.ClientSessionCache = nil
+	config.WrapSession = nil
+	config.UnwrapSession = nil
 	if selectConfig := config.GetConfigForClient; selectConfig != nil {
-		result.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		config.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 			selected, err := selectConfig(hello)
 			if selected == nil || err != nil {
 				return nil, err
@@ -31,5 +39,4 @@ func RequirePostQuantum(config *tls.Config) *tls.Config {
 			return RequirePostQuantum(selected), nil
 		}
 	}
-	return result
 }
