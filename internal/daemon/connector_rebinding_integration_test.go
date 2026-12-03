@@ -205,6 +205,7 @@ func restartRebindingRelay(t *testing.T, f *privateSeparatedFixture, id string) 
 	if previous == nil {
 		t.Fatal("missing selected relay process", id)
 	}
+	tcpAddress := previous.process.relays[0].tcpListener.Addr().String()
 	if err := previous.stop(); err != nil && !failure.Only(err, context.DeadlineExceeded) {
 		t.Fatal(err)
 	}
@@ -221,7 +222,7 @@ func restartRebindingRelay(t *testing.T, f *privateSeparatedFixture, id string) 
 	}
 	settings.internalPacket = forwarding
 	f.owner.cleanupResource(t, func() { _ = forwarding.Close() })
-	tcp, err := net.Listen("tcp", settings.relayAddress)
+	tcp, err := net.Listen("tcp", tcpAddress)
 	if err != nil {
 		t.Fatal(err)
 	}
