@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -31,12 +32,57 @@ func matchedAPIPattern(request *http.Request, match func(*http.Request) string) 
 }
 
 func controlHTTPServer(handler http.Handler, tlsConfig *tls.Config) *http.Server {
-	return &http.Server{
+	pending := &controlHTTPPending{connections: make(map[net.Conn]struct{})}
+	server := &http.Server{
 		Handler: handler, TLSConfig: tlsConfig, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 30 * time.Second, WriteTimeout: 3 * time.Minute,
 		IdleTimeout: 30 * time.Second, MaxHeaderBytes: 16 << 10,
-		ErrorLog: log.New(io.Discard, "", 0),
+		ErrorLog:  log.New(io.Discard, "", 0),
+		ConnState: pending.observe,
 	}
+	server.RegisterOnShutdown(pending.close)
+	return server
+}
+
+// net/http keeps new connections non-idle for five seconds during Shutdown.
+// unused sockets and unfinished tls handshakes have no request to drain.
+type controlHTTPPending struct {
+	mu          sync.Mutex
+	connections map[net.Conn]struct{}
+	stopped     bool
+}
+
+func (p *controlHTTPPending) observe(conn net.Conn, state http.ConnState) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if state != http.StateNew {
+		delete(p.connections, conn)
+	} else if p.stopped {
+		closePendingControlHTTP(conn)
+	} else {
+		p.connections[conn] = struct{}{}
+	}
+}
+
+func (p *controlHTTPPending) close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.stopped = true
+	// close under the state lock so a pending connection cannot enter its
+	// request handler between selection and closure.
+	for conn := range p.connections {
+		closePendingControlHTTP(conn)
+		delete(p.connections, conn)
+	}
+}
+
+func closePendingControlHTTP(conn net.Conn) {
+	if secure, ok := conn.(*tls.Conn); ok {
+		// no application request needs a graceful tls close notification,
+		// which can itself block waiting for a peer that never reads.
+		conn = secure.NetConn()
+	}
+	_ = conn.Close()
 }
 
 func serveTLS(server *http.Server, listener net.Listener) error {

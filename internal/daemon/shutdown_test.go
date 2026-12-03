@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"io"
 	"net"
@@ -103,6 +104,81 @@ func TestControlHTTPShutdownCancelsRequestsAtDrainDeadline(t *testing.T) {
 		<-canceled
 		if err := <-requestDone; err == nil {
 			t.Fatal("expired request completed successfully")
+		}
+	})
+}
+
+func TestControlHTTPShutdownDoesNotDrainUnstartedRequests(t *testing.T) {
+	for _, private := range []bool{false, true} {
+		t.Run(map[bool]string{false: "public", true: "private"}[private], func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				d, _ := newControlShutdownFixture(t, private, http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+					t.Error("unused connection reached a request handler")
+				}))
+				server, listener := d.controlServer, d.controlListener
+				if private {
+					server, listener = d.privateControlServer, d.privateControlListener
+				}
+				accepted := make(chan struct{})
+				previous := server.ConnState
+				server.ConnState = func(conn net.Conn, state http.ConnState) {
+					if previous != nil {
+						previous(conn, state)
+					}
+					if state == http.StateNew {
+						close(accepted)
+					}
+				}
+				pending, client := net.Pipe()
+				defer client.Close()
+				if !listener.(*connectionListener).Enqueue(pending) {
+					t.Fatal("unused connection was not accepted")
+				}
+				<-accepted
+				// no http bytes arrive; this also models an unfinished tls handshake.
+				if err := d.shutdown(time.Second); err != nil {
+					t.Fatal("unused connection consumed the admitted-request drain", err)
+				}
+			})
+		})
+	}
+}
+
+func TestControlHTTPShutdownClosesUnusedTLSWithoutWaitingForPeer(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ca := newTestCertificateAuthority(t)
+		material := ca.issue(t, "control.test")
+		certificate, err := tls.X509KeyPair(material.certificatePEM, material.privateKeyPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rawServer, rawClient := net.Pipe()
+		defer rawClient.Close()
+		defer rawServer.Close()
+		server := tls.Server(rawServer, &tls.Config{MinVersion: tls.VersionTLS13, Certificates: []tls.Certificate{certificate}})
+		client := tls.Client(rawClient, &tls.Config{MinVersion: tls.VersionTLS13, RootCAs: ca.roots, ServerName: "control.test"})
+		pending := &controlHTTPPending{connections: make(map[net.Conn]struct{})}
+		pending.observe(server, http.StateNew)
+		handshakeDone := make(chan error, 1)
+		go func() { handshakeDone <- server.HandshakeContext(t.Context()) }()
+		if err := client.HandshakeContext(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-handshakeDone; err != nil {
+			t.Fatal(err)
+		}
+		// the handshake finished, but neither peer starts an http request or
+		// reads tls close notifications.
+		start := time.Now()
+		pending.close()
+		if elapsed := time.Since(start); elapsed != 0 {
+			t.Fatalf("unused tls close waited for its peer: %s", elapsed)
+		}
+		late, latePeer := net.Pipe()
+		defer latePeer.Close()
+		pending.observe(late, http.StateNew)
+		if _, err := latePeer.Read(make([]byte, 1)); !errors.Is(err, io.EOF) {
+			t.Fatal("connection accepted during shutdown stayed open", err)
 		}
 	})
 }
