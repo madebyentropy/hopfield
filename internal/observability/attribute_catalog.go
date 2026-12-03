@@ -28,6 +28,7 @@ func VocabularyAttributes() []AttributeDefinition {
 	add(ServiceVersion, PolicyResource, "binary or deployed application version")
 	add(ServiceInstanceID, PolicyResource, "unique runtime instance; random when unset, never a durable publisher identity")
 	add(Environment, PolicyResource, "operator-declared deployment environment; omitted when unknown")
+	add(ProcessPool, PolicyResource, "operator-declared group of interchangeable processes; omitted when unset, never a tenant or service identity")
 	add(RoleKey, PolicyResource, "configured process role", RoleControl.String(), RoleIngress.String(), RoleRelay.String(), RoleStandalone.String(), RolePublisher.String(), RoleClient.String(), RoleAccounts.String(), RoleCollector.String())
 	for _, k := range []attributeKey{CloudProvider, CloudRegion, CloudAvailabilityZone} {
 		add(k, PolicyResource, "known operator-declared cloud fact; no metadata discovery")

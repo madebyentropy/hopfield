@@ -146,6 +146,13 @@ func ConfigFromEnv(getenv func(string) string) (Config, error) {
 				if value != "tnl" {
 					return Config{}, settingError("OTEL_RESOURCE_ATTRIBUTES")
 				}
+			case "tnl.pool":
+				if value == "" || strings.IndexFunc(value, func(c rune) bool {
+					return !((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.')
+				}) != -1 {
+					return Config{}, settingError("OTEL_RESOURCE_ATTRIBUTES")
+				}
+				c.Resource = append(c.Resource, ProcessPool.String(value))
 			case "service.instance.id", "deployment.environment.name", "cloud.provider", "cloud.region", "cloud.availability_zone":
 				c.Resource = append(c.Resource, attribute.String(key, value))
 			default:
