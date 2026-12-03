@@ -25,6 +25,30 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 	defer cancelDrain()
 	var result error
 	deadline := time.Now().Add(timeout)
+	// watches can reconnect elsewhere without consuming the request drain budget.
+	if d.stopPublisherWatch != nil {
+		d.stopPublisherWatch()
+	}
+	controlErrors := make(chan error, 2)
+	controlServers := 0
+	for _, server := range []struct {
+		name   string
+		server *http.Server
+	}{
+		{name: "control API", server: d.controlServer},
+		{name: "private control API", server: d.privateControlServer},
+	} {
+		if server.server != nil {
+			controlServers++
+			go func() {
+				err := server.server.Shutdown(drainCtx)
+				if err != nil {
+					err = fmt.Errorf("shut down %s: %w", server.name, errors.Join(err, server.server.Close()))
+				}
+				controlErrors <- err
+			}()
+		}
+	}
 	for _, runtime := range d.ingresses {
 		if runtime.server != nil {
 			runtime.server.StopAccepting()
@@ -74,7 +98,11 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 			}
 		}
 	}
-	// only cancel component contexts after the bounded drain has finished.
+	for range controlServers {
+		result = errors.Join(result, <-controlErrors)
+	}
+	// admitted http requests keep their workers and database until drain finishes.
+	// only then cancel component contexts and join their bounded cleanup.
 	if d.cancel != nil {
 		d.cancel()
 	}
@@ -100,38 +128,10 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 	}
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(owner), 6*time.Second)
 	defer cancelCleanup()
-	serverErrors := make(chan error, 3)
-	servers := 0
-	for _, server := range []struct {
-		name   string
-		server *http.Server
-	}{
-		{name: "control API", server: d.controlServer},
-		{name: "private control API", server: d.privateControlServer},
-	} {
-		if server.server != nil {
-			servers++
-			go func() {
-				err := server.server.Shutdown(cleanupCtx)
-				if err != nil {
-					err = fmt.Errorf("shut down %s: %w", server.name, errors.Join(err, server.server.Close()))
-				}
-				serverErrors <- err
-			}()
-		}
-	}
 	if d.metricsServer != nil {
-		servers++
-		go func() {
-			err := d.metricsServer.Shutdown(cleanupCtx)
-			if err != nil {
-				err = fmt.Errorf("shut down observability: %w", err)
-			}
-			serverErrors <- err
-		}()
-	}
-	for range servers {
-		result = errors.Join(result, <-serverErrors)
+		if err := d.metricsServer.Shutdown(cleanupCtx); err != nil {
+			result = errors.Join(result, fmt.Errorf("shut down observability: %w", err))
+		}
 	}
 	for _, listener := range []net.Listener{d.controlListener, d.privateControlListener} {
 		if listener != nil {

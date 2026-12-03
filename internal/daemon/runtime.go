@@ -32,6 +32,7 @@ type daemon struct {
 	controlListener          net.Listener
 	privateControlServer     *http.Server
 	privateControlListener   net.Listener
+	stopPublisherWatch       context.CancelFunc
 	ingresses                []*ingressRuntime
 	ingressLeases            atomic.Pointer[ingressLeaseSnapshot]
 	relays                   []*relayRuntime
