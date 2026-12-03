@@ -208,14 +208,22 @@ func TestReportingHostedScopeDoesNotEnableSelfHostedSibling(t *testing.T) {
 
 func TestReportingOptOutCancelsActivityAndJoinsDelivery(t *testing.T) {
 	entered := make(chan struct{})
-	stopped := make(chan struct{})
+	stopped := make(chan error, 1)
 	c := collectorForTest(t, Config{ServerURL: "https://private.example",
 		Client: &http.Client{Transport: transportFunc(func(r *http.Request) (*http.Response, error) {
 			close(entered)
 			<-r.Context().Done()
-			close(stopped)
+			stopped <- r.Context().Err()
 			return nil, r.Context().Err()
 		})}})
+	// prepare first-use state before testing cancellation of an in-flight request.
+	if _, err := c.state.InstallationID(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !c.ensureNotice(t.Context()) {
+		t.Fatal("activity notice setup failed")
+	}
+	flushForTest(t, c)
 	s := c.BeginScope("connector")
 	s.Active()
 	select {
@@ -228,7 +236,10 @@ func TestReportingOptOutCancelsActivityAndJoinsDelivery(t *testing.T) {
 	}
 	c.refreshPreference()
 	select {
-	case <-stopped:
+	case err := <-stopped:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatal("activity reached its request deadline instead of being canceled by opt-out", err)
+		}
 	case <-time.After(3 * time.Second):
 		t.Fatal("opt-out did not cancel activity")
 	}
