@@ -9,7 +9,7 @@ import (
 func TestIngressHTTPIsOptInAndUsesAnIndependentCapacity(t *testing.T) {
 	args := []string{
 		"--role", "ingress", "--control-hostname", "control.example.test",
-		"--ingress-control-credential", testClusterSecret, "--forwarding-credential", testForwarding,
+		"--enrollment-credential", testClusterSecret, "--forwarding-credential", testForwarding,
 		"--ingress-id", "ingress-test",
 	}
 	disabled, err := Parse(args)
@@ -38,7 +38,7 @@ func TestIngressHTTPIsOptInAndUsesAnIndependentCapacity(t *testing.T) {
 func TestIngressHTTPRejectsInvalidListenAndCapacity(t *testing.T) {
 	args := []string{
 		"--role", "ingress", "--control-hostname", "control.example.test",
-		"--ingress-control-credential", testClusterSecret, "--forwarding-credential", testForwarding,
+		"--enrollment-credential", testClusterSecret, "--forwarding-credential", testForwarding,
 		"--ingress-id", "ingress-test",
 	}
 	for _, item := range []struct {
