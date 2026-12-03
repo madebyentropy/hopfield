@@ -8,7 +8,7 @@ const stepSchema = z.object({
   uses: z.string().optional(),
   if: z.string().optional(),
   run: z.string().optional(),
-  with: z.record(z.string(), z.union([z.string(), z.boolean()])).optional(),
+  with: z.record(z.string(), z.union([z.string(), z.boolean(), z.number()])).optional(),
 });
 
 const workflowSchema = z.object({
@@ -23,6 +23,8 @@ const workflowSchema = z.object({
     z.object({
       "runs-on": z.string(),
       if: z.string().optional(),
+      env: z.record(z.string(), z.unknown()).optional(),
+      steps: z.array(stepSchema).optional(),
       permissions: z.record(z.string(), z.string()).optional(),
     }),
   ),
@@ -113,6 +115,67 @@ describe("CI runner trust boundaries", () => {
     );
   });
 
+  it("isolates persistent-runner image tags and OCI output by job", () => {
+    const container = workflow("checks").jobs.container;
+    expect(container?.env?.CI_IMAGE).toBe("tnl:ci-${{ github.run_id }}-${{ github.run_attempt }}");
+    const native = container?.steps?.find((step) => step.name === "Build native image");
+    expect(native?.with?.tags).toBe("${{ env.CI_IMAGE }}");
+    const archive = container?.steps?.find((step) => step.name === "Build multi-platform image");
+    expect(archive?.with?.outputs).toBe("type=oci,dest=${{ runner.temp }}/tnl-image.tar");
+    const smoke = container?.steps?.find((step) => step.name === "Smoke-test image");
+    expect(smoke?.run).not.toContain("tnl:ci");
+    expect(smoke?.run).toContain('"$CI_IMAGE"');
+    const cleanup = container?.steps?.find((step) => step.name === "Remove this job's image tag");
+    expect(cleanup?.if).toBe("always()");
+    expect(cleanup?.run).toContain('docker image rm "$CI_IMAGE"');
+  });
+
+  it("retains a bounded private BuildKit cache without exporting shared-VM caches", () => {
+    const container = workflow("checks").jobs.container;
+    const builder = container?.steps?.find((step) => step.name === "Set up Buildx");
+    expect(builder?.with?.name).toContain("runner.name");
+    expect(builder?.with?.["keep-state"]).toBe("${{ runner.environment == 'self-hosted' }}");
+    expect(builder?.with?.["cache-binary"]).toBe("${{ runner.environment == 'github-hosted' }}");
+    expect(builder?.with?.cleanup).toBe(true);
+    expect(builder?.with?.["driver-opts"]).toBe(
+      "${{ runner.environment == 'self-hosted' && 'cpu-quota=400000' || '' }}",
+    );
+    const policy = container?.steps?.find(
+      (step) => step.name === "Bound the persistent builder cache",
+    );
+    expect(policy?.if).toBe("runner.environment == 'self-hosted'");
+    expect(policy?.run).toContain('maxUsedSpace = "4GB"');
+    expect(policy?.run).toContain('minFreeSpace = "20GB"');
+    for (const step of container?.steps ?? []) {
+      if (
+        step.uses?.startsWith("actions/cache") ||
+        step.name === "Inject container Go build cache"
+      ) {
+        expect(step.if).toContain("runner.environment == 'github-hosted'");
+      }
+      if (step.uses?.startsWith("docker/build-push-action")) {
+        expect(step.with?.["cache-from"]).toContain("runner.environment == 'github-hosted'");
+      }
+    }
+    const archive = container?.steps?.find((step) => step.name === "Build multi-platform image");
+    expect(archive?.with?.["cache-to"]).toContain("runner.environment == 'github-hosted'");
+  });
+
+  it("applies the raw WASM thread limit only at execution, not native compilation", () => {
+    const task = z
+      .object({
+        tasks: z.object({
+          "test:wasm": z.object({
+            env: z.record(z.string(), z.unknown()),
+            cmds: z.array(z.string()),
+          }),
+        }),
+      })
+      .parse(parse(readFileSync(new URL("../../tasks/go.yml", import.meta.url), "utf8")));
+    expect(task.tasks["test:wasm"].env.GOMAXPROCS).toBeUndefined();
+    expect(task.tasks["test:wasm"].cmds[0]).toContain('go test -exec="env GOMAXPROCS=1 ');
+  });
+
   it("keeps the runner benchmark manual-only in the intended repository", () => {
     const benchmark = workflow("runner-benchmark");
     expect(Object.keys(benchmark.on)).toEqual(["workflow_dispatch"]);
@@ -163,7 +226,13 @@ describe("CI runner trust boundaries", () => {
     expect(action.inputs.workers).toMatchObject({ default: "2" });
     expect(action.inputs["go-workers"]).toMatchObject({ default: "4" });
     expect(budget?.if).toBe("runner.environment == 'self-hosted'");
-    for (const variable of ["GOMAXPROCS", "GOFLAGS", "VITEST_MAX_WORKERS", "RAYON_NUM_THREADS"]) {
+    for (const variable of [
+      "GOMAXPROCS",
+      "GOFLAGS",
+      "VITEST_MAX_WORKERS",
+      "RAYON_NUM_THREADS",
+      "BINARYEN_CORES",
+    ]) {
       expect(budget?.run).toContain(`echo "${variable}=`);
     }
     expect(budget?.run).toContain('echo "GOMAXPROCS=$GO_WORKERS"');

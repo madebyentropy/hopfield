@@ -48,7 +48,7 @@ tasks:
       GOARCH: wasm
       CGO_ENABLED: "0"
     cmds:
-      - go test -exec="$(go env GOROOT)/lib/wasm/go_js_wasm_exec" {{.PACKAGES}} -run='{{.RUN}}' -count=1 -timeout=5m
+      - go test -exec="env GOMAXPROCS=1 '$(go env GOROOT)/lib/wasm/go_js_wasm_exec'" {{.PACKAGES}} -run='{{.RUN}}' -count=1 -timeout=5m
 
   test:wasm:browser:
     desc: Execute selected Go/WASM tests in installed Google Chrome

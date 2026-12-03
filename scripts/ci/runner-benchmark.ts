@@ -420,6 +420,7 @@ async function main() {
         GOFLAGS: `-p=${goWorkers}`,
         VITEST_MAX_WORKERS: String(jsWorkers),
         RAYON_NUM_THREADS: String(jsWorkers),
+        BINARYEN_CORES: String(jsWorkers),
         PNPM_CONFIG_GLOBAL_SHIMS: '{"node":false}',
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_CONFIG_NOSYSTEM: "1",

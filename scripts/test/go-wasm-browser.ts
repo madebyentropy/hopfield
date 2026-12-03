@@ -51,6 +51,7 @@ try {
     const code = await page.evaluate(async (argv) => {
       interface Runtime {
         argv: string[];
+        env: Record<string, string>;
         importObject: WebAssembly.Imports;
         exit(code: number): void;
         run(instance: WebAssembly.Instance): Promise<void>;
@@ -58,6 +59,7 @@ try {
       const globals = globalThis as typeof globalThis & { Go?: new () => Runtime };
       if (!globals.Go) throw new Error("Go runtime did not load");
       const go = new globals.Go();
+      go.env = { ...go.env, GOMAXPROCS: "1" };
       go.argv = argv;
       let exitCode: number | undefined;
       go.exit = (code) => {

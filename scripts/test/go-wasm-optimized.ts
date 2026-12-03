@@ -4,6 +4,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { goWasmTestEnvironment } from "./go-wasm-environment.ts";
 
 // go test -exec supplies its compiled binary and test arguments after the mode.
 const mode = process.argv[2];
@@ -44,7 +45,7 @@ try {
       output,
       ...process.argv.slice(4),
     ],
-    { stdio: "inherit", signal: lifetime.signal },
+    { stdio: "inherit", signal: lifetime.signal, env: goWasmTestEnvironment(process.env) },
   );
   active = child;
   process.exitCode = await new Promise<number>((resolve, reject) => {

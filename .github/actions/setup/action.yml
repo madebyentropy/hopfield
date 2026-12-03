@@ -14,7 +14,7 @@ inputs:
     description: Save selected dependency and build caches on trusted main pushes
     default: "false"
   workers:
-    description: Vitest and Rust worker budget on shared self-hosted runners
+    description: Vitest, Rust, and Binaryen worker budget on shared self-hosted runners
     default: "2"
   go-workers:
     description: Go process and package worker budget on shared self-hosted runners
@@ -36,6 +36,7 @@ runs:
           echo "GOFLAGS=-p=$GO_WORKERS"
           echo "VITEST_MAX_WORKERS=$WORKERS"
           echo "RAYON_NUM_THREADS=$WORKERS"
+          echo "BINARYEN_CORES=$WORKERS"
         } >> "$GITHUB_ENV"
 
     - name: Install tools from mise.toml

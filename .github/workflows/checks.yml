@@ -349,18 +349,40 @@ jobs:
     name: Container
     runs-on: *linux-ci
     timeout-minutes: 15
+    env:
+      CI_IMAGE: tnl:ci-${{ github.run_id }}-${{ github.run_attempt }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
+      - name: Bound the persistent builder cache
+        if: runner.environment == 'self-hosted'
+        shell: bash
+        run: |
+          cat > "$RUNNER_TEMP/tnl-buildkitd.toml" <<'TOML'
+          [worker.oci]
+            gc = true
+            reservedSpace = "1GB"
+            maxUsedSpace = "4GB"
+            minFreeSpace = "20GB"
+            max-parallelism = 2
+          TOML
+
       - name: Set up Buildx
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        with:
+          name: ${{ runner.environment == 'self-hosted' && format('tnl-ci-{0}', runner.name) || '' }}
+          keep-state: ${{ runner.environment == 'self-hosted' }}
+          cache-binary: ${{ runner.environment == 'github-hosted' }}
+          cleanup: true
+          driver-opts: ${{ runner.environment == 'self-hosted' && 'cpu-quota=400000' || '' }}
+          buildkitd-config: ${{ runner.environment == 'self-hosted' && format('{0}/tnl-buildkitd.toml', runner.temp) || '' }}
 
       - name: Restore container Go build cache
-        if: github.event_name == 'pull_request'
+        if: runner.environment == 'github-hosted' && github.event_name == 'pull_request'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .buildkit-go-cache
@@ -369,7 +391,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-tnl-container-go-${{ hashFiles('go.sum', 'Dockerfile') }}-
 
       - name: Cache container Go builds
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # zizmor: ignore[cache-poisoning] v6.1.0; writes run only on trusted pushes
         with:
           path: .buildkit-go-cache
@@ -378,6 +400,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-tnl-container-go-${{ hashFiles('go.sum', 'Dockerfile') }}-
 
       - name: Inject container Go build cache
+        if: runner.environment == 'github-hosted'
         uses: reproducible-containers/buildkit-cache-dance@5422eac04292c961a382e0f584ea0f03ad9da723 # v3.4.0
         with:
           builder: ${{ steps.buildx.outputs.name }}
@@ -391,36 +414,36 @@ jobs:
           context: .
           platforms: linux/amd64
           load: true
-          tags: tnl:ci
+          tags: ${{ env.CI_IMAGE }}
           provenance: false
           sbom: false
           build-args: |
             VERSION=ci
             COMMIT=ci
-          cache-from: type=gha,scope=tnl-container-check
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=tnl-container-check' || '' }}
 
       - name: Smoke-test image
         shell: bash
         run: |
-          test "$(docker run --rm --network none tnl:ci version)" = "tnl ci (ci)"
-          test "$(docker run --rm --network none --entrypoint /usr/local/bin/tnld tnl:ci version)" = "tnld ci (ci)"
-          test "$(docker image inspect tnl:ci --format '{{ .Config.User }}')" = "65532:65532"
-          docker run --rm --network none tnl:ci --no-telemetry status --all --last-known --output json |
+          test "$(docker run --rm --network none "$CI_IMAGE" version)" = "tnl ci (ci)"
+          test "$(docker run --rm --network none --entrypoint /usr/local/bin/tnld "$CI_IMAGE" version)" = "tnld ci (ci)"
+          test "$(docker image inspect "$CI_IMAGE" --format '{{ .Config.User }}')" = "65532:65532"
+          docker run --rm --network none "$CI_IMAGE" --no-telemetry status --all --last-known --output json |
             jq -e '.schema_version == 1 and .scope == "local" and .projects == []' > /dev/null
 
           status=0
-          output="$(docker run --rm --network none --entrypoint /usr/local/bin/tnld tnl:ci migrate 2>&1)" || status=$?
+          output="$(docker run --rm --network none --entrypoint /usr/local/bin/tnld "$CI_IMAGE" migrate 2>&1)" || status=$?
           test "$status" = 1
           test "$output" = "tnld: migrate TNLD_DATABASE_DIRECT_URL: direct database URL is required for migration; set a direct PostgreSQL URL with migration permissions, then rerun tnld migrate"
           for role in standalone control; do
             status=0
-            output="$(docker run --rm --network none --entrypoint /usr/local/bin/tnld --env TNLD_ROLE="$role" tnl:ci 2>&1)" || status=$?
+            output="$(docker run --rm --network none --entrypoint /usr/local/bin/tnld --env TNLD_ROLE="$role" "$CI_IMAGE" 2>&1)" || status=$?
             test "$status" = 1
             test "$output" = "tnld: validate pooled database URL TNLD_DATABASE_URL: database URL must be a pooled PostgreSQL URL; set the pooled runtime URL and reserve TNLD_DATABASE_DIRECT_URL for tnld migrate"
           done
 
-          test "$(docker image inspect tnl:ci --format '{{ index .Config.Labels "org.opencontainers.image.licenses" }}')" = BSD-3-Clause
-          container="$(docker create tnl:ci)"
+          test "$(docker image inspect "$CI_IMAGE" --format '{{ index .Config.Labels "org.opencontainers.image.licenses" }}')" = BSD-3-Clause
+          container="$(docker create "$CI_IMAGE")"
           trap 'docker rm "$container" >/dev/null' EXIT
           docker cp "$container:/licenses/tnl/LICENSE" "$RUNNER_TEMP/LICENSE"
           grep -q '^BSD 3-Clause License$' "$RUNNER_TEMP/LICENSE"
@@ -430,14 +453,14 @@ jobs:
         with:
           context: .
           platforms: linux/amd64,linux/arm64
-          outputs: type=oci,dest=/tmp/tnl-image.tar
+          outputs: type=oci,dest=${{ runner.temp }}/tnl-image.tar
           provenance: false
           sbom: false
           build-args: |
             VERSION=ci
             COMMIT=ci
-          cache-from: type=gha,scope=tnl-container-check
-          cache-to: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=tnl-container-check' || '' }}
+          cache-from: ${{ runner.environment == 'github-hosted' && 'type=gha,scope=tnl-container-check' || '' }}
+          cache-to: ${{ runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main' && 'type=gha,mode=max,scope=tnl-container-check' || '' }}
 
       - name: Validate Compose deployment
         shell: bash
@@ -461,6 +484,13 @@ jobs:
           done
           docker compose --file development/local/compose.yaml config --format json |
             jq -e '.services.migrate.command == ["migrate"] and ([.services.migrate, .services.tnld] | all(.entrypoint == ["/usr/local/bin/tnld"]))' > /dev/null
+
+      - name: Remove this job's image tag
+        if: always()
+        shell: bash
+        run: |
+          images=$(docker image ls --quiet --filter "reference=$CI_IMAGE")
+          if [[ -n "$images" ]]; then docker image rm "$CI_IMAGE"; fi
 
   github-actions:
     name: GitHub Actions
