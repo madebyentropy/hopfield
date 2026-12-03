@@ -17,7 +17,7 @@ import (
 const PrimaryIngressPoolID = string(ingresspool.PrimaryID)
 
 var ErrIngressPoolInvalid = errors.New("invalid ingress pool")
-var ErrIngressPoolAddressMismatch = errors.New("ingress address set differs from the enabled pool; apply the change with tnld ingress-pool apply")
+var ErrIngressPoolAddressMismatch = errors.New("ingress address set differs from the enabled pool")
 
 type IngressPoolState string
 
@@ -85,8 +85,8 @@ func (d *Database) GetIngressPool(ctx context.Context, id string) (IngressPool, 
 	return result, nil
 }
 
-// ApplyPrimaryIngressPool replaces addresses and ports atomically. startup never
-// applies an address change on behalf of an independently configured replica.
+// ApplyPrimaryIngressPool reconciles configured addresses and ports atomically.
+// unchanged configuration does not rewrite inventory or requeue DNS.
 func (d *Database) ApplyPrimaryIngressPool(ctx context.Context, ipv4, ipv6 []string, ports []tcpport.Range, now time.Time) (retErr error) {
 	v4, v6, err := ingresspool.ParseAddresses(ipv4, ipv6)
 	if err != nil {

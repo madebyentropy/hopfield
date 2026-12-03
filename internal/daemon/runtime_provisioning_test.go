@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,6 +19,7 @@ import (
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
+	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/testutil"
 )
 
@@ -38,26 +40,31 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 				databaseURL, inspect := standaloneTestDatabase(t)
 				owner := newRuntimeTopology(t)
 				acme := standaloneTestACMEServer(t, owner)
-				listener, packet := serviceRuntimeListener(t, owner), integrationPacketListener(t, owner)
-				cfg, listeners := standalonePublishConfig(t, databaseURL, listener, packet, acme.URL+"/directory", owner)
-				cfg.Role = role
-				cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses = test.ipv4, test.ipv6
-				cfg.Route53ServerZoneID = ""
-				if len(test.ipv4)+len(test.ipv6) == 0 {
-					cfg.Route53ManagedZoneID = ""
-				}
 				ca := newIntegrationTestCA(t)
-				controlCertificate := ca.issueServer(t, cfg.ServerHostname(), owner)
-				cfg.ControlTLSCertificateFile, cfg.ControlTLSPrivateKeyFile = controlCertificate.certificateFile, controlCertificate.privateKeyFile
-				if role == daemonconfig.RoleControl {
-					cfg.IngressControlCredential = testClusterSecret
-					cfg.RelaySlotsFile = relayslots.File(t, relayslots.New("relay-a", "relay-1", "relay.example.test", "relay.example.test:443", "relay-a:9445"))
-					listeners.privateControl = serviceRuntimeListener(t, owner)
-					cfg.PrivateControlListen = listeners.privateControl.Addr().String()
-				} else {
-					certificate := ca.issueServer(t, cfg.StandaloneRelayHostname(), owner)
-					cfg.RelayTLSCertificateFile, cfg.RelayTLSPrivateKeyFile = certificate.certificateFile, certificate.privateKeyFile
+				newConfig := func() (daemonconfig.Config, runtimeListeners) {
+					t.Helper()
+					listener, packet := serviceRuntimeListener(t, owner), integrationPacketListener(t, owner)
+					cfg, listeners := standalonePublishConfig(t, databaseURL, listener, packet, acme.URL+"/directory", owner)
+					cfg.Role = role
+					cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses = test.ipv4, test.ipv6
+					cfg.Route53ServerZoneID = ""
+					if len(test.ipv4)+len(test.ipv6) == 0 {
+						cfg.Route53ManagedZoneID = ""
+					}
+					controlCertificate := ca.issueServer(t, cfg.ServerHostname(), owner)
+					cfg.ControlTLSCertificateFile, cfg.ControlTLSPrivateKeyFile = controlCertificate.certificateFile, controlCertificate.privateKeyFile
+					if role == daemonconfig.RoleControl {
+						cfg.IngressControlCredential = testClusterSecret
+						cfg.RelaySlotsFile = relayslots.File(t, relayslots.New("relay-a", "relay-1", "relay.example.test", "relay.example.test:443", "relay-a:9445"))
+						listeners.privateControl = serviceRuntimeListener(t, owner)
+						cfg.PrivateControlListen = listeners.privateControl.Addr().String()
+					} else {
+						certificate := ca.issueServer(t, cfg.StandaloneRelayHostname(), owner)
+						cfg.RelayTLSCertificateFile, cfg.RelayTLSPrivateKeyFile = certificate.certificateFile, certificate.privateKeyFile
+					}
+					return cfg, listeners
 				}
+				cfg, listeners := newConfig()
 				if err := cfg.Validate(); err != nil {
 					t.Fatal(err)
 				}
@@ -92,20 +99,49 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 					state = "disabled"
 				}
 				assertPool(state, test.ipv4, test.ipv6)
-				inventory, err := cfg.ServicePortInventory()
-				if err != nil {
-					t.Fatal(err)
+				assertPorts := func(cfg daemonconfig.Config) string {
+					t.Helper()
+					inventory, err := cfg.ServicePortInventory()
+					if err != nil {
+						t.Fatal(err)
+					}
+					var ranges []string
+					for _, portRange := range inventory.Ranges() {
+						ranges = append(ranges, fmt.Sprintf("%d-%d", portRange.First, portRange.Last))
+					}
+					want := strings.Join(ranges, ",")
+					if actual := readPorts(); actual != want {
+						t.Fatalf("startup service port inventory = %s, want %s", actual, want)
+					}
+					return want
 				}
-				var ranges []string
-				for _, portRange := range inventory.Ranges() {
-					ranges = append(ranges, fmt.Sprintf("%d-%d", portRange.First, portRange.Last))
+				initialPorts := assertPorts(cfg)
+				stopIntegrationProcess(t, process)
+
+				// restart with changed configuration, without a separate apply step.
+				changed, changedListeners := newConfig()
+				if len(test.ipv4) != 0 {
+					changed.IngressIPv4Addresses = []string{"192.0.2.20", "192.0.2.21"}
 				}
-				wantPorts := strings.Join(ranges, ",")
-				if actual := readPorts(); actual != wantPorts {
-					t.Fatalf("startup service port inventory = %s, want %s", actual, wantPorts)
+				if len(test.ipv6) != 0 {
+					changed.IngressIPv6Addresses = []string{"2001:db8::20", "2001:db8::21"}
 				}
+				options.listeners = changedListeners
+				process = startIntegrationProcessWithOptions(t, changed, options)
+				waitForProcessReady(t, process)
+				assertPool(state, changed.IngressIPv4Addresses, changed.IngressIPv6Addresses)
+				wantPorts := assertPorts(changed)
+				if wantPorts == initialPorts {
+					t.Fatal("restart fixture did not change the configured ports")
+				}
+				stopIntegrationProcess(t, process)
+				if err := ApplyIngressPool(t.Context(), changed); err != nil {
+					t.Fatal("compatibility apply failed", err)
+				}
+				assertPool(state, changed.IngressIPv4Addresses, changed.IngressIPv6Addresses)
+				assertPorts(changed)
 				if test.name == "dual-stack" {
-					assertRejected := func(rejected daemonconfig.Config, want string) {
+					assertRejected := func(rejected daemonconfig.Config) {
 						t.Helper()
 						// a rejected pool must stop startup before listeners or port
 						// inventory change, even when the proposed inventory differs.
@@ -113,28 +149,20 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 						ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 						defer cancel()
 						err := serveRuntime(ctx, rejected, runtimeOptions{acmeHTTPClient: acme.Client(), serviceHTTPClient: &http.Client{Timeout: time.Second}})
-						if err == nil || !strings.Contains(err.Error(), "provision primary ingress pool") || !strings.Contains(err.Error(), want) {
+						typed, ok := failure.Of(err)
+						if !ok || typed.Reason() != failure.ServerDNSConfigInvalid || !errors.Is(err, controlstate.ErrIngressPoolAddressMismatch) {
 							t.Fatalf("pool rejection did not fail startup: %v", err)
 						}
 						if actual := readPorts(); actual != wantPorts {
 							t.Fatalf("rejected startup replaced service ports: %s, want %s", actual, wantPorts)
 						}
 					}
-					changed := cfg
-					changed.IngressIPv4Addresses = []string{"192.0.2.20"}
-					assertRejected(changed, "address set differs")
-					assertPool("enabled", test.ipv4, test.ipv6)
-					ambiguous := cfg
-					ambiguous.IngressIPv4Addresses = []string{test.ipv4[0], "192.0.2.20"}
-					assertRejected(ambiguous, "address set differs")
-					assertPool("enabled", test.ipv4, test.ipv6)
 					if _, err := inspect.ExecContext(integrationOperationContext(t), `UPDATE control.ingress_pools SET state='draining' WHERE id=$1`, controlstate.PrimaryIngressPoolID); err != nil {
 						t.Fatal(err)
 					}
-					assertRejected(cfg, "address set differs")
-					assertPool("draining", test.ipv4, test.ipv6)
+					assertRejected(changed)
+					assertPool("draining", changed.IngressIPv4Addresses, changed.IngressIPv6Addresses)
 				}
-				stopIntegrationProcess(t, process)
 			})
 		}
 	}

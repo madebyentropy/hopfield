@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net/http/httptest"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -33,6 +35,16 @@ func TestIntegrationServicePortInventory(t *testing.T) {
 	if err := d.ConfigureIngressServicePorts(ctx, PrimaryIngressPoolID, []tcpport.Range{{First: 25443, Last: 25443}}); err != nil {
 		t.Fatal(err)
 	}
+	var before, after string
+	if err := d.pool.QueryRow(ctx, `SELECT xmin::text FROM control.ingress_pools WHERE id=$1`, PrimaryIngressPoolID).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.ConfigureIngressServicePorts(ctx, PrimaryIngressPoolID, []tcpport.Range{{First: 25443, Last: 25443}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.pool.QueryRow(ctx, `SELECT xmin::text FROM control.ingress_pools WHERE id=$1`, PrimaryIngressPoolID).Scan(&after); err != nil || after != before {
+		t.Fatal("unchanged inventory rewrote the pool", before, after, err)
+	}
 	assertCapacity(1, 0, 0, 1)
 	r := appliedProjectRequest(t, d, now)
 	r.Configuration = ProjectConfiguration{Settings: &DeploymentSettings{}, Services: map[string]ProjectServiceConfiguration{
@@ -44,6 +56,28 @@ func TestIntegrationServicePortInventory(t *testing.T) {
 		t.Fatal("allocation ignored pool inventory", first, err)
 	}
 	assertCapacity(1, 1, 0, 0)
+	if err := d.ApplyPrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, []tcpport.Range{{First: 25443, Last: 25443}}, now); err != nil {
+		t.Fatal(err)
+	}
+	assertAddressRollback := func(ports []tcpport.Range) {
+		t.Helper()
+		before, err := d.ReadIngressServicePorts(ctx, PrimaryIngressPoolID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := d.ApplyPrimaryIngressPool(ctx, []string{"192.0.2.20"}, nil, ports, now); !errors.Is(err, ErrServicePortsInUse) {
+			t.Fatal("address reconciliation removed a reserved port", err)
+		}
+		pool, err := d.GetIngressPool(ctx, PrimaryIngressPoolID)
+		if err != nil || !slices.Equal(pool.IPv4Addresses, []netip.Addr{netip.MustParseAddr("192.0.2.10")}) {
+			t.Fatal("rejected port removal partially changed addresses", pool, err)
+		}
+		saved, err := d.ReadIngressServicePorts(ctx, PrimaryIngressPoolID)
+		if err != nil || !slices.Equal(saved, before) {
+			t.Fatal("rejected port removal changed saved inventory", saved, err)
+		}
+	}
+	assertAddressRollback([]tcpport.Range{{First: 25000, Last: 25001}})
 	if err = d.ConfigureIngressServicePorts(ctx, PrimaryIngressPoolID, []tcpport.Range{{First: 25000, Last: 25001}}); !errors.Is(err, ErrServicePortsInUse) {
 		t.Fatal("removed a held port", err)
 	}
@@ -72,6 +106,7 @@ func TestIntegrationServicePortInventory(t *testing.T) {
 	if err = d.ConfigureIngressServicePorts(ctx, PrimaryIngressPoolID, []tcpport.Range{{First: 25443, Last: 25443}}); !errors.Is(err, ErrServicePortsInUse) {
 		t.Fatal("removed a quarantined port", err)
 	}
+	assertAddressRollback([]tcpport.Range{{First: 25443, Last: 25443}})
 	assertCapacity(2, 1, 1, 0)
 	// a complete refresh removes a vanished pool, while failure cannot claim a
 	// newer successful snapshot. scrape remains usable after the pool is closed.
@@ -103,7 +138,7 @@ func TestIntegrationServicePortInventory(t *testing.T) {
 	}
 }
 
-func TestIntegrationIngressPortPolicyStartupDoesNotReplaceSavedInventory(t *testing.T) {
+func TestIntegrationIngressPortPolicyInitializeAndVerify(t *testing.T) {
 	d, _ := newControlStateIntegrationDatabase(t, "port_policy")
 	ctx := t.Context()
 	if _, err := d.ReadIngressServicePorts(ctx, PrimaryIngressPoolID); !errors.Is(err, ErrIngressPoolUnavailable) {
@@ -118,19 +153,19 @@ func TestIntegrationIngressPortPolicyStartupDoesNotReplaceSavedInventory(t *test
 		t.Fatal(err)
 	}
 	if err := d.EnsureIngressServicePorts(ctx, PrimaryIngressPoolID, first); err != nil {
-		t.Fatal("identical replica startup failed", err)
+		t.Fatal("identical inventory verification failed", err)
 	}
 	if err := d.EnsureIngressServicePorts(ctx, PrimaryIngressPoolID, second); !errors.Is(err, ErrServicePortInventoryMismatch) {
-		t.Fatal("replica startup replaced shared policy", err)
+		t.Fatal("inventory verification replaced shared policy", err)
 	}
 	saved, err := d.ReadIngressServicePorts(ctx, PrimaryIngressPoolID)
 	if err != nil || len(saved) != 1 || saved[0] != first[0] {
-		t.Fatal("rejected startup changed inventory", saved, err)
+		t.Fatal("rejected verification changed inventory", saved, err)
 	}
 	if err := d.ConfigureIngressServicePorts(ctx, PrimaryIngressPoolID, second); err != nil {
-		t.Fatal("explicit pool apply failed", err)
+		t.Fatal("inventory replacement failed", err)
 	}
 	if err := d.EnsureIngressServicePorts(ctx, PrimaryIngressPoolID, first); !errors.Is(err, ErrServicePortInventoryMismatch) {
-		t.Fatal("old replica configuration undid an explicit change", err)
+		t.Fatal("inventory verification undid a replacement", err)
 	}
 }

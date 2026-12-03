@@ -12,6 +12,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/buildinfo"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/spf13/cobra"
 )
 
 func TestRunVersion(t *testing.T) {
@@ -21,6 +22,57 @@ func TestRunVersion(t *testing.T) {
 	}
 	if output.String() != buildinfo.Line("tnld")+"\n" {
 		t.Fatalf("version output = %q", output.String())
+	}
+}
+
+func TestIngressPoolApplyRemainsAvailableWithDeprecation(t *testing.T) {
+	var flags tnldCLI
+	var output, warnings bytes.Buffer
+	root := newServerCommand(&flags, &output)
+	apply, _, err := root.Find([]string{"ingress-pool", "apply"})
+	if err != nil || apply.Name() != "apply" {
+		t.Fatal("compatibility command missing", err)
+	}
+	if !strings.Contains(apply.Deprecated, "unreleased") || !strings.Contains(apply.Deprecated, "restart tnld") {
+		t.Fatal("command deprecation lacks its version or replacement", apply.Deprecated)
+	}
+	apply.SetErr(&warnings)
+	apply.SetOut(&warnings)
+	called := false
+	apply.RunE = func(_ *cobra.Command, _ []string) error {
+		called = true
+		return nil
+	}
+	root.SetArgs([]string{"ingress-pool", "apply", "--config", "tnl.yml"})
+	if _, err := root.ExecuteContextC(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	wantPath, err := filepath.Abs("tnl.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !called || flags.Apply.ConfigPath != wantPath || output.Len() != 0 ||
+		!strings.Contains(warnings.String(), apply.Deprecated) {
+		t.Fatalf("compatibility command: called=%t config=%q stdout=%q stderr=%q", called, flags.Apply.ConfigPath, output.String(), warnings.String())
+	}
+}
+
+func TestDeprecatedIngressPoolHelpKeepsOutputStreams(t *testing.T) {
+	var flags tnldCLI
+	var output, warnings bytes.Buffer
+	root := newServerCommand(&flags, &output)
+	apply, _, err := root.Find([]string{"ingress-pool", "apply"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apply.SetOut(&warnings)
+	root.SetArgs([]string{"ingress-pool", "apply", "--help"})
+	if _, err := root.ExecuteContextC(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), "Usage:") || strings.Contains(output.String(), "is deprecated") ||
+		!strings.Contains(warnings.String(), apply.Deprecated) || strings.Contains(warnings.String(), "Usage:") {
+		t.Fatalf("deprecated help: stdout=%q stderr=%q", output.String(), warnings.String())
 	}
 }
 

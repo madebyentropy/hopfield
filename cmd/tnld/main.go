@@ -162,12 +162,23 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(daemonconfig.Inspect(cfg, sources))
 	})
-	add(pool, "apply", "Apply the primary pool allocation inventory.", &flags.Apply, failure.ServerConfigInvalid, func(cmd *cobra.Command) error {
+	apply := add(pool, "apply", "Apply the configured primary pool addresses and ports without starting services.", &flags.Apply, failure.ServerConfigInvalid, func(cmd *cobra.Command) error {
 		cfg, err := resolveServeCommand(flags.Apply.ConfigPath, daemonconfig.Config(flags.Apply.Values), cmd)
 		if err != nil {
 			return err
 		}
 		return daemon.ApplyIngressPool(cmd.Context(), cfg)
+	})
+	apply.Deprecated = "since unreleased; update configuration and restart tnld instead."
+	apply.SetErr(os.Stderr)
+	// cobra prints command deprecations through its output writer. this command
+	// has no result output; keep its warning off stdout.
+	apply.SetOut(os.Stderr)
+	apply.SetHelpFunc(func(cmd *cobra.Command, args []string) {
+		output := cmd.OutOrStdout()
+		cmd.SetOut(stdout)
+		defer cmd.SetOut(output)
+		root.HelpFunc()(cmd, args)
 	})
 	add(root, "version", "Print release version information.", nil, failure.ServerOutputUnavailable, func(cmd *cobra.Command) error {
 		_, err := fmt.Fprintln(stdout, buildinfo.Line("tnld"))

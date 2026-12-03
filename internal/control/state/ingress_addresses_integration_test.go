@@ -52,10 +52,14 @@ func TestIntegrationIngressAddressApplyRequeuesDNSAndFencesWorkers(t *testing.T)
 		t.Fatal("pre-cutover DNS worker retained authority", err)
 	}
 	if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, now.Add(time.Second)); !errors.Is(err, ErrIngressPoolAddressMismatch) {
-		t.Fatal("stale startup configuration undid the explicit apply", err)
+		t.Fatal("address verification undid a replacement", err)
 	}
 	// a reordered set is a no-op: do not withdraw a settled record again.
 	if _, err := d.pool.Exec(ctx, `UPDATE control.service_endpoints SET dns_state='published',dns_available_at=NULL WHERE hostname=$1`, work.Hostname); err != nil {
+		t.Fatal(err)
+	}
+	var before, after string
+	if err := d.pool.QueryRow(ctx, `SELECT xmin::text FROM control.ingress_pools WHERE id=$1`, PrimaryIngressPoolID).Scan(&before); err != nil {
 		t.Fatal(err)
 	}
 	if err := d.ApplyPrimaryIngressPool(ctx, []string{ipv4[1], ipv4[0]}, []string{ipv6[1], ipv6[0]}, ports, now.Add(2*time.Second)); err != nil {
@@ -63,6 +67,9 @@ func TestIntegrationIngressAddressApplyRequeuesDNSAndFencesWorkers(t *testing.T)
 	}
 	if err := d.pool.QueryRow(ctx, `SELECT dns_state='published' AND dns_revision=$2 FROM control.service_endpoints WHERE hostname=$1`, work.Hostname, revision).Scan(&queued); err != nil || !queued {
 		t.Fatal("idempotent apply requeued unchanged DNS", err)
+	}
+	if err := d.pool.QueryRow(ctx, `SELECT xmin::text FROM control.ingress_pools WHERE id=$1`, PrimaryIngressPoolID).Scan(&after); err != nil || after != before {
+		t.Fatal("idempotent apply rewrote unchanged inventory", before, after, err)
 	}
 	if _, err := d.pool.Exec(ctx, `UPDATE control.ingress_pools SET state='draining' WHERE id=$1`, PrimaryIngressPoolID); err != nil {
 		t.Fatal(err)
