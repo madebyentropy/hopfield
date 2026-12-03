@@ -251,17 +251,24 @@ func deploymentBindingSchema() *jsonschema.Schema {
 	httpProperties.Set("access", accessSchema("restricted", "anonymous"))
 	httpProperties.Set("limits", workLimitsSchema())
 	cache := jsonschema.NewProperties()
-	cache.Set("enabled", &jsonschema.Schema{Type: "boolean", Default: false})
+	cache.Set("enabled", &jsonschema.Schema{Type: "boolean", Default: false,
+		Description: "Turn response caching on for this service. Omit this field or set it to false to keep caching off."})
 	for _, field := range []struct {
-		name  string
-		value int
-	}{{"max_bytes", 32 << 20}, {"max_entry_bytes", 1 << 20}, {"max_entries", 1024}} {
+		name        string
+		value       int
+		description string
+	}{
+		{"max_bytes", 32 << 20, "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response."},
+		{"max_entry_bytes", 1 << 20, "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved."},
+		{"max_entries", 1024, "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries."},
+	} {
 		value := positiveInteger()
 		value.Default = field.value
+		value.Description = field.description
 		cache.Set(field.name, value)
 	}
 	httpProperties.Set("cache", &jsonschema.Schema{Type: "object", Properties: cache, AdditionalProperties: jsonschema.FalseSchema,
-		Description: "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."})
+		Description: "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."})
 	readiness := jsonschema.NewProperties()
 	readiness.Set("path", &jsonschema.Schema{Type: "string", MinLength: integerPointer(1)})
 	httpProperties.Set("readiness", &jsonschema.Schema{Type: "object", Properties: readiness, Required: []string{"path"}, AdditionalProperties: jsonschema.FalseSchema, Description: "Readiness probe for a local HTTP service. Remote publisher assignments do not support HTTP settings."})

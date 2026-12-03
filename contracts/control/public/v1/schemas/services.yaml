@@ -243,6 +243,7 @@ schemas:
         description: Approved request-body idle timeout returned only to the scoped HTTP publisher. Omission uses 30s; a configured value is a positive Go duration. Counts active incoming body reads, not target backpressure, responses, or upgrades.
       http_cache:
         $ref: "../openapi.yaml#/components/schemas/ProjectHTTPCache"
+        description: Cache settings returned to the publisher for this service. They apply when the publisher starts a service run. If omitted, caching is off.
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       kubernetes_auth: { $ref: "../openapi.yaml#/components/schemas/KubernetesAuth" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }

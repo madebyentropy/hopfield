@@ -3189,11 +3189,26 @@ type ProjectHTTPApplicationLimits struct {
 	Total       *int                    `json:"total,omitempty"`
 }
 
-// ProjectHTTPCache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+// ProjectHTTPCache Save app responses in publisher memory so later requests can avoid calling
+// the app again. Caching is off by default. Only complete `200 GET` responses
+// whose app headers allow caching are saved.
+//
+// For example, `Cache-Control: public, max-age=60` lets a matching GET reuse
+// the response for up to 60 seconds. Expired responses are never returned.
+// Requests with app login cookies or authorization are not cached.
+// Every request still needs visitor access and counts against HTTP request
+// limits, even when tnl uses a saved response.
 type ProjectHTTPCache struct {
-	Enabled       *bool  `json:"enabled,omitempty"`
-	MaxBytes      *int64 `json:"max_bytes,omitempty"`
-	MaxEntries    *int   `json:"max_entries,omitempty"`
+	// Enabled Turn response caching on for this service. Omit this field or set it to false to keep caching off.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// MaxBytes Maximum cache storage in bytes for one service run. Includes headers, keys, body storage, and responses still being captured or sent. The publisher-wide byte limit also applies. When full, tnl removes old entries or forwards without saving the response; it does not reject the request.
+	MaxBytes *int64 `json:"max_bytes,omitempty"`
+
+	// MaxEntries Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.
+	MaxEntries *int `json:"max_entries,omitempty"`
+
+	// MaxEntryBytes Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed max_bytes. Larger responses still reach the visitor but are not saved.
 	MaxEntryBytes *int64 `json:"max_entry_bytes,omitempty"`
 }
 
@@ -3268,7 +3283,7 @@ type ProjectServiceConfiguration struct {
 	// Hostname Exact authorized service hostname, not an HTTPS origin. Does not enable public endpoint access.
 	Hostname *string `json:"hostname,omitempty"`
 
-	// Http HTTP visitor access and request limits, independent of public endpoint access. Visitor access defaults to restricted; anonymous access does not enable a public endpoint or grant connector access. Project-local readiness, path mounts, and browser opening stay with the publisher and are not saved in control.
+	// Http HTTP access, request limits, and response caching for this service. Access is restricted by default. Allowing anonymous visitors does not make the service public or grant connector access. Local readiness checks, path mounts, and browser opening stay with the publisher and are not saved in control.
 	Http     *ProjectServiceHTTP `json:"http,omitempty"`
 	Name     *string             `json:"name,omitempty"`
 	Protocol *ServiceProtocol    `json:"protocol,omitempty"`
@@ -3298,11 +3313,19 @@ type ProjectServiceConfiguration struct {
 // ProjectServiceDeclarations defines model for ProjectServiceDeclarations.
 type ProjectServiceDeclarations map[string]ServiceProtocol
 
-// ProjectServiceHTTP HTTP visitor access and request limits, independent of public endpoint access. Visitor access defaults to restricted; anonymous access does not enable a public endpoint or grant connector access. Project-local readiness, path mounts, and browser opening stay with the publisher and are not saved in control.
+// ProjectServiceHTTP HTTP access, request limits, and response caching for this service. Access is restricted by default. Allowing anonymous visitors does not make the service public or grant connector access. Local readiness checks, path mounts, and browser opening stay with the publisher and are not saved in control.
 type ProjectServiceHTTP struct {
 	Access *ProjectHTTPAccess `json:"access,omitempty"`
 
-	// Cache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+	// Cache Save app responses in publisher memory so later requests can avoid calling
+	// the app again. Caching is off by default. Only complete `200 GET` responses
+	// whose app headers allow caching are saved.
+	//
+	// For example, `Cache-Control: public, max-age=60` lets a matching GET reuse
+	// the response for up to 60 seconds. Expired responses are never returned.
+	// Requests with app login cookies or authorization are not cached.
+	// Every request still needs visitor access and counts against HTTP request
+	// limits, even when tnl uses a saved response.
 	Cache  *ProjectHTTPCache             `json:"cache,omitempty"`
 	Limits *ProjectHTTPApplicationLimits `json:"limits,omitempty"`
 	Open   *bool                         `json:"open,omitempty"`
@@ -3837,7 +3860,7 @@ type Service struct {
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 	GuestId   GuestID    `json:"guest_id,omitempty"`
 
-	// HttpCache Opt-in, run-local HTTP response caching controlled by app freshness headers. Byte budgets include in-progress captures; exhaustion skips caching, never rejects traffic.
+	// HttpCache Cache settings returned to the publisher for this service. They apply when the publisher starts a service run. If omitted, caching is off.
 	HttpCache *ProjectHTTPCache `json:"http_cache,omitempty"`
 
 	// HttpLimits Approved run-local HTTP request limits returned to the scoped publisher. Applies after visitor authorization on public and connector admissions.

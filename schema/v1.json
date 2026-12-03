@@ -293,30 +293,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -593,30 +597,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -896,30 +904,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -1192,30 +1204,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -1470,30 +1486,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -1754,30 +1774,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {
@@ -2039,30 +2063,34 @@
                               "properties": {
                                 "enabled": {
                                   "type": "boolean",
+                                  "description": "Turn response caching on for this service. Omit this field or set it to false to keep caching off.",
                                   "default": false
                                 },
                                 "max_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum cache storage in bytes for one service run, including responses still being captured or sent. The publisher-wide limit also applies. When full, tnl removes old entries or forwards without saving the response.",
                                   "default": 33554432
                                 },
                                 "max_entry_bytes": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum storage in bytes for one cached response, including its headers, key, and body storage. Must not exceed the per-run byte limit. Larger responses still reach the visitor but are not saved.",
                                   "default": 1048576
                                 },
                                 "max_entries": {
                                   "type": "integer",
                                   "maximum": 9007199254740991,
                                   "minimum": 1,
+                                  "description": "Maximum saved responses per service run. Each Vary variant counts separately; for example, gzip and uncompressed responses can use two entries.",
                                   "default": 1024
                                 }
                               },
                               "additionalProperties": false,
                               "type": "object",
-                              "description": "Opt-in publisher response cache. App headers set freshness; private and no-store responses are never cached. Limits include in-progress captures."
+                              "description": "Save app responses in publisher memory so later requests can avoid calling the app again. Off by default. For example, Cache-Control: public, max-age=60 allows reuse for up to 60 seconds. Private, no-store, and expired responses are never reused. Visitor access and HTTP request limits still apply."
                             },
                             "readiness": {
                               "properties": {

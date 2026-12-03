@@ -114,7 +114,7 @@ type TargetTLS struct {
 }
 
 type HTTPService struct {
-	Cache                  *applicationlimits.HTTPCache `json:"cache,omitempty" yaml:"cache,omitempty" jsonschema_description:"Opt-in in-memory HTTP response caching controlled by app freshness headers."`
+	Cache                  *applicationlimits.HTTPCache `json:"cache,omitempty" yaml:"cache,omitempty" jsonschema_description:"Save app responses in publisher memory so later requests can avoid calling the app again. Off by default; app headers decide what can be cached and for how long."`
 	RequestBodyIdleTimeout *Duration                    `json:"request_body_idle_timeout,omitempty" yaml:"request_body_idle_timeout,omitempty" jsonschema:"default=30s" jsonschema_description:"Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout."`
 	Access                 *Access                      `json:"access,omitempty" yaml:"access,omitempty" jsonschema_description:"HTTP visitor access; restricted by default. Anonymous access and IP rules are independent of public endpoint access."`
 	Limits                 *WorkLimits                  `json:"limits,omitempty" yaml:"limits,omitempty" jsonschema_description:"HTTP request limits for a local or remote service."`
