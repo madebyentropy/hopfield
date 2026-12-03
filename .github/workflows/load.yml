@@ -8,6 +8,15 @@ on:
     - cron: "30 8 * * *"
   workflow_dispatch:
     inputs:
+      runner:
+        description: Runner for this one-off qualification
+        type: choice
+        options: [ubuntu-latest, tnl-hub]
+        default: ubuntu-latest
+      canary:
+        description: Use the bounded PR workload instead of extended manual workloads
+        type: boolean
+        default: false
       delay:
         description: Added delay after each database command
         type: choice
@@ -25,7 +34,7 @@ jobs:
   database:
     name: Database workload
     # fork PRs stay hosted; reuse this selector across the load jobs.
-    runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}
+    runs-on: &linux-ci ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (inputs.runner || vars.CI_RUNNER) || 'ubuntu-latest' }}
     timeout-minutes: 30
     steps:
       - name: Check out repository
@@ -41,13 +50,13 @@ jobs:
       - name: Run load tests
         env:
           DELAY: ${{ github.event_name == 'schedule' && '5ms' || inputs.delay || '0ms' }}
-          PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
-          WORKFLOWS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '64' || '32' }}
+          PUBLIC_URLS: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary)) && '1000' || '32' }}
+          WORKFLOWS: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary)) && '64' || '32' }}
         run: task go:test:load:database DELAY="$DELAY" PUBLIC_URLS="$PUBLIC_URLS" WORKFLOWS="$WORKFLOWS"
 
       - name: Profile shared-service endpoint readiness
         env:
-          PUBLIC_URLS: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '1000' || '32' }}
+          PUBLIC_URLS: ${{ (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary)) && '1000' || '32' }}
         run: task go:test:load:database RUN='^TestProfileServiceRunEndpointReadiness$' DELAY=0ms PUBLIC_URLS="$PUBLIC_URLS"
 
   database-pooler:
@@ -114,7 +123,7 @@ jobs:
 
   runtime-extended:
     name: Extended runtime workloads
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary)
     runs-on: *linux-ci
     timeout-minutes: 45
     steps:
@@ -157,7 +166,7 @@ jobs:
       - name: Verify workload jobs passed
         env:
           RESULTS: ${{ toJSON(needs) }}
-          EXTENDED_REQUIRED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+          EXTENDED_REQUIRED: ${{ github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary) }}
         run: |
           jq -r 'to_entries[] | "- \(.key): \(.value.result)"' <<< "$RESULTS" | tee -a "$GITHUB_STEP_SUMMARY"
           jq --exit-status --argjson extended "$EXTENDED_REQUIRED" '

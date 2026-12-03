@@ -48,6 +48,7 @@ jobs:
         uses: ./.github/actions/setup # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
         with:
           workers: "6"
+          go-workers: "6"
           tools: >-
             go node pnpm bun python uv task aqua:WebAssembly/binaryen
             go:github.com/oapi-codegen/oapi-codegen/v2/cmd/oapi-codegen

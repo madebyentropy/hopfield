@@ -71,14 +71,47 @@ describe("CI runner trust boundaries", () => {
       for (const [id, job] of Object.entries(workflow(name).jobs)) {
         if (name === "checks" && ["go-macos", "dns-e2e"].includes(id)) continue;
         const onlyPRs = name === "go-api";
+        const selection = ["checks", "integration", "load"].includes(name)
+          ? "(inputs.runner || vars.CI_RUNNER)"
+          : "vars.CI_RUNNER";
         expect(job["runs-on"]).toBe(
           onlyPRs
             ? "${{ github.event.pull_request.head.repo.full_name == github.repository && vars.CI_RUNNER || 'ubuntu-latest' }}"
-            : "${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && vars.CI_RUNNER || 'ubuntu-latest' }}",
+            : `\${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && ${selection} || 'ubuntu-latest' }}`,
         );
       }
     },
   );
+
+  it.each(["checks", "integration", "load"])(
+    "%s scopes manual qualification to an explicit runner choice with a hosted default",
+    (name) => {
+      expect(workflow(name).on.workflow_dispatch).toMatchObject({
+        inputs: {
+          runner: {
+            type: "choice",
+            options: ["ubuntu-latest", "tnl-hub"],
+            default: "ubuntu-latest",
+          },
+        },
+      });
+    },
+  );
+
+  it("keeps extended load opt-in while offering a PR-sized manual canary", () => {
+    expect(workflow("load").on.workflow_dispatch).toMatchObject({
+      inputs: { canary: { type: "boolean", default: false } },
+    });
+    expect(workflow("load").jobs["runtime-extended"]?.if).toBe(
+      "github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.canary)",
+    );
+  });
+
+  it("includes framework compatibility in the manually qualified Checks run", () => {
+    expect(workflow("checks").jobs["framework-compatibility"]?.if).toBe(
+      "github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'",
+    );
+  });
 
   it("keeps the runner benchmark manual-only in the intended repository", () => {
     const benchmark = workflow("runner-benchmark");
@@ -117,16 +150,23 @@ describe("CI runner trust boundaries", () => {
 
   it("bounds Go, Vitest, and Rust workers only on self-hosted runners", () => {
     const action = z
-      .object({ runs: z.object({ steps: z.array(stepSchema) }) })
+      .object({
+        inputs: z.record(z.string(), z.unknown()),
+        runs: z.object({ steps: z.array(stepSchema) }),
+      })
       .parse(
         parse(
           readFileSync(new URL("../../.github/actions/setup/action.yml", import.meta.url), "utf8"),
         ),
       );
     const budget = action.runs.steps.find((step) => step.name === "Limit shared-runner workers");
+    expect(action.inputs.workers).toMatchObject({ default: "2" });
+    expect(action.inputs["go-workers"]).toMatchObject({ default: "4" });
     expect(budget?.if).toBe("runner.environment == 'self-hosted'");
     for (const variable of ["GOMAXPROCS", "GOFLAGS", "VITEST_MAX_WORKERS", "RAYON_NUM_THREADS"]) {
       expect(budget?.run).toContain(`echo "${variable}=`);
     }
+    expect(budget?.run).toContain('echo "GOMAXPROCS=$GO_WORKERS"');
+    expect(budget?.run).toContain('echo "VITEST_MAX_WORKERS=$WORKERS"');
   });
 });
