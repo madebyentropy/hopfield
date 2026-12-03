@@ -143,12 +143,15 @@ func (d *daemon) startControlWorkers(
 		if err != nil {
 			return err
 		}
-		account, err = certificates.ReconcileACMEAccount(
-			ctx, database, acmeHTTPClient, account, cfg.ACMEAcceptTerms, time.Now(),
-		)
-		if err != nil {
-			return err
-		}
+		accountReady := make(chan struct{})
+		d.start("reconcile ACME account", func() error {
+			return runACMEAccount(lifetime, accountReady, func(ctx context.Context) error {
+				_, err := certificates.ReconcileACMEAccount(
+					ctx, database, acmeHTTPClient, account, cfg.ACMEAcceptTerms, time.Now(),
+				)
+				return err
+			})
+		})
 		serviceClaims := certificates.NewServiceClaimQueue()
 		for index := range cfg.ServiceCertificateWorkers {
 			serviceWorkerID, err := opaqueid.New(opaqueid.ServiceCertificateWorkerPrefix)
@@ -163,7 +166,9 @@ func (d *daemon) startControlWorkers(
 				return err
 			}
 			d.start(fmt.Sprintf("run service certificate worker %d", index+1), func() error {
-				return serviceWorker.Run(lifetime, serviceClaims)
+				return runAfterACMEAccount(lifetime, accountReady, func() error {
+					return serviceWorker.Run(lifetime, serviceClaims)
+				})
 			})
 		}
 		if relayDNSChallenges != nil {
@@ -178,7 +183,11 @@ func (d *daemon) startControlWorkers(
 			if err != nil {
 				return err
 			}
-			d.start("run relay certificate worker", func() error { return relayWorker.Run(lifetime) })
+			d.start("run relay certificate worker", func() error {
+				return runAfterACMEAccount(lifetime, accountReady, func() error {
+					return relayWorker.Run(lifetime)
+				})
+			})
 		}
 	}
 	if cfg.Role == daemonconfig.RoleControl {
