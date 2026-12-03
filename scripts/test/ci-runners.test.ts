@@ -176,6 +176,16 @@ describe("CI runner trust boundaries", () => {
     expect(task.tasks["test:wasm"].cmds[0]).toContain('go test -exec="env GOMAXPROCS=1 ');
   });
 
+  it("does not apply hosted-cache pruning to persistent Go caches", () => {
+    const pruning = Object.values(workflow("checks").jobs).flatMap((job) =>
+      (job.steps ?? []).filter((step) => step.uses === "./.github/actions/prune-go-cache"),
+    );
+    expect(pruning).toHaveLength(3);
+    for (const step of pruning) {
+      expect(step.if).toContain("runner.environment == 'github-hosted'");
+    }
+  });
+
   it("keeps the runner benchmark manual-only in the intended repository", () => {
     const benchmark = workflow("runner-benchmark");
     expect(Object.keys(benchmark.on)).toEqual(["workflow_dispatch"]);

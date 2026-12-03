@@ -235,7 +235,7 @@ jobs:
         run: task go:build
 
       - name: Prune Go build cache before saving
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/prune-go-cache # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
 
   go-linux-tests:
@@ -298,7 +298,7 @@ jobs:
         run: task go:test
 
       - name: Prune Go build cache before saving
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.environment == 'github-hosted' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/prune-go-cache # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
 
   go-race-tests:
@@ -327,7 +327,7 @@ jobs:
         run: task "go:test:race:$PARTITION"
 
       - name: Prune Go build cache before saving
-        if: matrix.partition == 'rest' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        if: runner.environment == 'github-hosted' && matrix.partition == 'rest' && github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: ./.github/actions/prune-go-cache # zizmor: ignore[self-repository] pinned actionlint does not support $/ syntax
 
   go-race:
