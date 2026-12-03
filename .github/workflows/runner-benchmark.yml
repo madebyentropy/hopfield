@@ -2,6 +2,16 @@ name: Runner benchmark
 
 on:
   workflow_dispatch:
+    inputs:
+      profile:
+        description: Compare fixed CPU partitions or shared CPUs with bounded workers
+        type: choice
+        options: [partitioned, shared]
+        default: shared
+      reuse-run:
+        description: Previous benchmark run-attempt whose unchanged workspaces should be reused
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -16,6 +26,19 @@ jobs:
     runs-on: tnl-hub
     timeout-minutes: 150
     steps:
+      - name: Restore benchmark report ownership
+        shell: bash
+        run: |
+          [[ "$(hostname -s)" == hub-tnl-ci ]] || exit 1
+          # repair only our dedicated reports, including older root-owned benchmark output.
+          for slot in {1..8}; do
+            parent="/opt/actions-runner/$slot/_work/tnl/tnl/bench-results"
+            if sudo test -d "$parent/runner-benchmark"; then
+              sudo chown "runner$slot:runner$slot" "$parent"
+              sudo chown -R "runner$slot:runner$slot" "$parent/runner-benchmark"
+            fi
+          done
+
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,11 +59,15 @@ jobs:
         shell: bash
         env:
           BENCHMARK_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
+          PROFILE: ${{ inputs.profile }}
+          REUSE_RUN: ${{ inputs.reuse-run }}
         run: |
           tools="${MISE_DATA_DIR:-$HOME/.local/share/mise}/installs"
+          mkdir -p "$GITHUB_WORKSPACE/bench-results/runner-benchmark"
           sudo "$(command -v node)" scripts/ci/runner-benchmark.ts \
             --source "$GITHUB_WORKSPACE" --tools "$tools" --path "$PATH" \
-            --run "$BENCHMARK_RUN" --output "$GITHUB_WORKSPACE/bench-results/runner-benchmark"
+            --run "$BENCHMARK_RUN" --output "$GITHUB_WORKSPACE/bench-results/runner-benchmark" \
+            --profile "$PROFILE" --reuse-run "$REUSE_RUN"
 
       - name: Retain measurements and failed-task logs
         if: always()

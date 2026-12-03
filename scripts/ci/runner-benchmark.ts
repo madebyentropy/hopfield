@@ -7,6 +7,7 @@ import {
   open,
   readFile,
   readdir,
+  stat,
   statfs,
   writeFile,
 } from "node:fs/promises";
@@ -54,6 +55,42 @@ export function cpuGroups(available: readonly number[], concurrency: number): nu
   const groups = Array.from({ length: concurrency }, () => [] as number[]);
   for (const [index, cpu] of workers.entries()) requiredAt(groups, index % concurrency).push(cpu);
   return groups;
+}
+
+type Phase = {
+  name: string;
+  concurrency: number;
+  shared: boolean;
+  goWorkers?: number;
+  jsWorkers?: number;
+};
+
+export function benchmarkPhases(profile: string): Phase[] {
+  if (profile === "partitioned") {
+    return [2, 4, 8].map((concurrency) => ({
+      name: `jobs-${concurrency}`,
+      concurrency,
+      shared: false,
+    }));
+  }
+  if (profile === "shared") {
+    return [2, 4].map((goWorkers) => ({
+      name: `shared-8-go-${goWorkers}`,
+      concurrency: 8,
+      shared: true,
+      goWorkers,
+      jsWorkers: 2,
+    }));
+  }
+  throw new Error("profile must be partitioned or shared");
+}
+
+export function validateReusedChanges(changes: string, compatibility: boolean): void {
+  const allowed = compatibility
+    ? ["package.json", "packages/ts/package.json", "pnpm-lock.yaml"]
+    : [];
+  if (changes.split("\n").some((file) => file && !allowed.includes(file)))
+    throw new Error("unexpected changes in reused workspace; nothing was reset");
 }
 
 export function parseCpuList(list: string): number[] {
@@ -115,6 +152,8 @@ type Measurement = {
   name: string;
   user: string;
   cpus: number[];
+  goWorkers: number;
+  jsWorkers: number;
   queuedSeconds: number;
   elapsedSeconds: number;
   exitCode: number;
@@ -157,9 +196,13 @@ async function main() {
       path: { type: "string" },
       run: { type: "string" },
       output: { type: "string" },
+      profile: { type: "string", default: "partitioned" },
+      "reuse-run": { type: "string" },
     },
   });
   const { source, tools, path, run, output } = values;
+  const phases = benchmarkPhases(values.profile ?? "partitioned");
+  const reuseRun = values["reuse-run"] || undefined;
   if (
     !source ||
     !tools ||
@@ -168,11 +211,13 @@ async function main() {
     !output ||
     ![source, tools, output].every(isAbsolute) ||
     !/^\d+-\d+$/.test(run) ||
+    (reuseRun !== undefined && !/^\d+-\d+$/.test(reuseRun)) ||
     relative(source, output) !== "bench-results/runner-benchmark"
   ) {
     throw new Error("expected absolute source/tools/output paths and a numeric Actions run ID");
   }
   const outputDirectory = output;
+  const owner = await stat(source);
   await mkdir(outputDirectory, { recursive: true });
   try {
     const status = await readFile("/proc/self/status", "utf8");
@@ -249,11 +294,12 @@ async function main() {
       await copyFile(found, join(fallback, name));
       await chmod(join(fallback, name), 0o755);
     }
-    const head = await command(
+    const sourceHead = await command(
       "git",
       ["-c", `safe.directory=${source}`, "rev-parse", "HEAD"],
       source,
     );
+    let head = sourceHead;
     const slots: Slot[] = [];
     for (let index = 0; index < workloads.length; index++) {
       const user = `runner${index + 1}`;
@@ -269,11 +315,24 @@ async function main() {
           await command("chown", ["-R", `${user}:${user}`, destination]);
         }
       }
-      const directory = `/home/${user}/.cache/tnl-ci-benchmark/${run}`;
-      await command("install", ["-d", "-o", user, "-g", user, dirname(directory)]);
-      await command("git", cloneArguments(source, directory));
-      await command("git", ["checkout", "--detach", head], directory);
-      await command("chown", ["-R", `${user}:${user}`, directory]);
+      const directory = `/home/${user}/.cache/tnl-ci-benchmark/${reuseRun ?? run}`;
+      if (reuseRun) {
+        const git = ["-c", `safe.directory=${directory}`, "-C", directory];
+        const slotHead = await command("git", [...git, "rev-parse", "HEAD"]);
+        if (!/^[a-f0-9]{40}$/.test(slotHead)) throw new Error("invalid reused workload HEAD");
+        if (index === 0) head = slotHead;
+        if (slotHead !== head) throw new Error("reused workspaces must have the same HEAD");
+        const changes = await command("git", [...git, "diff", "--name-only", "HEAD"]);
+        validateReusedChanges(changes, workloads[index]?.name === "vite-7-init");
+        const pinnedTools = await command("git", [...git, "show", "HEAD:mise.toml"]);
+        if (pinnedTools !== (await readFile(join(source, "mise.toml"), "utf8")).trim())
+          throw new Error("reused workload and coordinator must use the same pinned tools");
+      } else {
+        await command("install", ["-d", "-o", user, "-g", user, dirname(directory)]);
+        await command("git", cloneArguments(source, directory));
+        await command("git", ["checkout", "--detach", head], directory);
+        await command("chown", ["-R", `${user}:${user}`, directory]);
+      }
       slots.push({
         user,
         directory,
@@ -338,6 +397,8 @@ async function main() {
       shell: string,
       seconds: number,
       queuedAt: number,
+      goWorkers = assigned.length,
+      jsWorkers = goWorkers,
     ): Promise<Measurement> {
       if (interrupted)
         throw new Error("benchmark interrupted or another Actions job joined the VM");
@@ -355,10 +416,10 @@ async function main() {
         CI: "true",
         GITHUB_ACTIONS: "true",
         ImageOS: "ubuntu24",
-        GOMAXPROCS: String(assigned.length),
-        GOFLAGS: `-p=${assigned.length}`,
-        VITEST_MAX_WORKERS: String(assigned.length),
-        RAYON_NUM_THREADS: String(assigned.length),
+        GOMAXPROCS: String(goWorkers),
+        GOFLAGS: `-p=${goWorkers}`,
+        VITEST_MAX_WORKERS: String(jsWorkers),
+        RAYON_NUM_THREADS: String(jsWorkers),
         PNPM_CONFIG_GLOBAL_SHIMS: '{"node":false}',
         GIT_CONFIG_GLOBAL: "/dev/null",
         GIT_CONFIG_NOSYSTEM: "1",
@@ -386,7 +447,7 @@ async function main() {
           "pipefail",
           "-c",
           // verify that the kernel CPU boundary, not just tool worker settings, took effect.
-          'node -e \'if (require("node:os").availableParallelism() !== Number(process.env.GOMAXPROCS)) throw new Error("CPU boundary was not applied")\'\n' +
+          `node -e 'if (require("node:os").availableParallelism() !== ${assigned.length}) throw new Error("CPU boundary was not applied")'\n` +
             shell,
         ],
         { stdio: ["ignore", log.fd, log.fd] },
@@ -407,6 +468,8 @@ async function main() {
         name,
         user: slot.user,
         cpus: assigned,
+        goWorkers,
+        jsWorkers,
         queuedSeconds: (started - queuedAt) / 1000,
         elapsedSeconds: (performance.now() - started) / 1000,
         exitCode,
@@ -416,13 +479,23 @@ async function main() {
     }
     const report: {
       head: string;
+      sourceHead: string;
+      reuseRun: string | null;
       cpus: number[];
       reservedCpus: number[];
       scope: string;
       warmup: Measurement[];
-      phases: { concurrency: number; elapsedSeconds: number; jobs: Measurement[] }[];
+      phases: {
+        name: string;
+        shared: boolean;
+        concurrency: number;
+        elapsedSeconds: number;
+        jobs: Measurement[];
+      }[];
     } = {
       head,
+      sourceHead,
+      reuseRun: reuseRun ?? null,
       cpus,
       reservedCpus: cpus.slice(-2),
       scope: "fixed eight-task sample, private per-user caches; not full CI qualification",
@@ -439,37 +512,48 @@ async function main() {
     }
     try {
       await sample();
-      const warmGroups = cpuGroups(cpus, 2);
-      const started = performance.now();
-      await parallelQueue(workloads, 2, async (workload, worker) => {
-        const index = workloads.indexOf(workload);
-        const compatibility =
-          workload.name === "vite-7-init"
-            ? "pnpm --workspace-root add --save-dev --save-exact --ignore-scripts vitest@5.0.0 @vitest/coverage-v8@5.0.0\npnpm --filter @madebyentropy/tnl add --save-dev --save-exact --ignore-scripts vite@7.0.0\n"
-            : "";
-        const measurement = await measure(
-          index,
-          requiredAt(warmGroups, worker),
-          "pnpm install --frozen-lockfile --no-runtime\n" +
-            compatibility +
-            "task js:build\ngo test -run '^$' ./...\ngo test -race -run '^$' ./...\ngo env GOCACHE GOMODCACHE\n",
-          1200,
-          started,
-        );
-        report.warmup.push(measurement);
-        await save();
-        if (measurement.exitCode) {
-          await stop();
-          throw new Error(`${workload.name} cache warmup failed; inspect its retained log`);
-        }
-      });
+      if (!reuseRun) {
+        const warmGroups = cpuGroups(cpus, 2);
+        const started = performance.now();
+        await parallelQueue(workloads, 2, async (workload, worker) => {
+          const index = workloads.indexOf(workload);
+          const compatibility =
+            workload.name === "vite-7-init"
+              ? "pnpm --workspace-root add --save-dev --save-exact --ignore-scripts vitest@5.0.0 @vitest/coverage-v8@5.0.0\npnpm --filter @madebyentropy/tnl add --save-dev --save-exact --ignore-scripts vite@7.0.0\n"
+              : "";
+          const measurement = await measure(
+            index,
+            requiredAt(warmGroups, worker),
+            "pnpm install --frozen-lockfile --no-runtime\n" +
+              compatibility +
+              "task js:build\ngo test -run '^$' ./...\ngo test -race -run '^$' ./...\ngo env GOCACHE GOMODCACHE\n",
+            1200,
+            started,
+          );
+          report.warmup.push(measurement);
+          await save();
+          if (measurement.exitCode) {
+            await stop();
+            throw new Error(`${workload.name} cache warmup failed; inspect its retained log`);
+          }
+        });
+      }
       if (report.warmup.some((item) => item.exitCode))
         throw new Error("cache warmup failed; no comparison is valid");
-      for (const concurrency of [2, 4, 8]) {
-        phase = `jobs-${concurrency}`;
-        const groups = cpuGroups(cpus, concurrency);
+      for (const config of phases) {
+        phase = config.name;
+        const { concurrency } = config;
+        const groups = config.shared
+          ? Array.from({ length: concurrency }, () => cpus.slice(0, -2))
+          : cpuGroups(cpus, concurrency);
         const started = performance.now();
-        const measurement = { concurrency, elapsedSeconds: 0, jobs: [] as Measurement[] };
+        const measurement = {
+          name: phase,
+          shared: config.shared,
+          concurrency,
+          elapsedSeconds: 0,
+          jobs: [] as Measurement[],
+        };
         report.phases.push(measurement);
         await parallelQueue(workloads, concurrency, async (workload, worker) => {
           measurement.jobs.push(
@@ -480,6 +564,8 @@ async function main() {
               "go clean -testcache\n" + workload.command,
               workload.seconds,
               started,
+              config.goWorkers,
+              config.jsWorkers,
             ),
           );
           await save();
@@ -499,6 +585,10 @@ async function main() {
   } catch (error) {
     await writeFile(join(outputDirectory, "failure.txt"), String(error) + "\n", { mode: 0o644 });
     throw error;
+  } finally {
+    // reports must remain removable by the runner's next checkout, including after failure.
+    await command("chown", ["-R", `${owner.uid}:${owner.gid}`, outputDirectory]);
+    await command("chown", [`${owner.uid}:${owner.gid}`, dirname(outputDirectory)]);
   }
 }
 

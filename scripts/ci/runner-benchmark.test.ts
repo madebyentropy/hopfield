@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  benchmarkPhases,
   cloneArguments,
   cpuGroups,
   parallelQueue,
   parseCpuList,
+  validateReusedChanges,
   workloads,
 } from "./runner-benchmark.ts";
 
@@ -29,6 +31,26 @@ it("trusts only the exact runner-owned clone source and its Git directory", () =
 });
 
 describe("runner benchmark budgets", () => {
+  it("compares shared CPU borrowing without increasing Node or Rust worker counts", () => {
+    expect(benchmarkPhases("shared")).toEqual([
+      { name: "shared-8-go-2", concurrency: 8, shared: true, goWorkers: 2, jsWorkers: 2 },
+      { name: "shared-8-go-4", concurrency: 8, shared: true, goWorkers: 4, jsWorkers: 2 },
+    ]);
+    expect(benchmarkPhases("partitioned").map(({ concurrency }) => concurrency)).toEqual([2, 4, 8]);
+    expect(() => benchmarkPhases("unknown")).toThrow();
+  });
+
+  it("reuses only clean workspaces or the deliberately changed compatibility manifests", () => {
+    expect(() => validateReusedChanges("", false)).not.toThrow();
+    expect(() =>
+      validateReusedChanges("package.json\npackages/ts/package.json\npnpm-lock.yaml", true),
+    ).not.toThrow();
+    expect(() => validateReusedChanges("package.json", false)).toThrow("nothing was reset");
+    expect(() => validateReusedChanges("internal/control/state/services.go", true)).toThrow(
+      "nothing was reset",
+    );
+  });
+
   it.each([
     [2, [6, 6]],
     [4, [3, 3, 3, 3]],
