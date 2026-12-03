@@ -37,26 +37,29 @@ var (
 )
 
 type publisherWASMDescriptor struct {
-	Version             int                `json:"version"`
-	Project             string             `json:"project"`
-	Deployment          string             `json:"deployment"`
-	Token               string             `json:"token"`
-	SiblingToken        string             `json:"sibling_token"`
-	Enrollment          string             `json:"enrollment"`
-	ControlURL          string             `json:"control_url"`
-	ControlDialAddress  string             `json:"control_dial_address"`
-	ControlRootPEM      string             `json:"control_root_pem"`
-	RelayRootPEM        string             `json:"relay_root_pem"`
-	ServiceRootPEM      string             `json:"service_root_pem"`
-	NamedURL            string             `json:"named_url"`
-	RestrictedURL       string             `json:"restricted_url"`
-	PrivateHost         string             `json:"private_host"`
-	Relays              []wasmFixtureRelay `json:"relays"`
-	SPKIPins            []string           `json:"spki_pins"`
-	APIURL              string             `json:"api_url"`
-	APIToken            string             `json:"api_token"`
-	RunnerCertificate   string             `json:"runner_certificate_pem"`
-	RunnerPrivateKeyPEM string             `json:"runner_private_key_pem"`
+	Version                    int                `json:"version"`
+	Project                    string             `json:"project"`
+	Deployment                 string             `json:"deployment"`
+	Token                      string             `json:"token"`
+	PublisherIdentityID        string             `json:"publisher_identity_id"`
+	SiblingToken               string             `json:"sibling_token"`
+	SiblingPublisherIdentityID string             `json:"sibling_publisher_identity_id"`
+	Enrollment                 string             `json:"enrollment"`
+	ControlURL                 string             `json:"control_url"`
+	ControlDialAddress         string             `json:"control_dial_address"`
+	ControlRootPEM             string             `json:"control_root_pem"`
+	RelayRootPEM               string             `json:"relay_root_pem"`
+	ServiceRootPEM             string             `json:"service_root_pem"`
+	NamedURL                   string             `json:"named_url"`
+	RestrictedURL              string             `json:"restricted_url"`
+	PrivateHost                string             `json:"private_host"`
+	PublisherAliasParent       string             `json:"publisher_alias_parent"`
+	Relays                     []wasmFixtureRelay `json:"relays"`
+	SPKIPins                   []string           `json:"spki_pins"`
+	APIURL                     string             `json:"api_url"`
+	APIToken                   string             `json:"api_token"`
+	RunnerCertificate          string             `json:"runner_certificate_pem"`
+	RunnerPrivateKeyPEM        string             `json:"runner_private_key_pem"`
 }
 
 type publisherWASMObservation struct {
@@ -147,7 +150,7 @@ func TestIntegrationPublisherWASMFixture(t *testing.T) {
 	if err != nil || team.DisplayName == "" {
 		t.Fatal("read portable publisher team", err)
 	}
-	register := func(name string) string {
+	register := func(name string) (string, string) {
 		public, private, err := ed25519.GenerateKey(rand.Reader)
 		if err != nil {
 			t.Fatal(err)
@@ -165,9 +168,10 @@ func TestIntegrationPublisherWASMFixture(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return token
+		return token, approval.ClientId
 	}
-	token, siblingToken := register("portable-publisher"), register("alias-sibling")
+	token, publisherID := register("portable-publisher")
+	siblingToken, siblingID := register("alias-sibling")
 	enrollment, err := f.identity.routes.CreateDeploymentPublisherEnrollment(
 		t.Context(), f.identity.teamID, project, deployment, "managed-worker-fixture",
 		controlv1.CreateDeploymentPublisherEnrollmentRequest{Services: []string{"web", "private"}, MaxMembers: new(1), ExpiresIn: new(600)},
@@ -214,11 +218,13 @@ func TestIntegrationPublisherWASMFixture(t *testing.T) {
 	pins = append(pins, base64.StdEncoding.EncodeToString(pin[:]))
 	descriptor := publisherWASMDescriptor{
 		Version: 1, Project: team.DisplayName + "/" + project, Deployment: deployment, Token: token, SiblingToken: siblingToken,
+		PublisherIdentityID: publisherID, SiblingPublisherIdentityID: siblingID,
 		Enrollment: enrollment.EnrollmentKey,
 		ControlURL: f.controlConfig.ControlOrigin(), ControlDialAddress: f.publicControlAddress,
 		ControlRootPEM: string(f.certificateAuthority.certificatePEM), RelayRootPEM: string(f.certificateAuthority.certificatePEM),
 		ServiceRootPEM: string(f.visitorRootPEM), NamedURL: addresses["web"], RestrictedURL: addresses["restricted"], PrivateHost: privateHost,
-		Relays: relays, SPKIPins: pins, APIURL: strings.Replace(api.URL, "127.0.0.1", "localhost", 1), APIToken: apiToken,
+		PublisherAliasParent: (*applied.Deployments)[0].Namespace,
+		Relays:               relays, SPKIPins: pins, APIURL: strings.Replace(api.URL, "127.0.0.1", "localhost", 1), APIToken: apiToken,
 		RunnerCertificate:   string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: leaf.Certificate[0]})),
 		RunnerPrivateKeyPEM: string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privateDER})),
 	}
@@ -281,8 +287,8 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 	var stopOnce sync.Once
 	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Tnl-Fixture-Token")
-		w.Header().Set("Access-Control-Allow-Methods", "POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Tnl-Fixture-Token, X-Tnl-Fixture-URL, X-Keepalive-Ready, X-Keepalive-Release")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -291,6 +297,65 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Tnl-Fixture-Token")), []byte(token)) != 1 {
 			http.Error(w, "fixture authentication required", http.StatusUnauthorized)
 			return
+		}
+		if r.URL.Path == "/peer" {
+			// browsers cannot use the in-process ingress dialer. this private
+			// fixture hop retains the real visitor TLS, ingress, relay and
+			// publisher path and accepts only this topology's service origins.
+			address, err := url.Parse(r.Header.Get("X-Tnl-Fixture-URL"))
+			if err != nil || address.Scheme != "https" || address.User != nil || address.Port() != "" ||
+				address.Fragment != "" || !strings.HasSuffix(address.Hostname(), "."+f.controlConfig.ManagedDomain) ||
+				len(address.String()) > 2048 || r.Method != http.MethodGet && r.Method != http.MethodPost {
+				http.Error(w, "requires a fixture service request", http.StatusBadRequest)
+				return
+			}
+			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+			defer cancel()
+			var incoming io.Reader
+			if r.Method == http.MethodPost {
+				incoming = http.MaxBytesReader(w, r.Body, 2<<20)
+			}
+			request, err := http.NewRequestWithContext(ctx, r.Method, address.String(), incoming)
+			if err != nil {
+				http.Error(w, "build peer fixture visitor", http.StatusBadRequest)
+				return
+			}
+			for _, name := range []string{"Content-Type", "Origin", "X-Keepalive-Ready", "X-Keepalive-Release"} {
+				if values, present := r.Header[http.CanonicalHeaderKey(name)]; present {
+					request.Header[http.CanonicalHeaderKey(name)] = append([]string(nil), values...)
+				}
+			}
+			response, err := visitor.Do(request)
+			if err != nil {
+				http.Error(w, "peer fixture visitor failed", http.StatusBadGateway)
+				return
+			}
+			defer response.Body.Close()
+			w.Header().Set("Content-Type", response.Header.Get("Content-Type"))
+			w.WriteHeader(response.StatusCode)
+			_ = http.NewResponseController(w).Flush()
+			body := io.LimitReader(response.Body, 4<<20+1)
+			buffer := make([]byte, 32<<10)
+			var copied int
+			for {
+				n, err := body.Read(buffer)
+				copied += n
+				if copied > 4<<20 {
+					panic(http.ErrAbortHandler)
+				}
+				if n != 0 {
+					if _, writeErr := w.Write(buffer[:n]); writeErr != nil {
+						return
+					}
+					_ = http.NewResponseController(w).Flush()
+				}
+				if err != nil {
+					if !errors.Is(err, io.EOF) {
+						panic(http.ErrAbortHandler)
+					}
+					return
+				}
+			}
 		}
 		if r.Method == http.MethodPost && r.URL.Path == "/shutdown" {
 			stopOnce.Do(func() { close(stopped) })

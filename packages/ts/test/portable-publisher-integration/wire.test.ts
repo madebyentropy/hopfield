@@ -16,7 +16,9 @@ const fixture = fixtureSchema.parse({
   project: "team/project",
   deployment: "preview",
   token: "private-fixture-token",
+  publisher_identity_id: `pub_${"A".repeat(22)}`,
   sibling_token: "private-sibling-fixture-token",
+  sibling_publisher_identity_id: `pub_${"B".repeat(22)}`,
   enrollment: "disposable-enrollment-fixture",
   control_url: "https://control.fixture.test",
   control_dial_address: "127.0.0.1:1234",
@@ -26,6 +28,7 @@ const fixture = fixtureSchema.parse({
   named_url: "https://web.apps.fixture.test",
   restricted_url: "https://restricted.apps.fixture.test",
   private_host: "private.apps.fixture.test",
+  publisher_alias_parent: "apps.fixture.test",
   relays: [
     { address: "localhost:1235", dial_address: "127.0.0.1:1235", tls_server_name: "localhost" },
     { address: "localhost:1236", dial_address: "127.0.0.1:1236", tls_server_name: "localhost" },

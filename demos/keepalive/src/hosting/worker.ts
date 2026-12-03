@@ -40,6 +40,14 @@ async function host(command: HostStart) {
   let stopTimer: ReturnType<typeof setTimeout> | undefined;
   let activityTimer: ReturnType<typeof setInterval> | undefined;
   let checkingCertificate = false;
+  const background = new Set<Promise<unknown>>();
+  function own(work: Promise<unknown>) {
+    background.add(work);
+    void work.then(
+      () => background.delete(work),
+      () => background.delete(work),
+    );
+  }
   const requestID = command.requestID;
   const activity = new RequestActivity();
   function endTurn() {
@@ -62,11 +70,10 @@ async function host(command: HostStart) {
       release.id,
       allowedOrigins,
       async (request) => {
-        if (signal.aborted) return new Response(null, { status: 503 });
-        if (Date.now() >= endsAt) {
-          endTurn();
-          return new Response(null, { status: 503 });
-        }
+        // the publisher fences admission. an accepted request can reach this
+        // callback after turn shutdown starts and still has its own deadline.
+        if (Date.now() >= endsAt) endTurn();
+        request.signal.throwIfAborted();
         const response = await serve(request);
         if (running !== undefined && response.ok)
           response.headers.set("X-Keepalive-Run", running.host.runID);
@@ -141,29 +148,33 @@ async function host(command: HostStart) {
         const hosts = gossip.hosts(now);
         if (now >= nextDiscovery) {
           nextDiscovery = now + discoveryDelay();
-          void readPeers(command.pageOrigin, release.id, signal)
-            .then((report) => {
-              if (report !== undefined) gossip.receive(report, Date.now());
-            })
-            .catch(() => {});
+          own(
+            readPeers(command.pageOrigin, release.id, signal)
+              .then((report) => {
+                if (!signal.aborted && report !== undefined) gossip.receive(report, Date.now());
+              })
+              .catch(() => {}),
+          );
           if (!checkingCertificate && running !== undefined) {
             checkingCertificate = true;
-            void running
-              .exportCertificate()
-              .then(describeCertificate)
-              .then((installed) => {
-                if (!signal.aborted) peers?.advertiseCertificate(installed);
-              })
-              .catch(() => {})
-              .finally(() => {
-                checkingCertificate = false;
-              });
+            own(
+              running
+                .exportCertificate()
+                .then(describeCertificate)
+                .then((installed) => {
+                  if (!signal.aborted) peers?.advertiseCertificate(installed);
+                })
+                .catch(() => {})
+                .finally(() => {
+                  checkingCertificate = false;
+                }),
+            );
           }
         }
-        const tabs = gossip.tabSnapshot(now, hosts);
+        const tabs = gossip.tabSnapshot(now);
         if (
           departing() &&
-          !peers?.confirmingHandoff &&
+          !peers?.pendingHandoff &&
           (peers?.replacementReady || gossip.canRetire(now, hostTarget(tabs.total), hosts))
         ) {
           endTurn();
@@ -199,8 +210,10 @@ async function host(command: HostStart) {
   } catch {
     failed = !signal.aborted;
   } finally {
+    lifetime.abort();
     clearTimeout(stopTimer);
     clearInterval(activityTimer);
+    await Promise.allSettled(background);
     try {
       // closing the publisher ends HTTP streams even after abrupt tab closure.
       await peers?.stop();

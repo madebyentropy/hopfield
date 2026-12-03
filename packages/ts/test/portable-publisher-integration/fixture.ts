@@ -7,7 +7,9 @@ export const fixtureSchema = z.strictObject({
   project: z.string().regex(/^[^/]+\/[^/]+$/),
   deployment: z.string().min(1),
   token: z.string().min(1),
+  publisher_identity_id: z.string().regex(/^pub_[A-Za-z0-9]{22}$/),
   sibling_token: z.string().min(1),
+  sibling_publisher_identity_id: z.string().regex(/^pub_[A-Za-z0-9]{22}$/),
   enrollment: z.string().min(1),
   control_url: z.url(),
   control_dial_address: z.string().min(1),
@@ -17,6 +19,7 @@ export const fixtureSchema = z.strictObject({
   named_url: z.url(),
   restricted_url: z.url(),
   private_host: z.hostname(),
+  publisher_alias_parent: z.hostname(),
   relays: z
     .array(
       z.strictObject({

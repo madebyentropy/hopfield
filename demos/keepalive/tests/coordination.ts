@@ -402,15 +402,20 @@ export async function simulateCoordination(
     pending.add(task);
     void task.finally(() => pending.delete(task)).catch((error: unknown) => failures.push(error));
     // mirror the worker's report callback, including surplus retirement without
-    // an invitation. a confirmed successor and any other confirmation receipt
-    // keep the donor available until the receipt expires.
+    // an invitation. an unfinished copy and any confirmation receipt keep the
+    // donor available until their original deadline.
+    const hosts = view.hosts(now);
+    const successor = node.replacement?.host;
+    const replacementReady =
+      successor !== undefined && hosts.some((host) => sameRun(host, successor) && !host.departing);
     if (
       departing &&
+      !node.pendingReplacement &&
       now >= node.confirmingUntil &&
-      (node.replacement !== undefined || view.canRetire(now, target(node), view.hosts(now)))
+      (replacementReady || view.canRetire(now, target(node), hosts))
     ) {
       earlyRetirements++;
-      if (node.replacement === undefined) surplusRetirements++;
+      if (!replacementReady) surplusRetirements++;
       leave(node, true);
       return;
     }
@@ -421,11 +426,11 @@ export async function simulateCoordination(
       if (offered) {
         invitations++;
         node.pendingReplacement = true;
-        view.confirmStart(now + 180_000);
-        events.add(now + 30_000, () => {
+        view.confirmStart(Math.min(now + 180_000, node.endsAt));
+        events.add(Math.min(now + 30_000, node.endsAt), () => {
           node.pendingReplacement = false;
           if (now >= stopAt) return;
-          if (!node.online || node.leaving) {
+          if (!node.online || node.leaving || now >= node.endsAt) {
             failedStarts++;
             return;
           }
@@ -434,7 +439,7 @@ export async function simulateCoordination(
           // promotion.replacing is captured when the invitation is offered, not
           // reconstructed from the donor's state when startup finishes.
           if (departing) node.replacement = successor;
-          node.confirmingUntil = now + 12_000;
+          node.confirmingUntil = Math.min(now + 12_000, node.endsAt);
         });
       }
     }

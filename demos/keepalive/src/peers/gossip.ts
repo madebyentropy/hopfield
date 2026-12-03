@@ -255,9 +255,9 @@ export class Gossip {
     return this.tabSnapshot(now).total;
   }
 
-  tabSnapshot(now: number, hosts = this.hosts(now)) {
+  tabSnapshot(now: number) {
     const local = reportedTabs([this.#self], now);
-    return { local, total: local + reportedTabs(hosts, now, REMOTE_TAB_REPORT_MS, this.#self) };
+    return { local, total: local + this.presenceView(now).remoteTabs };
   }
 
   // local leases change on every heartbeat; the remote view changes only on
@@ -267,15 +267,21 @@ export class Gossip {
     if (cached !== undefined && cached.at <= now && now < cached.until) return cached;
     const peers = this.#countedPeers(now);
     const fallback: Host[] = [];
-    let remoteTabs = 0;
+    // readers don't disappear when their host leaves. retain its last sample
+    // until that sample's original expiry, separately from serving capacity.
+    const remoteTabs = reportedTabs(
+      [...peers.map(({ change }) => change), ...this.#slots.map(({ change }) => change)],
+      now,
+      REMOTE_TAB_REPORT_MS,
+      this.#self,
+    );
     let until = Infinity;
+    for (const { change } of this.#slots)
+      if (change.tabs !== undefined && now < change.tabs.observedAt + REMOTE_TAB_REPORT_MS)
+        until = Math.min(until, change.tabs.observedAt + REMOTE_TAB_REPORT_MS);
     for (const { change, suspectAt } of peers) {
       until = Math.min(until, change.endsAt ?? change.reportedAt + KEEP_MS);
       if (suspectAt !== undefined) until = Math.min(until, suspectAt + SUSPECT_MS);
-      if (change.tabs !== undefined && now < change.tabs.observedAt + REMOTE_TAB_REPORT_MS) {
-        until = Math.min(until, change.tabs.observedAt + REMOTE_TAB_REPORT_MS);
-        remoteTabs += change.tabs.count;
-      }
       if (!change.departing) fallback.push(change);
     }
     return (this.#presence = { at: now, until, hosts: peers.length + 1, remoteTabs, fallback });
@@ -640,10 +646,8 @@ export function reportedTabs(
 ) {
   const seen = new Set(exclude === undefined ? [] : [exclude.publisherID, exclude.origin]);
   let tabs = 0;
-  for (const { publisherID, origin, left, endsAt, tabs: tally } of changes) {
+  for (const { publisherID, origin, tabs: tally } of changes) {
     if (
-      left ||
-      (endsAt !== undefined && endsAt <= now) ||
       seen.has(publisherID) ||
       seen.has(origin) ||
       tally === undefined ||

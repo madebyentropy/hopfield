@@ -141,6 +141,8 @@ async function verifyReplacement(lost: boolean) {
     [b.origin, second],
   ]);
   const directCheck = vi.fn();
+  const checking = Promise.withResolvers<void>();
+  const checked = Promise.withResolvers<void>();
   let confirmations = 0;
   let uploads = 0;
   vi.stubGlobal("fetch", async (url: URL, init: RequestInit) => {
@@ -149,7 +151,11 @@ async function verifyReplacement(lost: boolean) {
     const request = new Request(url, { ...init, headers });
     const target = hosts.get(url.origin);
     if (target !== undefined) {
-      if (url.origin === b.origin && request.method === "GET") directCheck();
+      if (url.origin === b.origin && request.method === "GET") {
+        directCheck();
+        checking.resolve();
+        await checked.promise;
+      }
       const reply = await target.fetch(request);
       if (url.origin === a.origin && request.method === "POST" && reply.ok) {
         if (url.pathname === PEERS_PATH && headers.has(READY_HEADER)) {
@@ -182,6 +188,7 @@ async function verifyReplacement(lost: boolean) {
     );
     const abandoned = await waitForWork(a, lifetime.signal);
     expect(abandoned).not.toBeNull();
+    expect(first.pendingHandoff).toBe(true);
     clock.mockReturnValue(offeredAt + INVITATION_ACK_MS - 1);
     expect(await waitForWork(a, lifetime.signal)).toBeNull();
     clock.mockReturnValue(offeredAt + INVITATION_ACK_MS + 1);
@@ -202,6 +209,7 @@ async function verifyReplacement(lost: boolean) {
     expect((await confirm()).status).toBe(403);
     await expect(readInviterCertificate(a, invitation, lifetime.signal)).rejects.toThrow();
     expect(first.replacementReady).toBe(false);
+    expect(first.pendingHandoff).toBe(true);
     await expect(checkUpload(a, crypto.randomUUID(), lifetime.signal)).rejects.toBeInstanceOf(
       InvitationUnavailable,
     );
@@ -247,7 +255,7 @@ async function verifyReplacement(lost: boolean) {
         ).status,
       ).toBe(200);
     }
-    await second.start(
+    const starting = second.start(
       b,
       Date.now(),
       a,
@@ -255,6 +263,18 @@ async function verifyReplacement(lost: boolean) {
       () => {},
       () => false,
     );
+    void starting.catch(() => {});
+    await checking.promise;
+    expect(first.pendingHandoff).toBe(true);
+    expect(first.replacementReady).toBe(false);
+    const beforeReady = parseMessage(
+      await (await first.fetch(new Request(new URL(PEERS_PATH, a.origin)))).json(),
+      release,
+      Date.now(),
+    );
+    expect(beforeReady?.changes.some((host) => host.runID === b.runID)).toBe(false);
+    checked.resolve();
+    await starting;
     expect(directCheck).toHaveBeenCalledOnce();
     expect(confirmations).toBe(lost ? 2 : 1);
     expect(uploads).toBe(lost ? 2 : 1);
@@ -274,6 +294,7 @@ async function verifyReplacement(lost: boolean) {
     );
     clock.mockReturnValue(Date.now() + 12_000);
     expect(first.confirmingHandoff).toBe(false);
+    expect(first.pendingHandoff).toBe(false);
     expect((await replay(b)).status).toBe(403);
     await expect(readInviterCertificate(a, invitation, lifetime.signal)).rejects.toThrow();
     expect((await first.fetch(new Request(a.origin))).ok).toBe(true);
@@ -287,13 +308,88 @@ async function verifyReplacement(lost: boolean) {
       afterStop?.changes.find((change) => change.runID === a.runID)?.left,
       "the confirmed successor must learn its donor stopped",
     ).toBe(true);
+    if (afterStop === undefined) throw new Error("missing successor report");
+    await first.fetch(
+      new Request(new URL(PEERS_PATH, a.origin), {
+        method: "POST",
+        body: JSON.stringify({
+          ...afterStop,
+          from: { ...afterStop.from, seq: afterStop.from.seq + 1, left: true },
+        }),
+      }),
+    );
+    expect(first.replacementReady).toBe(false);
   } finally {
+    checked.resolve();
     lifetime.abort();
     await Promise.all([first.stop(), second.stop()]);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   }
 }
+
+it.each([8_000, 20_000])(
+  "bounds handoff work by a donor's %i ms remaining turn",
+  async (remaining) => {
+    const release = "a".repeat(64);
+    const page = "https://keepthisalive.com";
+    const lifetime = new AbortController();
+    const host: Host = {
+      origin: `https://p-${"a".repeat(26)}.${HOST_PARENT}`,
+      publisherID: `pub_${"a".repeat(22)}`,
+      runID: `srun_${"a".repeat(22)}`,
+      runNumber: "1",
+    };
+    const donor = peerServer(release, [page], async () => new Response(), lifetime.signal);
+    const now = Date.now();
+    const endsAt = now + remaining;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    vi.stubGlobal("fetch", (url: URL, init: RequestInit) => {
+      const headers = new Headers(init.headers);
+      headers.set("Origin", page);
+      return donor.fetch(new Request(url, { ...init, headers }));
+    });
+    try {
+      await donor.start(
+        host,
+        now,
+        undefined,
+        undefined,
+        () => {},
+        () => true,
+        { endsAt },
+      );
+      const invitation = await waitForWork(host, lifetime.signal);
+      if (!invitation) throw new Error("missing invitation");
+      expect(donor.pendingHandoff).toBe(true);
+      const report = () =>
+        donor
+          .fetch(new Request(new URL(PEERS_PATH, host.origin)))
+          .then((response) => response.json());
+      expect(parseMessage(await report(), release, Date.now())?.from.startingUntil).toBe(
+        Math.min(now + INVITATION_ACK_MS, endsAt),
+      );
+      clock.mockReturnValue(now + Math.min(INVITATION_ACK_MS - 1, remaining - 2_000));
+      expect(await checkUpload(host, invitation, lifetime.signal)).toBe(true);
+      expect(parseMessage(await report(), release, Date.now())?.from.startingUntil).toBe(endsAt);
+      clock.mockReturnValue(endsAt - 1);
+      expect(await checkUpload(host, invitation, lifetime.signal)).toBe(true);
+      expect(parseMessage(await report(), release, Date.now())?.from.startingUntil).toBe(endsAt);
+      expect(donor.pendingHandoff).toBe(true);
+      clock.mockReturnValue(endsAt);
+      expect(donor.pendingHandoff).toBe(false);
+      await expect(checkUpload(host, invitation, lifetime.signal)).rejects.toBeInstanceOf(
+        InvitationUnavailable,
+      );
+      expect(await waitForWork(host, lifetime.signal)).toBeNull();
+    } finally {
+      lifetime.abort();
+      await donor.stop();
+      vi.restoreAllMocks();
+      vi.unstubAllGlobals();
+    }
+  },
+);
 
 it("releases only the matching invitation and reoffers without waiting for startup", async () => {
   const release = "a".repeat(64);

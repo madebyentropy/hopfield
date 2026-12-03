@@ -201,6 +201,7 @@ export function peerServer(
   let pendingCertificateProof: { donor: Host; nonce: string; answered: boolean } | undefined;
   let checkingCertificate = false;
   let isReplacing = () => false;
+  let endsAt = Infinity;
 
   function cancelPromotion() {
     promotion = undefined;
@@ -474,7 +475,7 @@ export function peerServer(
         return c.body(null, 409);
       }
       pending.uploadPassed = true;
-      pending.endsAt = now + STARTUP_MS;
+      pending.endsAt = Math.min(now + STARTUP_MS, endsAt);
       gossip?.confirmStart(pending.endsAt);
       return c.body(null, 204);
     } catch (error) {
@@ -547,7 +548,10 @@ export function peerServer(
       promotion = undefined;
       gossip.finishStart();
       const acceptedAt = Date.now();
-      confirmations.set(invitation, { host: reply.from, until: acceptedAt + CONFIRMATION_MS });
+      confirmations.set(invitation, {
+        host: reply.from,
+        until: Math.min(acceptedAt + CONFIRMATION_MS, endsAt),
+      });
       gossip.receive(reply, acceptedAt);
       if (pending.replacing) replacement = reply.from;
     } else {
@@ -606,19 +610,24 @@ export function peerServer(
     let selected: string | null = null;
     expirePromotion(now);
     expireConfirmations(now);
-    if (promotion === undefined && confirmations.size < MAX_CONFIRMATIONS)
-      gossip.maybeStart(now, hostTarget(gossip.tabs(now)), () => {
-        selected = crypto.randomUUID();
-        promotion = {
-          invitation: selected,
-          endsAt: now + INVITATION_ACK_MS,
-          replacing: isReplacing(),
-          uploadPassed: false,
-          uploads: 0,
-          reading: false,
-        };
-        return true;
-      });
+    if (now < endsAt && promotion === undefined && confirmations.size < MAX_CONFIRMATIONS) {
+      const until = Math.min(now + INVITATION_ACK_MS, endsAt);
+      if (
+        gossip.maybeStart(now, hostTarget(gossip.tabs(now)), () => {
+          selected = crypto.randomUUID();
+          promotion = {
+            invitation: selected,
+            endsAt: until,
+            replacing: isReplacing(),
+            uploadPassed: false,
+            uploads: 0,
+            reading: false,
+          };
+          return true;
+        })
+      )
+        gossip.confirmStart(until);
+    }
     return c.json(selected);
   });
   app.get("*", (c) => serve(c.req.raw));
@@ -668,11 +677,22 @@ export function peerServer(
       }
     },
     get replacementReady() {
-      return replacement !== undefined;
+      const successor = replacement;
+      return (
+        successor !== undefined &&
+        gossip?.hosts(Date.now()).some((host) => sameRun(host, successor) && !host.departing) ===
+          true
+      );
     },
     get confirmingHandoff() {
       expireConfirmations(Date.now());
       return confirmations.size > 0;
+    },
+    get pendingHandoff() {
+      const now = Date.now();
+      expirePromotion(now);
+      expireConfirmations(now);
+      return promotion !== undefined || confirmations.size > 0;
     },
     get replacement() {
       return replacement;
@@ -688,6 +708,7 @@ export function peerServer(
     ) {
       const peers = new Gossip(releaseID, host, startedAt, details);
       gossip = peers;
+      endsAt = details?.endsAt ?? Infinity;
       isReplacing = replacing;
       acceptedInvitation = invitation;
       if (firstHostToContact !== undefined) {

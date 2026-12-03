@@ -57,6 +57,8 @@ Check first-run setup against real Vite and Next.js development servers with
 `mise exec -- task go:test:integration:cli:init`.
 `task js:keepalive:test:browser` checks Keepalive's built page in Chrome with
 protocol fixtures; it does not need a deployed server.
+`task go:test:integration:keepalive` checks peer copy, readiness, certificate
+transfer, and donor drain through real browser publishers and a disposable server.
 `task js:keepalive:coordination` runs an opt-in virtual-time gossip simulation;
 `task js:keepalive:coordination:check` checks its complete and memory-bounded reports.
 `task js:keepalive:load:check` checks the reader load generator on loopback.

@@ -348,7 +348,7 @@ it("sums fresh reports once and does not replace a tally with an old service run
   expect(a.tabSnapshot(now + REMOTE_TAB_REPORT_MS + 1000)).toEqual({ local: 25, total: 25 });
 });
 
-it("does not retain a remote tally after its host stops or its turn ends", () => {
+it("retains a retiring host's audience until the sample's original expiry, not as serving capacity", () => {
   const a = new Gossip(releaseID, host("a", 1), now);
   const b = new Gossip(releaseID, host("b", 2), now);
   const endsAt = now + FRESH_REPORT_MS;
@@ -359,8 +359,13 @@ it("does not retain a remote tally after its host stops or its turn ends", () =>
   a.receive(c.message(now), now);
   expect(a.tabs(endsAt - 1)).toBe(40);
   a.receive(b.leave(endsAt - 1), endsAt - 1);
-  expect(a.tabs(endsAt - 1)).toBe(27);
-  expect(a.tabs(endsAt)).toBe(0);
+  expect(a.tabs(endsAt - 1)).toBe(40);
+  expect(a.tabs(endsAt)).toBe(40);
+  expect(a.hosts(endsAt)).toHaveLength(0);
+  expect(a.presenceView(endsAt)).toMatchObject({ hosts: 1, remoteTabs: 40, fallback: [] });
+  expect(a.tabs(now + REMOTE_TAB_REPORT_MS - 1)).toBe(40);
+  expect(a.tabs(now + REMOTE_TAB_REPORT_MS)).toBe(0);
+  expect(a.presenceView(now + REMOTE_TAB_REPORT_MS).remoteTabs).toBe(0);
 });
 
 it("keeps capacity for expiring turns but does not replace surplus hosts", () => {
