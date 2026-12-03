@@ -77,15 +77,17 @@ type Config struct {
 
 	ProjectPublisherLimits map[string]int `name:"project-publisher-limit" env:"TNLD_PROJECT_PUBLISHER_LIMITS" help:"Set a publisher identity quota for a project (TEAM_ID/PROJECT_KEY=LIMIT). Omit to use no project quota."`
 
-	ControlListen         string            `name:"control-listen" env:"TNLD_CONTROL_LISTEN" help:"Private HTTP backend for the deployment's control HTTPS proxy."`
-	ControlTrustedProxies []string          `name:"control-trusted-proxies" env:"TNLD_CONTROL_TRUSTED_PROXIES" default:"127.0.0.1/32,::1/128" help:"Exact trusted control HTTPS proxy peer CIDRs."`
-	ControlProxyMode      controlproxy.Mode `name:"control-proxy-mode" env:"TNLD_CONTROL_PROXY_MODE" enum:"single-xff,last-xff" help:"Read the trusted HTTPS proxy's X-Forwarded-For header: single-xff requires one address; last-xff uses the final address appended by the proxy. Addresses must not include ports."`
-	PrivateControlListen  string            `name:"private-control-listen" env:"TNLD_PRIVATE_CONTROL_LISTEN" help:"Private control API listen address for ingress and relays."`
-	IngressListen         string            `name:"ingress-listen" env:"TNLD_INGRESS_LISTEN" help:"Public visitor TCP listen address."`
-	RelayTCPListen        string            `name:"relay-tcp-listen" env:"TNLD_RELAY_TCP_LISTEN" help:"Public WSS publisher-connection listen address."`
-	RelayUDPListen        string            `name:"relay-udp-listen" env:"TNLD_RELAY_UDP_LISTEN" help:"Public QUIC publisher-connection listen address."`
-	InternalRelayListen   string            `name:"internal-relay-listen" env:"TNLD_INTERNAL_RELAY_LISTEN" help:"Internal forwarding listen address (QUIC/UDP and WSS/TCP)."`
-	DNSServer             string            `name:"dns-server" env:"TNLD_DNS_SERVER" help:"DNS resolver used to verify custom domains. Defaults to the system resolver."`
+	ControlListen              string            `name:"control-listen" env:"TNLD_CONTROL_LISTEN" help:"Private HTTP backend for the deployment's control HTTPS proxy."`
+	ControlTrustedProxies      []string          `name:"control-trusted-proxies" env:"TNLD_CONTROL_TRUSTED_PROXIES" default:"127.0.0.1/32,::1/128" help:"Exact trusted control HTTPS proxy peer CIDRs."`
+	ControlProxyMode           controlproxy.Mode `name:"control-proxy-mode" env:"TNLD_CONTROL_PROXY_MODE" enum:"single-xff,last-xff" help:"Read the trusted HTTPS proxy's X-Forwarded-For header: single-xff requires one address; last-xff uses the final address appended by the proxy. Addresses must not include ports."`
+	PrivateControlListen       string            `name:"private-control-listen" env:"TNLD_PRIVATE_CONTROL_LISTEN" help:"Private control API listen address for ingress and relays."`
+	IngressListen              string            `name:"ingress-listen" env:"TNLD_INGRESS_LISTEN" help:"Public visitor TCP listen address."`
+	IngressHTTPListen          string            `name:"ingress-http-listen" env:"TNLD_INGRESS_HTTP_LISTEN" help:"Optional plaintext HTTP listener that redirects to the same hostname on HTTPS port 443."`
+	IngressHTTPConnectionLimit int               `name:"ingress-http-connection-limit" env:"TNLD_INGRESS_HTTP_CONNECTION_LIMIT" default:"-1" help:"Maximum concurrent HTTP redirect connections per process; -1 sizes from process resources."`
+	RelayTCPListen             string            `name:"relay-tcp-listen" env:"TNLD_RELAY_TCP_LISTEN" help:"Public WSS publisher-connection listen address."`
+	RelayUDPListen             string            `name:"relay-udp-listen" env:"TNLD_RELAY_UDP_LISTEN" help:"Public QUIC publisher-connection listen address."`
+	InternalRelayListen        string            `name:"internal-relay-listen" env:"TNLD_INTERNAL_RELAY_LISTEN" help:"Internal forwarding listen address (QUIC/UDP and WSS/TCP)."`
+	DNSServer                  string            `name:"dns-server" env:"TNLD_DNS_SERVER" help:"DNS resolver used to verify custom domains. Defaults to the system resolver."`
 
 	ServerDomain                      string                `name:"server-domain" env:"TNLD_SERVER_DOMAIN" help:"Infrastructure DNS suffix used to derive control, ingress, and relay hostnames."`
 	ControlURL                        string                `name:"control-url" env:"TNLD_CONTROL_URL" help:"External HTTPS origin of the control deployment proxy; defaults to https://control.<server-domain>."`
@@ -336,6 +338,7 @@ func (c Config) Validate() (retErr error) {
 		{"control", failure.SettingControlListen, c.ControlListen},
 		{"private control", failure.SettingPrivateControlListen, c.PrivateControlListen},
 		{"ingress", failure.SettingIngressListen, c.IngressListen},
+		{"ingress HTTP", failure.SettingIngressHTTPListen, c.IngressHTTPListen},
 		{"relay TCP", failure.SettingRelayTCPListen, c.RelayTCPListen},
 		{"relay UDP", failure.SettingRelayUDPListen, c.RelayUDPListen},
 		{"internal relay", failure.SettingInternalRelayListen, c.InternalRelayListen},
@@ -345,6 +348,10 @@ func (c Config) Validate() (retErr error) {
 			return failure.WrapSetting(failure.Operation("validate "+listener.name+" listen address"),
 				failure.ServerListenAddressInvalid, listener.setting, err)
 		}
+	}
+	if c.IngressHTTPListen != "" && (!c.Role.RunsIngress() || c.IngressHTTPConnectionLimit <= 0) {
+		return failure.WrapSetting("validate HTTP redirect listener", failure.ServerConfigInvalid, failure.SettingIngressHTTPListen,
+			errors.New("HTTP redirects require an ingress role and positive connection capacity"))
 	}
 	if c.Role.RunsIngress() && c.ClientHelloConnectionLimit <= 0 ||
 		c.Role == RoleStandalone && (c.StandaloneControlConnectionLimit <= 0 || c.StandaloneRelayConnectionLimit <= 0) {

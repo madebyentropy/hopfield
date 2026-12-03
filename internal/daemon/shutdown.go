@@ -24,6 +24,9 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 	drainCtx, cancelDrain := context.WithTimeout(context.WithoutCancel(owner), timeout)
 	defer cancelDrain()
 	var result error
+	if d.redirectListener != nil {
+		result = errors.Join(result, closeNetworkListener(d.redirectListener))
+	}
 	deadline := time.Now().Add(timeout)
 	// watches can reconnect elsewhere without consuming the request drain budget.
 	if d.stopPublisherWatch != nil {
@@ -128,6 +131,13 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 	}
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(owner), 6*time.Second)
 	defer cancelCleanup()
+	if d.redirectServer != nil {
+		err := d.redirectServer.Shutdown(cleanupCtx)
+		// the redirect listener was already closed to stop plaintext accepts.
+		if err != nil && !failure.Only(err, net.ErrClosed) {
+			result = errors.Join(result, fmt.Errorf("shut down HTTP redirects: %w", errors.Join(err, d.redirectServer.Close())))
+		}
+	}
 	if d.metricsServer != nil {
 		if err := d.metricsServer.Shutdown(cleanupCtx); err != nil {
 			result = errors.Join(result, fmt.Errorf("shut down observability: %w", err))

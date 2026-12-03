@@ -28,6 +28,7 @@ const (
 	SettingPrivateControlCert     Setting = "TNLD_PRIVATE_CONTROL_TLS_CERTIFICATE_FILE"
 	SettingPrivateControlKey      Setting = "TNLD_PRIVATE_CONTROL_TLS_PRIVATE_KEY_FILE"
 	SettingIngressListen          Setting = "TNLD_INGRESS_LISTEN"
+	SettingIngressHTTPListen      Setting = "TNLD_INGRESS_HTTP_LISTEN"
 	SettingRelayTCPListen         Setting = "TNLD_RELAY_TCP_LISTEN"
 	SettingRelayUDPListen         Setting = "TNLD_RELAY_UDP_LISTEN"
 	SettingInternalRelayListen    Setting = "TNLD_INTERNAL_RELAY_LISTEN"
@@ -61,6 +62,7 @@ func (setting Setting) valid() bool {
 		return true
 	case SettingDatabaseURL, SettingDatabaseDirectURL, SettingStorageKey,
 		SettingMetricsListen, SettingControlListen, SettingPrivateControlListen, SettingIngressListen,
+		SettingIngressHTTPListen,
 		SettingPrivateControlCert, SettingPrivateControlKey,
 		SettingRelayTCPListen, SettingRelayUDPListen, SettingInternalRelayListen, SettingDNSServer,
 		SettingEmailURL, SettingWebhookSecret, SettingWebServiceSecret, SettingOIDCIssuer, SettingControlOutageTolerance:
