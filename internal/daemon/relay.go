@@ -48,46 +48,49 @@ type relayRuntime struct {
 }
 
 type relayProcessSettings struct {
-	controlEndpoint  string
-	controlAddress   string
-	clusterSecret    string
-	relayServiceID   string
-	relayID          string
-	relayAddress     string
-	tlsServerName    string
-	transportTLS     *tls.Config
-	internalListen   string
-	internalListener net.Listener
-	internalPacket   net.PacketConn
-	internalAddress  string
-	tcpListen        string
-	tcpListener      net.Listener
-	udpListen        string
-	udpPacket        net.PacketConn
-	quic             muxsession.QUICConfig
-	runtime          relaySettings
+	controlEndpoint      string
+	controlAddress       string
+	clusterSecret        string
+	enrollmentURL        string
+	enrollmentCredential string
+	relayServiceID       string
+	relayID              string
+	relayAddress         string
+	connectorAddress     string
+	tlsServerName        string
+	transportTLS         *tls.Config
+	internalListen       string
+	internalListener     net.Listener
+	internalPacket       net.PacketConn
+	internalAddress      string
+	tcpListen            string
+	tcpListener          net.Listener
+	udpListen            string
+	udpPacket            net.PacketConn
+	quic                 muxsession.QUICConfig
+	runtime              relaySettings
 }
 
 func relayProcessSettingsFrom(cfg daemonconfig.Config) relayProcessSettings {
 	tlsServerName, _, _ := net.SplitHostPort(cfg.RelayAddress)
 	return relayProcessSettings{
 		controlEndpoint: cfg.PrivateControlEndpoint(), controlAddress: cfg.PrivateControlAddress,
-		clusterSecret:  cfg.RelaySlotCredential,
+		clusterSecret: cfg.RelaySlotCredential,
+		enrollmentURL: cfg.RelayEnrollmentURL, enrollmentCredential: cfg.RelayEnrollmentCredential,
 		relayServiceID: cfg.RelayServiceID, relayID: cfg.RelayID,
 		relayAddress: cfg.RelayAddress, tlsServerName: tlsServerName,
-		internalListen:  cfg.InternalRelayListen,
-		internalAddress: cfg.InternalRelayAddress,
-		tcpListen:       cfg.RelayTCPListen,
-		udpListen:       cfg.RelayUDPListen,
-		quic:            cfg.RelayQUICConfig(),
-		runtime:         relaySettingsFrom(cfg),
+		connectorAddress: cfg.RelayConnectorAddress,
+		internalListen:   cfg.InternalRelayListen,
+		internalAddress:  cfg.InternalRelayAddress,
+		tcpListen:        cfg.RelayTCPListen,
+		udpListen:        cfg.RelayUDPListen,
+		quic:             cfg.RelayQUICConfig(),
+		runtime:          relaySettingsFrom(cfg),
 	}
 }
 
 func (d *daemon) startRelay(ctx context.Context, settings relayProcessSettings, metrics *observability.Metrics) error {
-	privateClient, err := newRelayControlClient(
-		settings.controlEndpoint, settings.clusterSecret, d.serviceHTTP, settings.controlAddress,
-	)
+	privateClient, err := relayProcessControlClient(settings, d.serviceHTTP)
 	if err != nil {
 		return err
 	}
@@ -131,7 +134,8 @@ func (d *daemon) startRelay(ctx context.Context, settings relayProcessSettings, 
 	runtime, err := d.startRelayRuntime(ctx, settings.runtime, relayRuntimeConfig{
 		client: privateClient, relayServiceID: settings.relayServiceID, relayID: settings.relayID,
 		relayAddress: settings.relayAddress, tlsServerName: settings.tlsServerName,
-		transportTLS: transportTLS, certificateChanged: certificateChanged, clusterSecrets: d.clusterSecrets,
+		connectorAddress: settings.connectorAddress,
+		transportTLS:     transportTLS, certificateChanged: certificateChanged, clusterSecrets: d.clusterSecrets,
 		internalAddress: settings.internalAddress, internalListener: internalListener, internalPacket: settings.internalPacket, metrics: metrics,
 	})
 	if err != nil {
@@ -157,6 +161,18 @@ func (d *daemon) startRelay(ctx context.Context, settings relayProcessSettings, 
 	return nil
 }
 
+func relayProcessControlClient(settings relayProcessSettings, base *http.Client) (relay.ControlClient, error) {
+	if settings.enrollmentURL == "" {
+		return newRelayControlClient(settings.controlEndpoint, settings.clusterSecret, base, settings.controlAddress)
+	}
+	control, err := newPrivateHTTPClient(base, settings.controlAddress)
+	if err != nil {
+		return nil, err
+	}
+	return relay.NewEnrollingHTTPControlClient(settings.controlEndpoint, control,
+		settings.enrollmentURL, settings.enrollmentCredential, base)
+}
+
 func listenRelayQUIC(address string, packet net.PacketConn, trust *tls.Config, config muxsession.QUICConfig, publisherConnectionLimit int64) (*muxsession.QUICListener, error) {
 	// source isolation covers every accepted outer connection. leave bounded
 	// room for connector candidates and unauthenticated handshakes in addition
@@ -173,6 +189,7 @@ type relayRuntimeConfig struct {
 	relayServiceID     string
 	relayID            string
 	relayAddress       string
+	connectorAddress   string
 	tlsServerName      string
 	transportTLS       *tls.Config
 	certificateChanged func(relayv1.RelayTransportCertificate) error
@@ -240,6 +257,11 @@ func (d *daemon) startRelayRuntime(
 		return nil, err
 	}
 	encodedKey := base64.RawURLEncoding.EncodeToString(publicKey)
+	var connectorAddress, connectorName *string
+	if runtimeConfig.connectorAddress != "" {
+		name, _, _ := net.SplitHostPort(runtimeConfig.connectorAddress)
+		connectorAddress, connectorName = &runtimeConfig.connectorAddress, &name
+	}
 	serviceRegistry := relay.NewServiceRegistry()
 	serviceRegistry.Instrument(runtimeConfig.metrics)
 	runtime.serviceRegistry = serviceRegistry
@@ -252,6 +274,7 @@ func (d *daemon) startRelayRuntime(
 			PeerSigningPublicKey: &encodedKey,
 			ProtocolVersion:      tunnelv1.Version, RelayAddress: runtimeConfig.relayAddress,
 			TlsServerName: runtimeConfig.tlsServerName, InternalRelayAddress: runtimeConfig.internalAddress,
+			ConnectorAddress: connectorAddress, ConnectorTlsServerName: connectorName,
 			InternalNetworks: []string{}, ConnectionCapacity: settings.publisherConnectionLimit,
 			StreamCapacity: settings.streamCapacity,
 		},

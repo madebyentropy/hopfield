@@ -97,6 +97,18 @@ func newServiceHTTPClient(base *http.Client, clusterSecret, dialAddress string) 
 	if base == nil || clusterSecret == "" {
 		return nil, errors.New("service HTTP client and cluster secret are required")
 	}
+	client, err := newPrivateHTTPClient(base, dialAddress)
+	if err != nil {
+		return nil, err
+	}
+	client.Transport = serviceBearerRoundTripper{secret: clusterSecret, base: client.Transport}
+	return client, nil
+}
+
+func newPrivateHTTPClient(base *http.Client, dialAddress string) (*http.Client, error) {
+	if base == nil {
+		return nil, errors.New("service HTTP client is required")
+	}
 	baseTransport := base.Transport
 	if baseTransport == nil {
 		baseTransport = http.DefaultTransport
@@ -114,7 +126,7 @@ func newServiceHTTPClient(base *http.Client, clusterSecret, dialAddress string) 
 		baseTransport = transport
 	}
 	client := *base
-	client.Transport = serviceBearerRoundTripper{secret: clusterSecret, base: baseTransport}
+	client.Transport = baseTransport
 	client.Timeout = 30 * time.Second
 	return &client, nil
 }

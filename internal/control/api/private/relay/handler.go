@@ -41,7 +41,7 @@ type handler struct {
 
 // NewHandler constructs the private relay service.
 func NewHandler(config Config) (*handler, error) {
-	if len(config.Slots.entries) == 0 {
+	if len(config.Slots.entries)+len(config.Slots.enrollment) == 0 {
 		return nil, failure.Wrap("configure private relay API", failure.ServerConfigInvalid, errEmptySlots)
 	}
 	if config.LeaseDuration <= 0 {
@@ -220,6 +220,10 @@ func relayLease(lease controlstate.RelayLease) relayv1.RelayLease {
 	if len(lease.PeerSigningPublicKey) != 0 {
 		value := base64.RawURLEncoding.EncodeToString(lease.PeerSigningPublicKey)
 		result.PeerSigningPublicKey = &value
+	}
+	if lease.ConnectorAddress != "" {
+		result.ConnectorAddress = &lease.ConnectorAddress
+		result.ConnectorTlsServerName = &lease.ConnectorTLSServerName
 	}
 	if lease.ObservedAddress != nil {
 		value := lease.ObservedAddress.String()

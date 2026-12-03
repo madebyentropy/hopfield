@@ -114,7 +114,11 @@ func (d *Database) PrepareRelayCertificateOrder(
 		return false, fmt.Errorf("controlstate: prepare relay certificate order: encode private key: %w", err)
 	}
 	privateKeyPEM := pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: privateKeyDER})
-	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: []string{service.TlsServerName}}, privateKey)
+	names := []string{service.TlsServerName}
+	if service.Wildcard {
+		names = append(names, "*."+service.TlsServerName)
+	}
+	csrDER, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{DNSNames: names}, privateKey)
 	if err != nil {
 		return false, fmt.Errorf("controlstate: prepare relay certificate order: create CSR: %w", err)
 	}
@@ -238,6 +242,13 @@ func (d *Database) SaveRelayCertificateOrderWork(
 			RelayServiceID: work.RelayServiceID, TlsServerName: work.TLSServerName,
 		}); err != nil {
 			return RelayCertificateOrderWork{}, fmt.Errorf("controlstate: save relay certificate work: install certificate: %w", err)
+		}
+		if slices.Contains(leaf.DNSNames, "*."+work.TLSServerName) {
+			if err := queries.RecordRelayWildcardCertificate(ctx, controlstatedb.RecordRelayWildcardCertificateParams{
+				RelayServiceID: work.RelayServiceID, CertificateSerial: leaf.SerialNumber.String(),
+			}); err != nil {
+				return RelayCertificateOrderWork{}, err
+			}
 		}
 	}
 	account, err := d.getACMEAccountByID(ctx, tx, row.AccountID)
@@ -381,9 +392,13 @@ func validateRelayCertificateMaterial(work RelayCertificateOrderWork, now time.T
 	if err != nil {
 		return err
 	}
+	names, err := work.Identifiers()
+	if err != nil {
+		return err
+	}
 	leaf, err := relayCertificateLeaf(certificate.PEM, work.PrivateKeyPEM)
 	if err != nil || leaf.VerifyHostname(work.TLSServerName) != nil || !certificateidentity.DNSNamesOnly(leaf.Extensions, leaf.DNSNames) ||
-		len(leaf.DNSNames) != 1 || leaf.DNSNames[0] != work.TLSServerName || leaf.IsCA ||
+		!certificateidentity.Matches(leaf.Extensions, leaf.DNSNames, names) || leaf.IsCA ||
 		!leaf.NotBefore.Equal(certificate.NotBefore) || !leaf.NotAfter.Equal(certificate.NotAfter) || !leaf.NotAfter.After(now) ||
 		leaf.NotBefore.After(now) {
 		return ErrRelayCertificateWorkInvalid

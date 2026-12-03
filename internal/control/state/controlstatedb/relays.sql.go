@@ -39,9 +39,11 @@ WHERE leases.relay_service_id = $3
   AND leases.draining
   AND NOT EXISTS (SELECT FROM drained_lease)
 )
-SELECT relay_lease.region, relay_lease.peer_signing_public_key, relay_lease.id, relay_lease.relay_id, relay_lease.relay_service_id, relay_lease.relay_run_id, relay_lease.relay_lease_revision, relay_lease.protocol_version, relay_lease.internal_relay_address, relay_lease.observed_address, relay_lease.internal_networks, relay_lease.connection_capacity, relay_lease.stream_capacity, relay_lease.reported_connections, relay_lease.reported_streams, relay_lease.draining, relay_lease.drain_deadline, relay_lease.registered_at, relay_lease.renewed_at, relay_lease.lease_expires_at, relay_lease.serving_until, services.relay_address, services.tls_server_name
+SELECT relay_lease.region, relay_lease.peer_signing_public_key, relay_lease.id, relay_lease.relay_id, relay_lease.relay_service_id, relay_lease.relay_run_id, relay_lease.relay_lease_revision, relay_lease.protocol_version, relay_lease.internal_relay_address, relay_lease.observed_address, relay_lease.internal_networks, relay_lease.connection_capacity, relay_lease.stream_capacity, relay_lease.reported_connections, relay_lease.reported_streams, relay_lease.draining, relay_lease.drain_deadline, relay_lease.registered_at, relay_lease.renewed_at, relay_lease.lease_expires_at, relay_lease.serving_until, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM relay_lease
 JOIN control.relay_services AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id)
 `
 
 type BeginRelayDrainParams struct {
@@ -54,29 +56,31 @@ type BeginRelayDrainParams struct {
 }
 
 type BeginRelayDrainRow struct {
-	Region               string
-	PeerSigningPublicKey []byte
-	ID                   int64
-	RelayID              string
-	RelayServiceID       string
-	RelayRunID           string
-	RelayLeaseRevision   int64
-	ProtocolVersion      int64
-	InternalRelayAddress string
-	ObservedAddress      *netip.Addr
-	InternalNetworks     []netip.Prefix
-	ConnectionCapacity   int64
-	StreamCapacity       int64
-	ReportedConnections  int64
-	ReportedStreams      int64
-	Draining             bool
-	DrainDeadline        pgtype.Timestamptz
-	RegisteredAt         pgtype.Timestamptz
-	RenewedAt            pgtype.Timestamptz
-	LeaseExpiresAt       pgtype.Timestamptz
-	ServingUntil         pgtype.Timestamptz
-	RelayAddress         string
-	TlsServerName        string
+	Region                 string
+	PeerSigningPublicKey   []byte
+	ID                     int64
+	RelayID                string
+	RelayServiceID         string
+	RelayRunID             string
+	RelayLeaseRevision     int64
+	ProtocolVersion        int64
+	InternalRelayAddress   string
+	ObservedAddress        *netip.Addr
+	InternalNetworks       []netip.Prefix
+	ConnectionCapacity     int64
+	StreamCapacity         int64
+	ReportedConnections    int64
+	ReportedStreams        int64
+	Draining               bool
+	DrainDeadline          pgtype.Timestamptz
+	RegisteredAt           pgtype.Timestamptz
+	RenewedAt              pgtype.Timestamptz
+	LeaseExpiresAt         pgtype.Timestamptz
+	ServingUntil           pgtype.Timestamptz
+	RelayAddress           string
+	TlsServerName          string
+	ConnectorAddress       pgtype.Text
+	ConnectorTlsServerName pgtype.Text
 }
 
 func (q *Queries) BeginRelayDrain(ctx context.Context, arg BeginRelayDrainParams) (BeginRelayDrainRow, error) {
@@ -113,6 +117,8 @@ func (q *Queries) BeginRelayDrain(ctx context.Context, arg BeginRelayDrainParams
 		&i.ServingUntil,
 		&i.RelayAddress,
 		&i.TlsServerName,
+		&i.ConnectorAddress,
+		&i.ConnectorTlsServerName,
 	)
 	return i, err
 }
@@ -253,37 +259,41 @@ WITH service_guard AS MATERIALIZED (
     JOIN service_guard USING (relay_service_id)
     FOR SHARE OF services
 )
-SELECT leases.region, leases.peer_signing_public_key, leases.id, leases.relay_id, leases.relay_service_id, leases.relay_run_id, leases.relay_lease_revision, leases.protocol_version, leases.internal_relay_address, leases.observed_address, leases.internal_networks, leases.connection_capacity, leases.stream_capacity, leases.reported_connections, leases.reported_streams, leases.draining, leases.drain_deadline, leases.registered_at, leases.renewed_at, leases.lease_expires_at, leases.serving_until, services.relay_address, services.tls_server_name
+SELECT leases.region, leases.peer_signing_public_key, leases.id, leases.relay_id, leases.relay_service_id, leases.relay_run_id, leases.relay_lease_revision, leases.protocol_version, leases.internal_relay_address, leases.observed_address, leases.internal_networks, leases.connection_capacity, leases.stream_capacity, leases.reported_connections, leases.reported_streams, leases.draining, leases.drain_deadline, leases.registered_at, leases.renewed_at, leases.lease_expires_at, leases.serving_until, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM control.relay_leases AS leases
 JOIN service AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id)
 WHERE leases.relay_id = $1
 FOR NO KEY UPDATE OF leases
 `
 
 type GetRelayLeaseForClaimRow struct {
-	Region               string
-	PeerSigningPublicKey []byte
-	ID                   int64
-	RelayID              string
-	RelayServiceID       string
-	RelayRunID           string
-	RelayLeaseRevision   int64
-	ProtocolVersion      int64
-	InternalRelayAddress string
-	ObservedAddress      *netip.Addr
-	InternalNetworks     []netip.Prefix
-	ConnectionCapacity   int64
-	StreamCapacity       int64
-	ReportedConnections  int64
-	ReportedStreams      int64
-	Draining             bool
-	DrainDeadline        pgtype.Timestamptz
-	RegisteredAt         pgtype.Timestamptz
-	RenewedAt            pgtype.Timestamptz
-	LeaseExpiresAt       pgtype.Timestamptz
-	ServingUntil         pgtype.Timestamptz
-	RelayAddress         string
-	TlsServerName        string
+	Region                 string
+	PeerSigningPublicKey   []byte
+	ID                     int64
+	RelayID                string
+	RelayServiceID         string
+	RelayRunID             string
+	RelayLeaseRevision     int64
+	ProtocolVersion        int64
+	InternalRelayAddress   string
+	ObservedAddress        *netip.Addr
+	InternalNetworks       []netip.Prefix
+	ConnectionCapacity     int64
+	StreamCapacity         int64
+	ReportedConnections    int64
+	ReportedStreams        int64
+	Draining               bool
+	DrainDeadline          pgtype.Timestamptz
+	RegisteredAt           pgtype.Timestamptz
+	RenewedAt              pgtype.Timestamptz
+	LeaseExpiresAt         pgtype.Timestamptz
+	ServingUntil           pgtype.Timestamptz
+	RelayAddress           string
+	TlsServerName          string
+	ConnectorAddress       pgtype.Text
+	ConnectorTlsServerName pgtype.Text
 }
 
 // claims and readiness share the relay-service guard across processes.
@@ -317,6 +327,8 @@ func (q *Queries) GetRelayLeaseForClaim(ctx context.Context, relayID string) (Ge
 		&i.ServingUntil,
 		&i.RelayAddress,
 		&i.TlsServerName,
+		&i.ConnectorAddress,
+		&i.ConnectorTlsServerName,
 	)
 	return i, err
 }
@@ -719,6 +731,28 @@ func (q *Queries) ReadRelayPlacementCandidates(ctx context.Context, now pgtype.T
 	return items, nil
 }
 
+const readRelayProcessEndpoint = `-- name: ReadRelayProcessEndpoint :one
+SELECT connector_address,connector_tls_server_name FROM control.relay_process_endpoints
+WHERE relay_id=$1 AND relay_run_id=$2
+`
+
+type ReadRelayProcessEndpointParams struct {
+	RelayID    string
+	RelayRunID string
+}
+
+type ReadRelayProcessEndpointRow struct {
+	ConnectorAddress       string
+	ConnectorTlsServerName string
+}
+
+func (q *Queries) ReadRelayProcessEndpoint(ctx context.Context, arg ReadRelayProcessEndpointParams) (ReadRelayProcessEndpointRow, error) {
+	row := q.db.QueryRow(ctx, readRelayProcessEndpoint, arg.RelayID, arg.RelayRunID)
+	var i ReadRelayProcessEndpointRow
+	err := row.Scan(&i.ConnectorAddress, &i.ConnectorTlsServerName)
+	return i, err
+}
+
 const registerRelay = `-- name: RegisterRelay :one
 WITH service_guard AS MATERIALIZED (
     SELECT pg_advisory_xact_lock(hashtextextended('tnl:relay-service:' || $1::text, 0))
@@ -845,7 +879,8 @@ ON CONFLICT (relay_id) DO UPDATE SET
     END
 WHERE ((control.relay_leases.relay_run_id = EXCLUDED.relay_run_id
     AND control.relay_leases.serving_until > EXCLUDED.registered_at
-    AND control.relay_leases.region = EXCLUDED.region
+     AND control.relay_leases.region = EXCLUDED.region
+     AND control.relay_leases.internal_relay_address = EXCLUDED.internal_relay_address
     AND control.relay_leases.peer_signing_public_key IS NOT DISTINCT FROM EXCLUDED.peer_signing_public_key)
     OR (control.relay_leases.relay_run_id <> EXCLUDED.relay_run_id
         AND (control.relay_leases.peer_signing_public_key IS NULL
@@ -960,6 +995,40 @@ func (q *Queries) RegisterRelay(ctx context.Context, arg RegisterRelayParams) (R
 	return i, err
 }
 
+const registerRelayProcessEndpoint = `-- name: RegisterRelayProcessEndpoint :execrows
+INSERT INTO control.relay_process_endpoints(relay_id,relay_run_id,connector_address,connector_tls_server_name)
+VALUES ($1,$2,$3,$4)
+ON CONFLICT (relay_id) DO UPDATE SET
+    relay_run_id=EXCLUDED.relay_run_id,
+    connector_address=EXCLUDED.connector_address,
+    connector_tls_server_name=EXCLUDED.connector_tls_server_name
+WHERE control.relay_process_endpoints.relay_run_id<>EXCLUDED.relay_run_id
+    OR (control.relay_process_endpoints.connector_address=EXCLUDED.connector_address
+        AND control.relay_process_endpoints.connector_tls_server_name=EXCLUDED.connector_tls_server_name)
+`
+
+type RegisterRelayProcessEndpointParams struct {
+	RelayID                string
+	RelayRunID             string
+	ConnectorAddress       string
+	ConnectorTlsServerName string
+}
+
+// registration holds the lease row before the endpoint row. a retry cannot
+// change endpoint facts for the same run; a new run replaces the old facts.
+func (q *Queries) RegisterRelayProcessEndpoint(ctx context.Context, arg RegisterRelayProcessEndpointParams) (int64, error) {
+	result, err := q.db.Exec(ctx, registerRelayProcessEndpoint,
+		arg.RelayID,
+		arg.RelayRunID,
+		arg.ConnectorAddress,
+		arg.ConnectorTlsServerName,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renewRelay = `-- name: RenewRelay :one
 WITH renewed_lease AS (
 UPDATE control.relay_leases AS leases
@@ -988,9 +1057,11 @@ WHERE leases.relay_service_id = $6
   AND leases.draining
   AND NOT EXISTS (SELECT FROM renewed_lease)
 )
-SELECT relay_lease.region, relay_lease.peer_signing_public_key, relay_lease.id, relay_lease.relay_id, relay_lease.relay_service_id, relay_lease.relay_run_id, relay_lease.relay_lease_revision, relay_lease.protocol_version, relay_lease.internal_relay_address, relay_lease.observed_address, relay_lease.internal_networks, relay_lease.connection_capacity, relay_lease.stream_capacity, relay_lease.reported_connections, relay_lease.reported_streams, relay_lease.draining, relay_lease.drain_deadline, relay_lease.registered_at, relay_lease.renewed_at, relay_lease.lease_expires_at, relay_lease.serving_until, services.relay_address, services.tls_server_name
+SELECT relay_lease.region, relay_lease.peer_signing_public_key, relay_lease.id, relay_lease.relay_id, relay_lease.relay_service_id, relay_lease.relay_run_id, relay_lease.relay_lease_revision, relay_lease.protocol_version, relay_lease.internal_relay_address, relay_lease.observed_address, relay_lease.internal_networks, relay_lease.connection_capacity, relay_lease.stream_capacity, relay_lease.reported_connections, relay_lease.reported_streams, relay_lease.draining, relay_lease.drain_deadline, relay_lease.registered_at, relay_lease.renewed_at, relay_lease.lease_expires_at, relay_lease.serving_until, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM relay_lease
 JOIN control.relay_services AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id)
 `
 
 type RenewRelayParams struct {
@@ -1006,29 +1077,31 @@ type RenewRelayParams struct {
 }
 
 type RenewRelayRow struct {
-	Region               string
-	PeerSigningPublicKey []byte
-	ID                   int64
-	RelayID              string
-	RelayServiceID       string
-	RelayRunID           string
-	RelayLeaseRevision   int64
-	ProtocolVersion      int64
-	InternalRelayAddress string
-	ObservedAddress      *netip.Addr
-	InternalNetworks     []netip.Prefix
-	ConnectionCapacity   int64
-	StreamCapacity       int64
-	ReportedConnections  int64
-	ReportedStreams      int64
-	Draining             bool
-	DrainDeadline        pgtype.Timestamptz
-	RegisteredAt         pgtype.Timestamptz
-	RenewedAt            pgtype.Timestamptz
-	LeaseExpiresAt       pgtype.Timestamptz
-	ServingUntil         pgtype.Timestamptz
-	RelayAddress         string
-	TlsServerName        string
+	Region                 string
+	PeerSigningPublicKey   []byte
+	ID                     int64
+	RelayID                string
+	RelayServiceID         string
+	RelayRunID             string
+	RelayLeaseRevision     int64
+	ProtocolVersion        int64
+	InternalRelayAddress   string
+	ObservedAddress        *netip.Addr
+	InternalNetworks       []netip.Prefix
+	ConnectionCapacity     int64
+	StreamCapacity         int64
+	ReportedConnections    int64
+	ReportedStreams        int64
+	Draining               bool
+	DrainDeadline          pgtype.Timestamptz
+	RegisteredAt           pgtype.Timestamptz
+	RenewedAt              pgtype.Timestamptz
+	LeaseExpiresAt         pgtype.Timestamptz
+	ServingUntil           pgtype.Timestamptz
+	RelayAddress           string
+	TlsServerName          string
+	ConnectorAddress       pgtype.Text
+	ConnectorTlsServerName pgtype.Text
 }
 
 func (q *Queries) RenewRelay(ctx context.Context, arg RenewRelayParams) (RenewRelayRow, error) {
@@ -1068,6 +1141,8 @@ func (q *Queries) RenewRelay(ctx context.Context, arg RenewRelayParams) (RenewRe
 		&i.ServingUntil,
 		&i.RelayAddress,
 		&i.TlsServerName,
+		&i.ConnectorAddress,
+		&i.ConnectorTlsServerName,
 	)
 	return i, err
 }

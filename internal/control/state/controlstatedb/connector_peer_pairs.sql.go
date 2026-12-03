@@ -917,11 +917,14 @@ func (q *Queries) ReadConnectorPeerClaimBounds(ctx context.Context, pairID strin
 }
 
 const readConnectorPeerObservationRelayBounds = `-- name: ReadConnectorPeerObservationRelayBounds :many
-SELECT slot.connection_slot,lease.serving_until,relay.relay_address,relay.tls_server_name
+SELECT slot.connection_slot,lease.serving_until,
+    COALESCE(endpoint.connector_address,relay.relay_address)::text AS relay_address,
+    COALESCE(endpoint.connector_tls_server_name,relay.tls_server_name)::text AS tls_server_name
 FROM control.service_connection_slots slot
 JOIN control.relay_leases lease ON lease.relay_id=slot.relay_id AND lease.relay_run_id=slot.relay_run_id
     AND lease.relay_lease_revision=slot.relay_lease_revision AND lease.relay_service_id=slot.relay_service_id
 JOIN control.relay_services relay ON relay.relay_service_id=lease.relay_service_id
+LEFT JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=lease.relay_id AND endpoint.relay_run_id=lease.relay_run_id
 WHERE slot.service_run_id=$1 AND slot.service_id=$2
     AND slot.state='ready' AND slot.session_open AND NOT lease.draining AND relay.enabled
     AND lease.serving_until>$3

@@ -23,6 +23,8 @@ func SettingApplies(name string, role Role) bool {
 		return role == RoleIngress || role == RoleRelay
 	case name == "relay_slots_file":
 		return role == RoleControl
+	case name == "relay_connector_address" || name == "relay_enrollment_url" || name == "relay_enrollment_credential":
+		return role == RoleRelay
 	case name == "forwarding_credential":
 		return role == RoleIngress || role == RoleRelay
 	case name == "forwarding_credential_previous":
@@ -88,7 +90,7 @@ func Inspect(c Config, sources map[string]string) map[string]SettingValue {
 		"storage_key", "storage_key_previous", "web_service_secret", "webhook_secret",
 		"oidc_client_secret", "oidc_admission_file", "initial_administrator",
 		"initial_team_owner", "default_team_member", "private_control_tls_private_key_file",
-		"relay_tls_private_key_file", "relay_slots_file", "relay_slot_credential", "forwarding_credential"}
+		"relay_tls_private_key_file", "relay_slots_file", "relay_slot_credential", "relay_enrollment_credential", "forwarding_credential"}
 	for i := range typ.NumField() {
 		field := typ.Field(i)
 		name := strings.ReplaceAll(field.Tag.Get("name"), "-", "_")

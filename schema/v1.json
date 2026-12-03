@@ -3476,11 +3476,19 @@
         },
         "relay_slots_file": {
           "type": "string",
-          "description": "Control's exact relay registrations and their distinct credentials (JSON)."
+          "description": "Control's exact relay registrations or service-scoped enrollment authorities and their distinct credentials (JSON)."
         },
         "relay_slot_credential": {
           "type": "string",
           "description": "Credential for this relay's private control requests."
+        },
+        "relay_enrollment_url": {
+          "type": "string",
+          "description": "HTTPS endpoint of the deployment's process-identity and endpoint-verifying relay enrollment authority."
+        },
+        "relay_enrollment_credential": {
+          "type": "string",
+          "description": "Service-scoped credential accepted only by the relay enrollment authority."
         },
         "forwarding_credential": {
           "type": "string",
@@ -3706,6 +3714,10 @@
         "relay_address": {
           "type": "string",
           "description": "Relay address advertised by this relay service."
+        },
+        "relay_connector_address": {
+          "type": "string",
+          "description": "Exact process hostname and port for connector access; defaults to the relay service address."
         },
         "internal_relay_address": {
           "type": "string",

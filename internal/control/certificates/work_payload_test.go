@@ -45,8 +45,9 @@ func TestRelayWorkerRecoversDeadlineBeforeChallengeView(t *testing.T) {
 	api := &acmeStub{authorization: acme.Authorization{URL: authorizationURL, Identifier: acme.Identifier{Type: "dns", Value: "relay-a.example.test"}}}
 	dns := &relayDNSChallengesStub{}
 	worker := &RelayWorker{config: RelayConfig{DNSChallenges: dns}}
+	csr, _ := testCertificate(t, "relay-a.example.test", now)
 	work := controlstate.RelayCertificateOrderWork{
-		ID: "order", State: controlstate.RelayCertificatePresenting, TLSServerName: "relay-a.example.test",
+		ID: "order", State: controlstate.RelayCertificatePresenting, TLSServerName: "relay-a.example.test", CSRDER: csr,
 		AuthorizationURL: authorizationURL, ChallengeURL: "https://acme.example/challenge", ChallengeToken: "token", ChallengeDigest: [32]byte{1}, PresentationReference: "presentation",
 	}
 	if err := worker.advance(t.Context(), api, &work, now); err != nil || work.AuthorizationExpiresAt == nil || !work.AuthorizationExpiresAt.Equal(now.Add(5*time.Minute)) || len(dns.presentCalls) != 1 || work.State != controlstate.RelayCertificatePresented {

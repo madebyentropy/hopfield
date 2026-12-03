@@ -10,7 +10,8 @@ import (
 
 // HTTPControlClient adapts the generated private API client to relay control operations.
 type HTTPControlClient struct {
-	client relayv1.ClientWithResponsesInterface
+	client     relayv1.ClientWithResponsesInterface
+	enrollment *relayEnrollmentClient
 }
 
 func NewHTTPControlClient(client relayv1.ClientWithResponsesInterface) (*HTTPControlClient, error) {
@@ -24,6 +25,11 @@ func (c *HTTPControlClient) RegisterRelay(
 	ctx context.Context,
 	body relayv1.RelayRegistration,
 ) (relayv1.RelayLease, error) {
+	if c.enrollment != nil {
+		if err := c.enrollment.enroll(ctx, body); err != nil {
+			return relayv1.RelayLease{}, err
+		}
+	}
 	response, err := c.client.RegisterRelayWithResponse(ctx, body)
 	if err != nil {
 		return relayv1.RelayLease{}, err

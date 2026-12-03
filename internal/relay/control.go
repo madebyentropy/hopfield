@@ -95,6 +95,8 @@ func NewController(config ControllerConfig) (*Controller, error) {
 	}
 	registration := config.Registration
 	registration.InternalNetworks = slices.Clone(registration.InternalNetworks)
+	registration.ConnectorAddress = cloneString(registration.ConnectorAddress)
+	registration.ConnectorTlsServerName = cloneString(registration.ConnectorTlsServerName)
 	return &Controller{
 		client: config.Client, registration: registration, renewalInterval: config.RenewalInterval,
 		retryInterval: config.RetryInterval, load: config.Load, leaseChanged: config.LeaseChanged,
@@ -527,6 +529,15 @@ func validateRegistration(registration relayv1.RelayRegistration) error {
 }
 
 func validateLease(registration relayv1.RelayRegistration, lease relayv1.RelayLease, now time.Time) error {
+	address, name := registration.RelayAddress, registration.TlsServerName
+	if registration.ConnectorAddress != nil && registration.ConnectorTlsServerName != nil {
+		address, name = *registration.ConnectorAddress, *registration.ConnectorTlsServerName
+	}
+	if (lease.ConnectorAddress == nil) != (lease.ConnectorTlsServerName == nil) ||
+		lease.ConnectorAddress != nil && (*lease.ConnectorAddress != address || *lease.ConnectorTlsServerName != name) ||
+		registration.ConnectorAddress != nil && lease.ConnectorAddress == nil {
+		return errors.New("relay: control connector endpoint does not match registration")
+	}
 	if lease.Region != registration.Region || lease.RelayServiceId != registration.RelayServiceId || lease.RelayId != registration.RelayId ||
 		lease.RelayRunId != registration.RelayRunId || lease.ProtocolVersion != registration.ProtocolVersion ||
 		lease.RelayAddress != registration.RelayAddress || lease.TlsServerName != registration.TlsServerName ||
@@ -545,6 +556,8 @@ func validateLease(registration relayv1.RelayRegistration, lease relayv1.RelayLe
 func cloneLease(source relayv1.RelayLease) relayv1.RelayLease {
 	result := source
 	result.InternalNetworks = slices.Clone(source.InternalNetworks)
+	result.ConnectorAddress = cloneString(source.ConnectorAddress)
+	result.ConnectorTlsServerName = cloneString(source.ConnectorTlsServerName)
 	if source.ObservedAddress != nil {
 		value := *source.ObservedAddress
 		result.ObservedAddress = &value
@@ -554,4 +567,12 @@ func cloneLease(source relayv1.RelayLease) relayv1.RelayLease {
 		result.DrainDeadline = &value
 	}
 	return result
+}
+
+func cloneString(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	copy := *value
+	return &copy
 }

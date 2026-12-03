@@ -112,6 +112,46 @@ func TestSplitCredentialsRequiredAndDistinct(t *testing.T) {
 	}
 }
 
+func TestRelayEnrollmentConfiguration(t *testing.T) {
+	base := validCertificateConfig(t, RoleRelay)
+	base.RelaySlotCredential = ""
+	base.RelayEnrollmentURL = "https://enroll.example.test/relay-a"
+	base.RelayEnrollmentCredential = "private-service-enrollment-credential-abcdef0123456789"
+	base.RelayConnectorAddress = "node-1.relay.example.test:443"
+	base.RelayAddress = "relay.example.test:443"
+	if err := base.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if value := Inspect(base, nil)["relay_enrollment_credential"]; value.Value != "[redacted]" {
+		t.Fatal("enrollment configuration exposed its credential")
+	}
+	for name, mutate := range map[string]func(*Config){
+		"two authentication paths":      func(c *Config) { c.RelaySlotCredential = testSlot },
+		"missing enrollment credential": func(c *Config) { c.RelayEnrollmentCredential = "" },
+		"shared forwarding credential":  func(c *Config) { c.RelayEnrollmentCredential = c.ForwardingCredential },
+		"plain HTTP authority":          func(c *Config) { c.RelayEnrollmentURL = "http://enroll.example.test" },
+		"URL password":                  func(c *Config) { c.RelayEnrollmentURL = "https://user:password@enroll.example.test" },
+		"missing process endpoint":      func(c *Config) { c.RelayConnectorAddress = "" },
+		"other service endpoint":        func(c *Config) { c.RelayConnectorAddress = "node-1.other.example.test:443" },
+		"nested process endpoint":       func(c *Config) { c.RelayConnectorAddress = "deep.node-1.relay.example.test:443" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := base
+			mutate(&c)
+			if err := c.Validate(); err == nil {
+				t.Fatal("invalid enrollment configuration accepted")
+			}
+		})
+	}
+	for _, role := range []Role{RoleControl, RoleIngress, RoleStandalone} {
+		for _, setting := range []string{"relay_connector_address", "relay_enrollment_url", "relay_enrollment_credential"} {
+			if SettingApplies(setting, role) {
+				t.Fatal("enrollment setting accepted by another role", setting, role)
+			}
+		}
+	}
+}
+
 func TestPublisherConnectionStreamLimit(t *testing.T) {
 	base := []string{"--role=relay", "--control-hostname=control.example.test", "--relay-slot-credential", testSlot, "--forwarding-credential", testForwarding,
 		"--relay-service-id=relay-a", "--relay-id=relay-a-1", "--relay-address=relay.example.test:443", "--internal-relay-address=relay.internal:9445"}

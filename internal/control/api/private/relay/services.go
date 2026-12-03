@@ -78,7 +78,7 @@ func (h *handler) disconnectServicePublisherConnection(w http.ResponseWriter, r 
 // http and standalone share validation and error classification, not just the
 // database mutation. controllers never receive raw state error identities.
 func (s *service) ClaimServicePublisherConnection(ctx context.Context, id string, body relayv1.ServicePublisherConnectionClaim) (relayv1.ServicePublisherConnection, error) {
-	if !allowedProcess(ctx, body.RelayId) {
+	if !allowedProcess(ctx, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
 		return relayv1.ServicePublisherConnection{}, slotDenied()
 	}
 	source, err := servicePublisherSource(body.ObservedSourceIp)
@@ -109,7 +109,7 @@ func (s *service) DisconnectServicePublisherConnection(ctx context.Context, id s
 }
 
 func (s *service) servicePublisherTransition(ctx context.Context, id string, body relayv1.ServicePublisherConnectionTransition, disconnect bool) (controlstate.ServicePublisherConnection, error) {
-	if !allowedProcess(ctx, body.RelayId) {
+	if !allowedProcess(ctx, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
 		return controlstate.ServicePublisherConnection{}, slotDenied()
 	}
 	if !opaqueid.Valid(id, opaqueid.PublisherConnectionPrefix) || !opaqueid.Valid(body.ServiceRunId, opaqueid.ServiceRunPrefix) ||

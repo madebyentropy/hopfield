@@ -10,6 +10,7 @@ import (
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/failure"
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
 	"github.com/madebyentropy/tnl/internal/region"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
@@ -39,9 +40,18 @@ func newService(config DirectConfig) (*service, error) {
 }
 
 func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistration) (relayv1.RelayLease, error) {
-	if slot, scoped := ctx.Value(slotContext{}).(slot); scoped && (slot.ServiceID != body.RelayServiceId || slot.RelayID != body.RelayId ||
-		slot.Hostname != body.TlsServerName || slot.RelayAddress != body.RelayAddress || slot.InternalAddress != body.InternalRelayAddress) {
+	if !allowedRun(ctx, body.RelayRunId) || !allowedRegistration(ctx, body) {
 		return relayv1.RelayLease{}, slotDenied()
+	}
+	if slot, scoped := ctx.Value(slotContext{}).(slot); scoped && (slot.ServiceID != body.RelayServiceId || slot.RelayID != body.RelayId ||
+		slot.Hostname != body.TlsServerName || slot.RelayAddress != body.RelayAddress || slot.InternalAddress != body.InternalRelayAddress ||
+		slot.ConnectorAddress != valueOrEmpty(body.ConnectorAddress) || slot.ConnectorTLSServerName != valueOrEmpty(body.ConnectorTlsServerName)) {
+		return relayv1.RelayLease{}, slotDenied()
+	}
+	if (body.ConnectorAddress == nil) != (body.ConnectorTlsServerName == nil) ||
+		body.ConnectorAddress != nil && *body.ConnectorAddress == "" ||
+		naming.ValidateRelayConnectorEndpoint(valueOrEmpty(body.ConnectorAddress), valueOrEmpty(body.ConnectorTlsServerName), body.TlsServerName) != nil {
+		return relayv1.RelayLease{}, serverhttp.NewProblemError(http.StatusBadRequest, "invalid_request", "relay connector endpoint is invalid")
 	}
 	if !region.ID(body.Region).Valid() {
 		return relayv1.RelayLease{}, serverhttp.NewProblemError(http.StatusBadRequest, "invalid_request", "relay region must be an exact catalog provider:region ID or local")
@@ -83,6 +93,7 @@ func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistrat
 		PeerSigningPublicKey: publicKey,
 		ProtocolVersion:      protocolVersion, RelayAddress: body.RelayAddress, TLSServerName: body.TlsServerName,
 		InternalRelayAddress: body.InternalRelayAddress, InternalNetworks: internalNetworks,
+		ConnectorAddress: valueOrEmpty(body.ConnectorAddress), ConnectorTLSServerName: valueOrEmpty(body.ConnectorTlsServerName),
 		ConnectionCapacity: connectionCapacity, StreamCapacity: streamCapacity,
 	}, s.now(), s.leaseDuration)
 	if err != nil {
@@ -91,12 +102,19 @@ func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistrat
 	return relayLease(lease), nil
 }
 
+func valueOrEmpty(value *string) string {
+	if value == nil {
+		return ""
+	}
+	return *value
+}
+
 func (s *service) RenewRelay(
 	ctx context.Context,
 	relayID relayv1.RelayID,
 	body relayv1.RelayRenewal,
 ) (relayv1.RelayLease, error) {
-	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) {
+	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
 		return relayv1.RelayLease{}, slotDenied()
 	}
 	if relayID != body.RelayId {
@@ -124,7 +142,7 @@ func (s *service) DrainRelay(
 	relayID relayv1.RelayID,
 	body relayv1.RelayDrainRequest,
 ) (relayv1.RelayLease, error) {
-	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) {
+	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
 		return relayv1.RelayLease{}, slotDenied()
 	}
 	if relayID != body.RelayId {
@@ -148,7 +166,7 @@ func (s *service) GetRelayTransportCertificate(
 	relayServiceID relayv1.RelayServiceID,
 	params relayv1.GetRelayTransportCertificateParams,
 ) (relayv1.RelayTransportCertificate, error) {
-	if !allowedSlot(ctx, relayServiceID, params.RelayId) {
+	if !allowedSlot(ctx, relayServiceID, params.RelayId) || !allowedRun(ctx, params.RelayRunId) {
 		return relayv1.RelayTransportCertificate{}, slotDenied()
 	}
 	identity, ok := relayLeaseIdentity(relayServiceID, params.RelayId, params.RelayRunId, params.RelayLeaseRevision)

@@ -1,0 +1,11 @@
+schemas:
+  RelayEnrollment:
+    type: object
+    additionalProperties: false
+    required: [credential]
+    properties:
+      credential:
+        type: string
+        minLength: 32
+        maxLength: 12000
+        description: Opaque private-control credential scoped to one exact process registration. Keep private; it cannot enroll other processes.

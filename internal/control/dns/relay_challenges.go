@@ -73,7 +73,9 @@ func (m *RelayChallengeManager) reconcile(ctx context.Context, orderID string, s
 		if err != nil {
 			return err
 		}
-		if challenge.State != state && !(state == controlstate.RelayCertificateCleaning && challenge.State == controlstate.RelayCertificateFailedCleaning) || record.RecordName != recordName {
+		cleanup := state == controlstate.RelayCertificateCleaning &&
+			(challenge.State == controlstate.RelayCertificateFailedCleaning || challenge.State == controlstate.RelayCertificateAuthorizationCleaning)
+		if challenge.State != state && !cleanup || record.RecordName != recordName {
 			return terminalf("cannot reconcile relay DNS challenge in state %q for %q", challenge.State, record.RecordName)
 		}
 		verified, err = reconcileChallengeChange(ctx, m.store, m.provider, m.verifier, record, expected, string(state))

@@ -68,6 +68,9 @@ client       tnl connector      relay        publisher       target
 
 Control authorizes the connection before traffic flows. Relay and direct UDP
 carry the same encrypted peer session; changing paths does not replay requests.
+Publisher entry addresses select a relay service member. Connector addresses
+identify the exact process holding that publisher connection; connectors do not
+forward through another relay process.
 Public endpoint access starts at ingress and can also use a direct publisher
 path. Making an endpoint public does not remove its access rules.
 
@@ -97,6 +100,13 @@ Client state uses SQLite and private files for sessions, keys, certificates,
 project records, feedback, and locks. Feedback content stays with the local
 publisher; control checks access and authorship. A cached credential is not
 proof of current permission.
+
+Deployments may enroll relay processes through a service-scoped authority.
+That authority verifies the machine identity and advertised endpoints; control
+registers the exact process run and issues its private-control credential.
+The process credential cannot enroll another process. Control owns relay-service
+certificate issuance, including a service's single-label wildcard when its
+process endpoints need one.
 
 ## native and portable sdks
 

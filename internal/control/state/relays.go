@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/region"
 
 	"github.com/jackc/pgx/v5"
@@ -27,18 +28,20 @@ var (
 
 // RelayRegistration describes one relay process and its relay service.
 type RelayRegistration struct {
-	Region               region.ID
-	PeerSigningPublicKey []byte
-	RelayServiceID       string
-	RelayID              string
-	RelayRunID           string
-	ProtocolVersion      uint64
-	RelayAddress         string
-	TLSServerName        string
-	InternalRelayAddress string
-	InternalNetworks     []netip.Prefix
-	ConnectionCapacity   uint64
-	StreamCapacity       uint64
+	Region                 region.ID
+	PeerSigningPublicKey   []byte
+	RelayServiceID         string
+	RelayID                string
+	RelayRunID             string
+	ProtocolVersion        uint64
+	RelayAddress           string
+	TLSServerName          string
+	InternalRelayAddress   string
+	ConnectorAddress       string
+	ConnectorTLSServerName string
+	InternalNetworks       []netip.Prefix
+	ConnectionCapacity     uint64
+	StreamCapacity         uint64
 }
 
 // RelayLeaseIdentity identifies one exact relay process lease.
@@ -59,24 +62,26 @@ type RelayRenewal struct {
 // RelayLease is the control-issued lease for one relay process.
 type RelayLease struct {
 	RelayLeaseIdentity
-	Region               region.ID
-	PeerSigningPublicKey []byte
-	ProtocolVersion      uint64
-	RelayAddress         string
-	TLSServerName        string
-	InternalRelayAddress string
-	ObservedAddress      *netip.Addr
-	InternalNetworks     []netip.Prefix
-	ConnectionCapacity   uint64
-	StreamCapacity       uint64
-	ReportedConnections  uint64
-	ReportedStreams      uint64
-	Draining             bool
-	DrainDeadline        *time.Time
-	RegisteredAt         time.Time
-	RenewedAt            time.Time
-	LeaseExpiresAt       time.Time
-	ServingUntil         time.Time
+	Region                 region.ID
+	PeerSigningPublicKey   []byte
+	ProtocolVersion        uint64
+	RelayAddress           string
+	TLSServerName          string
+	InternalRelayAddress   string
+	ConnectorAddress       string
+	ConnectorTLSServerName string
+	ObservedAddress        *netip.Addr
+	InternalNetworks       []netip.Prefix
+	ConnectionCapacity     uint64
+	StreamCapacity         uint64
+	ReportedConnections    uint64
+	ReportedStreams        uint64
+	Draining               bool
+	DrainDeadline          *time.Time
+	RegisteredAt           time.Time
+	RenewedAt              time.Time
+	LeaseExpiresAt         time.Time
+	ServingUntil           time.Time
 }
 
 // RegisterRelay creates or renews one relay process lease. A different process
@@ -129,6 +134,22 @@ func (d *Database) RegisterRelay(
 	if err != nil {
 		return RelayLease{}, fmt.Errorf("controlstate: register relay: %w", err)
 	}
+	// save an effective endpoint even for legacy registrations so an idempotent
+	// retry cannot switch between service and process addresses within a run.
+	address, name := registration.ConnectorAddress, registration.ConnectorTLSServerName
+	if address == "" {
+		address, name = registration.RelayAddress, registration.TLSServerName
+	}
+	count, err := queries.RegisterRelayProcessEndpoint(ctx, controlstatedb.RegisterRelayProcessEndpointParams{
+		RelayID: registration.RelayID, RelayRunID: registration.RelayRunID,
+		ConnectorAddress: address, ConnectorTlsServerName: name,
+	})
+	if err != nil {
+		return RelayLease{}, err
+	}
+	if count != 1 {
+		return RelayLease{}, ErrRelayRegistrationConflict
+	}
 	if len(registration.PeerSigningPublicKey) != 0 {
 		bound, err := queries.BindRelayRunSigningKey(ctx, controlstatedb.BindRelayRunSigningKeyParams{
 			RelayID: registration.RelayID, RelayRunID: registration.RelayRunID, PeerSigningPublicKey: registration.PeerSigningPublicKey,
@@ -152,6 +173,7 @@ func (d *Database) RegisterRelay(
 	if err != nil {
 		return RelayLease{}, err
 	}
+	result.ConnectorAddress, result.ConnectorTLSServerName = address, name
 	if err = tx.Commit(ctx); err != nil {
 		return RelayLease{}, err
 	}
@@ -232,6 +254,9 @@ func (d *Database) BeginRelayDrain(
 }
 
 func validateRelayRegistration(registration RelayRegistration, leaseDuration time.Duration) error {
+	if err := naming.ValidateRelayConnectorEndpoint(registration.ConnectorAddress, registration.ConnectorTLSServerName, registration.TLSServerName); err != nil {
+		return err
+	}
 	if registration.PeerSigningPublicKey != nil && len(registration.PeerSigningPublicKey) != 32 {
 		return errors.New("relay peer signing public key must be 32 bytes")
 	}
@@ -323,6 +348,7 @@ func relayLeaseFromRenewal(row controlstatedb.RenewRelayRow) (RelayLease, error)
 		relayID:              row.RelayID, relayServiceID: row.RelayServiceID, relayRunID: row.RelayRunID,
 		relayLeaseRevision: row.RelayLeaseRevision, protocolVersion: row.ProtocolVersion,
 		internalRelayAddress: row.InternalRelayAddress, observedAddress: row.ObservedAddress,
+		connectorAddress: row.ConnectorAddress, connectorTLSServerName: row.ConnectorTlsServerName,
 		internalNetworks: row.InternalNetworks, connectionCapacity: row.ConnectionCapacity,
 		streamCapacity: row.StreamCapacity, reportedConnections: row.ReportedConnections,
 		reportedStreams: row.ReportedStreams, draining: row.Draining, drainDeadline: row.DrainDeadline,
@@ -338,6 +364,7 @@ func relayLeaseFromDrain(row controlstatedb.BeginRelayDrainRow) (RelayLease, err
 		relayID:              row.RelayID, relayServiceID: row.RelayServiceID, relayRunID: row.RelayRunID,
 		relayLeaseRevision: row.RelayLeaseRevision, protocolVersion: row.ProtocolVersion,
 		internalRelayAddress: row.InternalRelayAddress, observedAddress: row.ObservedAddress,
+		connectorAddress: row.ConnectorAddress, connectorTLSServerName: row.ConnectorTlsServerName,
 		internalNetworks: row.InternalNetworks, connectionCapacity: row.ConnectionCapacity,
 		streamCapacity: row.StreamCapacity, reportedConnections: row.ReportedConnections,
 		reportedStreams: row.ReportedStreams, draining: row.Draining, drainDeadline: row.DrainDeadline,
@@ -347,6 +374,7 @@ func relayLeaseFromDrain(row controlstatedb.BeginRelayDrainRow) (RelayLease, err
 }
 
 type relayLeaseValues struct {
+	connectorAddress, connectorTLSServerName                                               pgtype.Text
 	region                                                                                 string
 	peerSigningPublicKey                                                                   []byte
 	relayID, relayServiceID, relayRunID, internalRelayAddress, relayAddress, tlsServerName string
@@ -383,12 +411,20 @@ func relayLease(row relayLeaseValues) (RelayLease, error) {
 		},
 		ProtocolVersion: uint64(row.protocolVersion), RelayAddress: row.relayAddress,
 		TLSServerName: row.tlsServerName, InternalRelayAddress: row.internalRelayAddress,
+		ConnectorAddress: row.connectorAddress.String, ConnectorTLSServerName: row.connectorTLSServerName.String,
 		ObservedAddress: row.observedAddress, InternalNetworks: append([]netip.Prefix(nil), row.internalNetworks...),
 		ConnectionCapacity: uint64(row.connectionCapacity), StreamCapacity: uint64(row.streamCapacity),
 		ReportedConnections: uint64(row.reportedConnections), ReportedStreams: uint64(row.reportedStreams),
 		Draining: row.draining, DrainDeadline: drainDeadline, RegisteredAt: row.registeredAt.Time,
 		RenewedAt: row.renewedAt.Time, LeaseExpiresAt: row.leaseExpiresAt.Time, ServingUntil: row.servingUntil.Time,
 	}, nil
+}
+
+func relayConnectorEndpoint(address, name pgtype.Text, serviceAddress, serviceName string) (string, string) {
+	if address.Valid && name.Valid {
+		return address.String, name.String
+	}
+	return serviceAddress, serviceName
 }
 
 func (d *Database) requireOpen() error {

@@ -79,11 +79,22 @@ func (q *Queries) ClaimRelayCertificateOrderWork(ctx context.Context, arg ClaimR
 }
 
 const claimRelayServiceForCertificateOrder = `-- name: ClaimRelayServiceForCertificateOrder :one
-SELECT services.region, services.id, services.relay_service_id, services.relay_address, services.tls_server_name, services.transport_certificate_pem, services.transport_private_key_ciphertext, services.transport_private_key_storage_key_id, services.transport_certificate_serial, services.transport_certificate_expires_at, services.enabled, services.created_at, services.updated_at
+SELECT services.region, services.id, services.relay_service_id, services.relay_address, services.tls_server_name, services.transport_certificate_pem, services.transport_private_key_ciphertext, services.transport_private_key_storage_key_id, services.transport_certificate_serial, services.transport_certificate_expires_at, services.enabled, services.created_at, services.updated_at,
+    EXISTS (SELECT 1 FROM control.relay_process_endpoints endpoint
+        JOIN control.relay_leases lease USING (relay_id,relay_run_id)
+        WHERE lease.relay_service_id=services.relay_service_id
+            AND endpoint.connector_tls_server_name<>services.tls_server_name) AS wildcard
 FROM control.relay_services AS services
 WHERE services.enabled
   AND (
       services.transport_certificate_expires_at IS NULL
+      OR (EXISTS (SELECT 1 FROM control.relay_process_endpoints endpoint
+          JOIN control.relay_leases lease USING (relay_id,relay_run_id)
+          WHERE lease.relay_service_id=services.relay_service_id
+              AND endpoint.connector_tls_server_name<>services.tls_server_name)
+          AND NOT EXISTS (SELECT 1 FROM control.relay_wildcard_certificates scope
+              WHERE scope.relay_service_id=services.relay_service_id
+                  AND scope.certificate_serial=services.transport_certificate_serial))
       OR EXISTS (
           SELECT 1
           FROM control.relay_certificate_orders AS completed
@@ -116,9 +127,26 @@ type ClaimRelayServiceForCertificateOrderParams struct {
 	RetryFailedAfter pgtype.Timestamptz
 }
 
-func (q *Queries) ClaimRelayServiceForCertificateOrder(ctx context.Context, arg ClaimRelayServiceForCertificateOrderParams) (ControlRelayService, error) {
+type ClaimRelayServiceForCertificateOrderRow struct {
+	Region                          string
+	ID                              int64
+	RelayServiceID                  string
+	RelayAddress                    string
+	TlsServerName                   string
+	TransportCertificatePem         pgtype.Text
+	TransportPrivateKeyCiphertext   []byte
+	TransportPrivateKeyStorageKeyID pgtype.Text
+	TransportCertificateSerial      pgtype.Text
+	TransportCertificateExpiresAt   pgtype.Timestamptz
+	Enabled                         bool
+	CreatedAt                       pgtype.Timestamptz
+	UpdatedAt                       pgtype.Timestamptz
+	Wildcard                        bool
+}
+
+func (q *Queries) ClaimRelayServiceForCertificateOrder(ctx context.Context, arg ClaimRelayServiceForCertificateOrderParams) (ClaimRelayServiceForCertificateOrderRow, error) {
 	row := q.db.QueryRow(ctx, claimRelayServiceForCertificateOrder, arg.Now, arg.RetryFailedAfter)
-	var i ControlRelayService
+	var i ClaimRelayServiceForCertificateOrderRow
 	err := row.Scan(
 		&i.Region,
 		&i.ID,
@@ -133,6 +161,7 @@ func (q *Queries) ClaimRelayServiceForCertificateOrder(ctx context.Context, arg 
 		&i.Enabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Wildcard,
 	)
 	return i, err
 }
@@ -290,6 +319,22 @@ func (q *Queries) ListRelayDNSChallengePresentations(ctx context.Context, tlsSer
 		return nil, err
 	}
 	return items, nil
+}
+
+const recordRelayWildcardCertificate = `-- name: RecordRelayWildcardCertificate :exec
+INSERT INTO control.relay_wildcard_certificates(relay_service_id,certificate_serial)
+VALUES ($1,$2)
+ON CONFLICT (relay_service_id) DO UPDATE SET certificate_serial=EXCLUDED.certificate_serial
+`
+
+type RecordRelayWildcardCertificateParams struct {
+	RelayServiceID    string
+	CertificateSerial string
+}
+
+func (q *Queries) RecordRelayWildcardCertificate(ctx context.Context, arg RecordRelayWildcardCertificateParams) error {
+	_, err := q.db.Exec(ctx, recordRelayWildcardCertificate, arg.RelayServiceID, arg.CertificateSerial)
+	return err
 }
 
 const rotateRelayCertificateOrderPrivateKey = `-- name: RotateRelayCertificateOrderPrivateKey :exec

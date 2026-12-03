@@ -38,7 +38,7 @@ func connectorLegProof(encoded string) (tunnelv1.ConnectorPairLegProof, bool) {
 }
 
 func (s *service) ClaimConnectorPeerPairLeg(ctx context.Context, pairID string, slot int, body relayv1.ConnectorPeerPairLegClaimRequest) (relayv1.ConnectorPeerPairLegClaim, error) {
-	if !allowedSlot(ctx, body.RelayLease.RelayServiceId, body.RelayLease.RelayId) {
+	if !allowedSlot(ctx, body.RelayLease.RelayServiceId, body.RelayLease.RelayId) || !allowedRun(ctx, body.RelayLease.RelayRunId) {
 		return relayv1.ConnectorPeerPairLegClaim{}, slotDenied()
 	}
 	invalid := func() (relayv1.ConnectorPeerPairLegClaim, error) {

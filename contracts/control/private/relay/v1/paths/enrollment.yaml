@@ -1,0 +1,25 @@
+paths:
+  /internal/v1/relay-services/{relay_service_id}/enroll:
+    post:
+      operationId: enrollRelay
+      security:
+        - relayEnrollmentAuth: []
+      summary: Enroll and register one verified process run
+      description: Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
+      parameters:
+        - $ref: "../openapi.yaml#/components/parameters/RelayServiceID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/RelayRegistration"
+      responses:
+        "200":
+          description: Process registered and exact-process credential issued
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/RelayEnrollment"
+        default:
+          $ref: "../openapi.yaml#/components/responses/Problem"

@@ -11,6 +11,8 @@ servers:
 security:
   - relaySlotAuth: []
 paths:
+  /internal/v1/relay-services/{relay_service_id}/enroll:
+    $ref: "./paths/enrollment.yaml#/paths/~1internal~1v1~1relay-services~1{relay_service_id}~1enroll"
   /internal/v1/connector-peer-pairs/{pair_id}/legs/{connection_slot}/claim:
     $ref: "./paths/connector-peer-pairs.yaml#/paths/~1internal~1v1~1connector-peer-pairs~1{pair_id}~1legs~1{connection_slot}~1claim"
   /internal/v1/private-publisher-connections/{publisher_connection_id}/claim:
@@ -31,6 +33,8 @@ components:
   securitySchemes:
     relaySlotAuth:
       $ref: "./schemas/common.yaml#/securitySchemes/relaySlotAuth"
+    relayEnrollmentAuth:
+      $ref: "./schemas/common.yaml#/securitySchemes/relayEnrollmentAuth"
   parameters:
     RelayID:
       $ref: "./schemas/common.yaml#/parameters/RelayID"
@@ -62,6 +66,8 @@ components:
       $ref: "./schemas/common.yaml#/schemas/Identifier"
     RelayRegistration:
       $ref: "./schemas/leases.yaml#/schemas/RelayRegistration"
+    RelayEnrollment:
+      $ref: "./schemas/enrollment.yaml#/schemas/RelayEnrollment"
     RelayLeaseIdentity:
       $ref: "./schemas/leases.yaml#/schemas/RelayLeaseIdentity"
     RelayRenewal:

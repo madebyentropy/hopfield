@@ -1,9 +1,20 @@
 -- name: ClaimRelayServiceForCertificateOrder :one
-SELECT services.*
+SELECT services.*,
+    EXISTS (SELECT 1 FROM control.relay_process_endpoints endpoint
+        JOIN control.relay_leases lease USING (relay_id,relay_run_id)
+        WHERE lease.relay_service_id=services.relay_service_id
+            AND endpoint.connector_tls_server_name<>services.tls_server_name) AS wildcard
 FROM control.relay_services AS services
 WHERE services.enabled
   AND (
       services.transport_certificate_expires_at IS NULL
+      OR (EXISTS (SELECT 1 FROM control.relay_process_endpoints endpoint
+          JOIN control.relay_leases lease USING (relay_id,relay_run_id)
+          WHERE lease.relay_service_id=services.relay_service_id
+              AND endpoint.connector_tls_server_name<>services.tls_server_name)
+          AND NOT EXISTS (SELECT 1 FROM control.relay_wildcard_certificates scope
+              WHERE scope.relay_service_id=services.relay_service_id
+                  AND scope.certificate_serial=services.transport_certificate_serial))
       OR EXISTS (
           SELECT 1
           FROM control.relay_certificate_orders AS completed
@@ -59,6 +70,11 @@ INSERT INTO control.relay_certificate_orders (
     sqlc.arg(created_at)
 )
 RETURNING *;
+
+-- name: RecordRelayWildcardCertificate :exec
+INSERT INTO control.relay_wildcard_certificates(relay_service_id,certificate_serial)
+VALUES (sqlc.arg(relay_service_id),sqlc.arg(certificate_serial))
+ON CONFLICT (relay_service_id) DO UPDATE SET certificate_serial=EXCLUDED.certificate_serial;
 
 -- name: ClaimRelayCertificateOrderWork :one
 WITH candidate AS (
