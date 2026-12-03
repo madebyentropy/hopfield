@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
+
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
@@ -11,6 +13,9 @@ import (
 )
 
 func (s *service) ReadIngressServices(ctx context.Context, id string, body ingressv1.IngressLeaseIdentity) (ingressv1.IngressServices, error) {
+	if !process.Allowed(ctx, id, body.IngressRunId, "") {
+		return ingressv1.IngressServices{}, process.Denied()
+	}
 	var result ingressv1.IngressServices
 	identity, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	if !ok || body.IngressId != id {

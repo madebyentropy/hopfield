@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	clientAuth "github.com/madebyentropy/tnl/internal/client/auth"
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
@@ -30,8 +30,8 @@ func TestIntegrationControlProxyDeviceBrowserFlow(t *testing.T) {
 	acme := standaloneTestACMEServer(t, owner)
 	listeners := runtimeListeners{control: serviceRuntimeListener(t, owner), privateControl: serviceRuntimeListener(t, owner), metrics: serviceRuntimeListener(t, owner)}
 	cfg := splitTestConfig(daemonconfig.RoleControl, listeners.metrics.Addr().String())
-	cfg.DatabaseURL, cfg.StorageKey, cfg.IngressControlCredential = databaseURL, testStorageKey, testClusterSecret
-	cfg.RelaySlotsFile = relayslots.File(t, relayslots.New("relay-a", "relay-1", "relay.example.test", "relay.example.test:443", "relay-a:9445"))
+	cfg.DatabaseURL, cfg.StorageKey = databaseURL, testStorageKey
+	cfg.ProcessEnrollmentFile = relayservices.File(t, relayservices.New("relay-a", "local", "relay.example.test", "relay.example.test:443"))
 	cfg.ServerDomain, cfg.ManagedDomain = "proxy.test", "apps.proxy.test"
 	cfg.ControlListen, cfg.PrivateControlListen = listeners.control.Addr().String(), listeners.privateControl.Addr().String()
 	cfg.ControlTLSCertificateFile, cfg.ControlTLSPrivateKeyFile = certificate.certificateFile, certificate.privateKeyFile

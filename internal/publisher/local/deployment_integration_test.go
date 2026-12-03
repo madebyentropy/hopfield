@@ -61,6 +61,7 @@ func TestIntegrationDeploymentApplicationUsesSharedRegistrationAndCleanup(t *tes
 		name := fmt.Sprintf("invocation-relay-%d", i)
 		if _, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: name, RelayID: name + "-1", RelayRunID: name + "-run",
 			ProtocolVersion: 1, RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			InternalRelayAddress: name + ".internal:9445", ConnectionCapacity: 10, StreamCapacity: 10}, now, time.Hour); err != nil {
 			t.Fatal(err)
 		}

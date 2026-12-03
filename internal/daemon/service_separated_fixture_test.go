@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/madebyentropy/tnl/internal/client/auth"
@@ -185,11 +185,11 @@ func newServiceRuntimeFixturePlan(t *testing.T, standalone bool, opened chan<- p
 				planned = append(planned, planFixtureRelay(t, owner, config, ca, id))
 			}
 		}
-		var slots []relayslots.Slot
+		var services []relayservices.Service
 		for _, p := range planned {
-			slots = append(slots, relayslots.New(p.relayServiceID, p.relayID, p.tlsServerName, p.relayAddress, p.internalAddress))
+			services = append(services, relayservices.New(p.relayServiceID, "local", p.tlsServerName, p.relayAddress))
 		}
-		config.RelaySlotsFile = relayslots.File(t, slots...)
+		config.ProcessEnrollmentFile = relayservices.File(t, services...)
 	}
 	if standalone {
 		settings := standaloneSettingsFrom(config)
@@ -287,8 +287,13 @@ func planFixtureRelay(t *testing.T, owner *runtimeTopology, config daemonconfig.
 	internal, forwarding := fixtureRelaySockets(t, owner)
 	// relay discovery uses the same advertised address for TCP, QUIC and STUN.
 	publisher, packet := fixtureRelaySockets(t, owner)
-	return relayProcessSettings{controlEndpoint: config.PrivateControlEndpoint(), controlAddress: config.PrivateControlListen, clusterSecret: relayslots.Token(id),
-		relayServiceID: id, relayID: id, relayAddress: publisher.Addr().String(), tlsServerName: name, transportTLS: serviceRuntimeTLS(t, ca, name), internalListener: internal, internalPacket: forwarding, internalAddress: internal.Addr().String(),
+	_, port, err := net.SplitHostPort(publisher.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := net.JoinHostPort(name, port)
+	return relayProcessSettings{controlEndpoint: config.PrivateControlEndpoint(), controlAddress: config.PrivateControlListen,
+		relayServiceID: id, relayID: id, relayAddress: address, connectorAddress: address, tlsServerName: name, transportTLS: serviceRuntimeTLS(t, ca, name), internalListener: internal, internalPacket: forwarding, internalAddress: internal.Addr().String(),
 		tcpListener: publisher, udpPacket: packet, udpListen: packet.LocalAddr().String(), quic: config.RelayQUICConfig(), runtime: relaySettingsFrom(config)}
 }
 
@@ -310,11 +315,12 @@ func (f *privateSeparatedFixture) runFixtureRelay(t *testing.T, settings relayPr
 		lifetime = observability.WithMetrics(lifetime, observability.FromContext(f.processContext("relay")))
 		metrics = observability.FromContext(lifetime)
 	}
-	secrets, err := serverhttp.NewBearerSecrets(relayslots.Forwarding, "")
+	secrets, err := serverhttp.NewBearerSecrets(relayservices.Forwarding, "")
 	if err != nil {
 		cancel()
 		t.Fatal(err)
 	}
+	settings.enrollmentCredential = relayservices.Credential(settings.relayServiceID)
 	relay := &daemon{serviceHTTP: f.serviceHTTP, clusterSecrets: secrets, cancel: cancel, componentDone: make(chan error, 1), startedAt: time.Now()}
 	fixture := &privateRelayFixture{process: relay, settings: settings, stop: f.owner.ownDaemon(daemonconfig.RoleRelay, relay)}
 	if err := relay.startRelay(lifetime, settings, metrics); err != nil {

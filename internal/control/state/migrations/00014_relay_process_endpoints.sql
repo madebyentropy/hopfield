@@ -1,11 +1,8 @@
 -- +goose Up
 SET LOCAL lock_timeout = '5s';
 
--- publisher entry remains a service address. connectors dial the process that
--- actually holds the publisher connection; older registrations retain their
--- service address until a process advertises its own endpoint.
--- keep relay_leases' row shape unchanged for serving pools opened before this
--- migration. an endpoint is current only with its exact process run.
+-- connectors dial the process holding their publisher connection, not the
+-- service entry address. endpoints are current only with their exact process run.
 CREATE TABLE control.relay_process_endpoints (
     relay_id text PRIMARY KEY REFERENCES control.relay_leases(relay_id) ON DELETE CASCADE,
     relay_run_id text NOT NULL,

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlprocess "github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/failure"
@@ -18,47 +19,50 @@ import (
 )
 
 type privateControlSettings struct {
-	ingressLeaseDuration time.Duration
-	relayLeaseDuration   time.Duration
-	listen               string
-	relaySlotsFile       string
-	listener             net.Listener
+	ingressLeaseDuration  time.Duration
+	relayLeaseDuration    time.Duration
+	listen                string
+	processEnrollmentFile string
+	listener              net.Listener
 }
 
 func privateControlSettingsFrom(cfg daemonconfig.Config) privateControlSettings {
 	return privateControlSettings{
-		ingressLeaseDuration: cfg.IngressLeaseDuration,
-		relayLeaseDuration:   cfg.RelayLeaseDuration,
-		listen:               cfg.PrivateControlListen,
-		relaySlotsFile:       cfg.RelaySlotsFile,
+		ingressLeaseDuration:  cfg.IngressLeaseDuration,
+		relayLeaseDuration:    cfg.RelayLeaseDuration,
+		listen:                cfg.PrivateControlListen,
+		processEnrollmentFile: cfg.ProcessEnrollmentFile,
 	}
 }
 
 func (d *daemon) startPrivateControlAPIs(_ context.Context, settings privateControlSettings, metrics *observability.Metrics) error {
-	ingressHandler, err := controlingress.NewHandler(controlingress.Config{
-		Store: d.database, ClusterSecrets: d.clusterSecrets,
-		LeaseDuration: settings.ingressLeaseDuration,
-	})
+	data, err := os.ReadFile(settings.processEnrollmentFile)
 	if err != nil {
-		return err
+		return failure.Wrap("read process enrollment keys", failure.ServerConfigInvalid, err)
 	}
-	data, err := os.ReadFile(settings.relaySlotsFile)
-	if err != nil {
-		return failure.Wrap("read relay slot inventory", failure.ServerConfigInvalid, err)
-	}
-	slots, err := controlrelay.ParseSlots(data, d.clusterSecrets)
+	processes, err := controlprocess.Parse(data)
 	clear(data)
 	if err != nil {
 		return err
 	}
+	ingressHandler, err := controlingress.NewHandler(controlingress.Config{
+		Store: d.database, Processes: processes, LeaseDuration: settings.ingressLeaseDuration,
+	})
+	if err != nil {
+		return err
+	}
 	relayHandler, err := controlrelay.NewHandler(controlrelay.Config{
-		Store: d.database, Slots: slots,
+		Store: d.database, Processes: processes,
 		LeaseDuration: settings.relayLeaseDuration,
 	})
 	if err != nil {
 		return err
 	}
-	handler := privateControlHandler(ingressHandler, relayHandler, metrics)
+	processHandler, err := controlprocess.NewHandler(processes, d.database, nil)
+	if err != nil {
+		return err
+	}
+	handler := privateControlHandler(ingressHandler, relayHandler, processHandler, metrics)
 	listener := settings.listener
 	if listener == nil {
 		listener, err = net.Listen("tcp", settings.listen)
@@ -78,12 +82,16 @@ type privateAPIHandler interface {
 	MatchedPattern(*http.Request) string
 }
 
-func privateControlHandler(ingressHandler, relayHandler privateAPIHandler, metrics *observability.Metrics) http.Handler {
+func privateControlHandler(ingressHandler, relayHandler, processHandler privateAPIHandler, metrics *observability.Metrics) http.Handler {
 	ingressObserved := metrics.APIRequests("private_ingress", ingressHandler)
 	relayObserved := metrics.APIRequests("private_relay", relayHandler)
+	processObserved := metrics.APIRequests("private_process", processHandler)
 	return http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		response.Header().Set("Cache-Control", "no-store")
 		switch {
+		case matchedAPIPattern(request, processHandler.MatchedPattern) != "":
+			request.Pattern = processHandler.MatchedPattern(request)
+			processObserved.ServeHTTP(response, request)
 		case matchedAPIPattern(request, ingressHandler.MatchedPattern) != "":
 			request.Pattern = ingressHandler.MatchedPattern(request)
 			ingressObserved.ServeHTTP(response, request)

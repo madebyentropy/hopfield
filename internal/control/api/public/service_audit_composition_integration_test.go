@@ -113,6 +113,7 @@ func newAuditCompositionRelays(t *testing.T, d *controlstate.Database, now time.
 	for _, name := range []string{"audit-a", "audit-b"} {
 		process, _ := opaqueid.New(opaqueid.RelayRunPrefix)
 		r, err := d.RegisterRelay(t.Context(), controlstate.RelayRegistration{RelayServiceID: name, RelayID: name, RelayRunID: process, ProtocolVersion: 1,
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test", InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 20, StreamCapacity: 20}, now, time.Hour)
 		if err != nil {
 			t.Fatal(err)

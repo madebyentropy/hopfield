@@ -1,0 +1,24 @@
+[
+  {
+    "role": "ingress",
+    "region": "local",
+    "pool_id": "ingress-a",
+    "credential": "replace-with-TNL_INGRESS_ENROLLMENT_CREDENTIAL"
+  },
+  {
+    "role": "relay",
+    "service_id": "relay-a",
+    "region": "local",
+    "hostname": "relay-a.example.com",
+    "relay_address": "relay-a.example.com:443",
+    "credential": "replace-with-TNL_RELAY_A_ENROLLMENT_CREDENTIAL"
+  },
+  {
+    "role": "relay",
+    "service_id": "relay-b",
+    "region": "local",
+    "hostname": "relay-b.example.com",
+    "relay_address": "relay-b.example.com:443",
+    "credential": "replace-with-TNL_RELAY_B_ENROLLMENT_CREDENTIAL"
+  }
+]

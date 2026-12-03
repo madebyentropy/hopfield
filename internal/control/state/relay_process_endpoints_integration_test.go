@@ -22,7 +22,6 @@ func TestIntegrationRelayProcessEndpointIsImmutableWithinRun(t *testing.T) {
 			r.ConnectorTLSServerName = "node-2." + r.TLSServerName
 			r.ConnectorAddress = r.ConnectorTLSServerName + ":443"
 		},
-		func(r *RelayRegistration) { r.ConnectorAddress, r.ConnectorTLSServerName = "", "" },
 		func(r *RelayRegistration) { r.InternalRelayAddress = "10.0.0.2:9445" },
 	} {
 		changed := r

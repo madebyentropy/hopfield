@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -41,6 +42,9 @@ func newService(config DirectConfig) (*service, error) {
 }
 
 func (s *service) RegisterIngress(ctx context.Context, body ingressv1.IngressRegistration) (ingressv1.IngressLease, error) {
+	if !process.AllowedRegistration(ctx, body) {
+		return ingressv1.IngressLease{}, process.Denied()
+	}
 	if !region.ID(body.Region).Valid() {
 		return ingressv1.IngressLease{}, serverhttp.NewProblemError(http.StatusBadRequest, "invalid_request", "ingress region must be an exact catalog provider:region ID or local")
 	}
@@ -81,6 +85,9 @@ func (s *service) RenewIngress(
 	ingressID ingressv1.IngressID,
 	body ingressv1.IngressRenewal,
 ) (ingressv1.IngressLease, error) {
+	if !process.Allowed(ctx, ingressID, body.IngressRunId, "") {
+		return ingressv1.IngressLease{}, process.Denied()
+	}
 	if ingressID != body.IngressId {
 		return ingressv1.IngressLease{}, pathMismatchError()
 	}
@@ -105,6 +112,9 @@ func (s *service) DrainIngress(
 	ingressID ingressv1.IngressID,
 	body ingressv1.IngressDrainRequest,
 ) (ingressv1.IngressLease, error) {
+	if !process.Allowed(ctx, ingressID, body.IngressRunId, "") {
+		return ingressv1.IngressLease{}, process.Denied()
+	}
 	if ingressID != body.IngressId {
 		return ingressv1.IngressLease{}, pathMismatchError()
 	}
@@ -127,6 +137,9 @@ func (s *service) ObserveServiceRecovery(
 	recoveryEpisodeID int64,
 	body ingressv1.ServiceRecoveryObservationRequest,
 ) (ingressv1.ServiceRecoveryObservation, error) {
+	if !process.Allowed(ctx, ingressID, body.IngressRunId, "") {
+		return ingressv1.ServiceRecoveryObservation{}, process.Denied()
+	}
 	if ingressID != body.IngressId {
 		return ingressv1.ServiceRecoveryObservation{}, pathMismatchError()
 	}

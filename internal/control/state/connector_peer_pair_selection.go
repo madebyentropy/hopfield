@@ -25,13 +25,13 @@ func readConnectorRunSelection(ctx context.Context, tx pgx.Tx, candidate string,
 			COALESCE(leg.connection_slot,-1),COALESCE(leg.publisher_connection_id,''),
 			COALESCE(leg.connection_assignment_revision,0),COALESCE(leg.relay_service_id,''),
 			COALESCE(leg.relay_id,''),COALESCE(leg.relay_run_id,''),COALESCE(leg.relay_lease_revision,0),
-			COALESCE(leg.connector_address,leg.relay_address,''),COALESCE(leg.connector_tls_server_name,leg.tls_server_name,'')
+			COALESCE(leg.connector_address,''),COALESCE(leg.connector_tls_server_name,'')
 		FROM candidate c JOIN control.service_runs r ON r.id=c.id AND r.run_number=c.run_number
 		LEFT JOIN LATERAL (
 			SELECT slot.*,endpoint.connector_address,endpoint.connector_tls_server_name FROM control.service_connection_slots slot
 			JOIN control.relay_leases l USING(relay_id,relay_run_id,relay_lease_revision,relay_service_id)
 			JOIN control.relay_services s ON s.relay_service_id=slot.relay_service_id
-			LEFT JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=l.relay_id AND endpoint.relay_run_id=l.relay_run_id
+			JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=l.relay_id AND endpoint.relay_run_id=l.relay_run_id
 			WHERE slot.service_run_id=r.id AND slot.service_id=r.service_id AND slot.run_number=r.run_number
 			  AND slot.state='ready' AND slot.session_open AND l.serving_until>$2 AND NOT l.draining
 			  AND s.enabled AND s.relay_address=slot.relay_address AND s.tls_server_name=slot.tls_server_name

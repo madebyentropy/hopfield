@@ -101,12 +101,20 @@ project records, feedback, and locks. Feedback content stays with the local
 publisher; control checks access and authorship. A cached credential is not
 proof of current permission.
 
-Deployments may enroll relay processes through a service-scoped authority.
-That authority verifies the machine identity and advertised endpoints; control
-registers the exact process run and issues its private-control credential.
-The process credential cannot enroll another process. Control owns relay-service
-certificate issuance, including a service's single-label wildcard when its
-process endpoints need one.
+External ingress and relay processes enroll directly with private control using
+keys restricted to one role, region, and ingress pool or relay service. Control
+trusts key holders to supply process facts within that scope; no cloud identity
+verifier is required. Enrollment issues an exact-registration, process-run
+credential without creating a serving lease. Ingress receives its port inventory
+before binding listeners and registering. Process credentials cannot enroll
+another process. Removing a key invalidates its issued credentials; serving is
+always bounded by current leases.
+
+`control/api/private/process` owns this enrollment authority and credential
+validation, consumed by the role APIs. It depends on their public wire contracts,
+not their HTTP handlers. `transport/controlauth` owns the shared HTTP bootstrap
+and in-memory credential, not process registration or lease loops. Control still
+owns relay-service certificates, including wildcard coverage for child endpoints.
 
 ## native and portable sdks
 

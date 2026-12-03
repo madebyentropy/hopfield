@@ -101,7 +101,7 @@ func testPublisherIdentityHTTPContract(t *testing.T, selection *trafficlimits.Se
 		t.Fatalf("scoped service read = %+v, %v", read, err)
 	}
 	for _, service := range []string{"http-a", "http-b"} {
-		_, err := d.RegisterRelay(t.Context(), controlstate.RelayRegistration{RelayServiceID: service, RelayID: service, RelayRunID: "run-" + service, ProtocolVersion: 1, RelayAddress: service + ".example.test:443", TLSServerName: service + ".example.test", InternalRelayAddress: service + ".internal:9443", InternalNetworks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}, ConnectionCapacity: 10, StreamCapacity: 100}, now, time.Hour)
+		_, err := d.RegisterRelay(t.Context(), controlstate.RelayRegistration{RelayServiceID: service, RelayID: service, RelayRunID: "run-" + service, ProtocolVersion: 1, RelayAddress: service + ".example.test:443", TLSServerName: service + ".example.test", ConnectorAddress: service + ".example.test:443", ConnectorTLSServerName: service + ".example.test", InternalRelayAddress: service + ".internal:9443", InternalNetworks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}, ConnectionCapacity: 10, StreamCapacity: 100}, now, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}

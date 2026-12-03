@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
+
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
@@ -48,5 +50,8 @@ func (s generatedServer) ReportIngressServiceObservations(w http.ResponseWriter,
 
 // IngestServiceObservations gives standalone the same lease checks as HTTP.
 func (s *service) IngestServiceObservations(ctx context.Context, lease controlstate.IngressLeaseIdentity, batch serviceaudit.Batch) (controlstate.ServiceObservationResult, error) {
+	if !process.Allowed(ctx, lease.IngressID, lease.IngressRunID, "") {
+		return controlstate.ServiceObservationResult{}, process.Denied()
+	}
 	return s.store.IngestIngressServiceObservations(ctx, lease, batch, s.now())
 }

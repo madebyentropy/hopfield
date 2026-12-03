@@ -10,9 +10,6 @@ import (
 // ValidateRelayConnectorEndpoint confines a process endpoint to the service's
 // exact hostname or one child label covered by its wildcard certificate.
 func ValidateRelayConnectorEndpoint(address, serverName, serviceName string) error {
-	if address == "" && serverName == "" {
-		return nil
-	}
 	host, port, err := net.SplitHostPort(address)
 	canonical, nameErr := CanonicalizeHostname(serverName)
 	if err != nil || nameErr != nil || canonical != serverName || host != serverName || len(address) > 256 {

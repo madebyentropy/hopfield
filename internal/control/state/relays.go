@@ -134,12 +134,7 @@ func (d *Database) RegisterRelay(
 	if err != nil {
 		return RelayLease{}, fmt.Errorf("controlstate: register relay: %w", err)
 	}
-	// save an effective endpoint even for legacy registrations so an idempotent
-	// retry cannot switch between service and process addresses within a run.
 	address, name := registration.ConnectorAddress, registration.ConnectorTLSServerName
-	if address == "" {
-		address, name = registration.RelayAddress, registration.TLSServerName
-	}
 	count, err := queries.RegisterRelayProcessEndpoint(ctx, controlstatedb.RegisterRelayProcessEndpointParams{
 		RelayID: registration.RelayID, RelayRunID: registration.RelayRunID,
 		ConnectorAddress: address, ConnectorTlsServerName: name,
@@ -418,13 +413,6 @@ func relayLease(row relayLeaseValues) (RelayLease, error) {
 		Draining: row.draining, DrainDeadline: drainDeadline, RegisteredAt: row.registeredAt.Time,
 		RenewedAt: row.renewedAt.Time, LeaseExpiresAt: row.leaseExpiresAt.Time, ServingUntil: row.servingUntil.Time,
 	}, nil
-}
-
-func relayConnectorEndpoint(address, name pgtype.Text, serviceAddress, serviceName string) (string, string) {
-	if address.Valid && name.Valid {
-		return address.String, name.String
-	}
-	return serviceAddress, serviceName
 }
 
 func (d *Database) requireOpen() error {

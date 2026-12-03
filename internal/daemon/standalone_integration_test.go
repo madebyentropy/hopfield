@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/naming"
@@ -160,7 +160,6 @@ func TestIntegrationSplitLifecycle(t *testing.T) {
 	controlConfig.DatabaseURL = databaseURL
 	controlConfig.ControlListen = controlAddress
 	controlConfig.PrivateControlListen = privateControlAddress
-	controlConfig.IngressControlCredential = testClusterSecret
 	controlConfig.ServerDomain = serverDomain
 	controlConfig.ManagedDomain = "tunnels.test"
 	controlConfig.ControlTLSCertificateFile = controlCertificate.certificateFile
@@ -178,7 +177,7 @@ func TestIntegrationSplitLifecycle(t *testing.T) {
 	ingressConfig := splitTestConfig(daemonconfig.RoleIngress, ingressSockets.metrics.Addr().String())
 	ingressConfig.ServicePortRanges = controlConfig.ServicePortRanges
 	ingressConfig.ControlHostname = controlHostname
-	ingressConfig.IngressControlCredential, ingressConfig.ForwardingCredential = testClusterSecret, relayslots.Forwarding
+	ingressConfig.EnrollmentCredential, ingressConfig.ForwardingCredential = relayservices.IngressCredential("local"), relayservices.Forwarding
 	ingressConfig.IngressID = "ingress-split"
 	ingressConfig.IngressListen = ingressSockets.ingress.Addr().String()
 	ingressSockets.ingress = combineIngressListeners(append([]net.Listener{ingressSockets.ingress}, serviceListeners...))
@@ -191,7 +190,9 @@ func TestIntegrationSplitLifecycle(t *testing.T) {
 		t, controlHostname, "relay-b", "relay-b-1",
 		relayBCertificate.certificateFile, relayBCertificate.privateKeyFile, owner,
 	)
-	controlConfig.RelaySlotsFile = relayslots.File(t, relayslots.New(relayAConfig.RelayServiceID, relayAConfig.RelayID, strings.Split(relayAConfig.RelayAddress, ":")[0], relayAConfig.RelayAddress, relayAConfig.InternalRelayAddress), relayslots.New(relayBConfig.RelayServiceID, relayBConfig.RelayID, strings.Split(relayBConfig.RelayAddress, ":")[0], relayBConfig.RelayAddress, relayBConfig.InternalRelayAddress))
+	controlConfig.ProcessEnrollmentFile = relayservices.File(t,
+		relayservices.New(relayAConfig.RelayServiceID, "local", strings.Split(relayAConfig.RelayAddress, ":")[0], relayAConfig.RelayAddress),
+		relayservices.New(relayBConfig.RelayServiceID, "local", strings.Split(relayBConfig.RelayAddress, ":")[0], relayBConfig.RelayAddress))
 	if err := controlConfig.Validate(); err != nil {
 		t.Fatal(err)
 	}

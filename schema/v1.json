@@ -3466,29 +3466,13 @@
           "uniqueItems": true,
           "description": "Stable public IPv6 addresses for the primary ingress pool; at most 16 distinct addresses."
         },
-        "ingress_control_credential": {
+        "process_enrollment_file": {
           "type": "string",
-          "description": "Credential ingress uses for its private control API."
+          "description": "Control's JSON enrollment keys scoped to a role, region, and ingress pool or relay service."
         },
-        "ingress_control_credential_previous": {
+        "enrollment_credential": {
           "type": "string",
-          "description": "Previous ingress control credential accepted by control during rotation."
-        },
-        "relay_slots_file": {
-          "type": "string",
-          "description": "Control's exact relay registrations or service-scoped enrollment authorities and their distinct credentials (JSON)."
-        },
-        "relay_slot_credential": {
-          "type": "string",
-          "description": "Credential for this relay's private control requests."
-        },
-        "relay_enrollment_url": {
-          "type": "string",
-          "description": "HTTPS endpoint of the deployment's process-identity and endpoint-verifying relay enrollment authority."
-        },
-        "relay_enrollment_credential": {
-          "type": "string",
-          "description": "Service-scoped credential accepted only by the relay enrollment authority."
+          "description": "Scoped key used to enroll this ingress or relay process directly with private control."
         },
         "forwarding_credential": {
           "type": "string",
@@ -3717,7 +3701,7 @@
         },
         "relay_connector_address": {
           "type": "string",
-          "description": "Exact process hostname and port for connector access; defaults to the relay service address."
+          "description": "Required exact process hostname and port for connector access."
         },
         "internal_relay_address": {
           "type": "string",

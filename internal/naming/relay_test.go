@@ -8,7 +8,7 @@ func TestRelayConnectorEndpointScope(t *testing.T) {
 		address, name string
 		valid         bool
 	}{
-		{"", "", true},
+		{"", "", false},
 		{"relay.example.test:443", "relay.example.test", true},
 		{"node-1.relay.example.test:443", "node-1.relay.example.test", true},
 		{"node-1.relay.example.test:8443", "node-1.relay.example.test", true},

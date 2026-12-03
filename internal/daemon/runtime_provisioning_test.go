@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
@@ -54,8 +54,7 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 					controlCertificate := ca.issueServer(t, cfg.ServerHostname(), owner)
 					cfg.ControlTLSCertificateFile, cfg.ControlTLSPrivateKeyFile = controlCertificate.certificateFile, controlCertificate.privateKeyFile
 					if role == daemonconfig.RoleControl {
-						cfg.IngressControlCredential = testClusterSecret
-						cfg.RelaySlotsFile = relayslots.File(t, relayslots.New("relay-a", "relay-1", "relay.example.test", "relay.example.test:443", "relay-a:9445"))
+						cfg.ProcessEnrollmentFile = relayservices.File(t, relayservices.New("relay-a", "local", "relay.example.test", "relay.example.test:443"))
 						listeners.privateControl = serviceRuntimeListener(t, owner)
 						cfg.PrivateControlListen = listeners.privateControl.Addr().String()
 					} else {

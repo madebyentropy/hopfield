@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
+
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming"
@@ -40,17 +42,10 @@ func newService(config DirectConfig) (*service, error) {
 }
 
 func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistration) (relayv1.RelayLease, error) {
-	if !allowedRun(ctx, body.RelayRunId) || !allowedRegistration(ctx, body) {
-		return relayv1.RelayLease{}, slotDenied()
+	if !process.AllowedRegistration(ctx, body) {
+		return relayv1.RelayLease{}, process.Denied()
 	}
-	if slot, scoped := ctx.Value(slotContext{}).(slot); scoped && (slot.ServiceID != body.RelayServiceId || slot.RelayID != body.RelayId ||
-		slot.Hostname != body.TlsServerName || slot.RelayAddress != body.RelayAddress || slot.InternalAddress != body.InternalRelayAddress ||
-		slot.ConnectorAddress != valueOrEmpty(body.ConnectorAddress) || slot.ConnectorTLSServerName != valueOrEmpty(body.ConnectorTlsServerName)) {
-		return relayv1.RelayLease{}, slotDenied()
-	}
-	if (body.ConnectorAddress == nil) != (body.ConnectorTlsServerName == nil) ||
-		body.ConnectorAddress != nil && *body.ConnectorAddress == "" ||
-		naming.ValidateRelayConnectorEndpoint(valueOrEmpty(body.ConnectorAddress), valueOrEmpty(body.ConnectorTlsServerName), body.TlsServerName) != nil {
+	if naming.ValidateRelayConnectorEndpoint(body.ConnectorAddress, body.ConnectorTlsServerName, body.TlsServerName) != nil {
 		return relayv1.RelayLease{}, serverhttp.NewProblemError(http.StatusBadRequest, "invalid_request", "relay connector endpoint is invalid")
 	}
 	if !region.ID(body.Region).Valid() {
@@ -93,7 +88,7 @@ func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistrat
 		PeerSigningPublicKey: publicKey,
 		ProtocolVersion:      protocolVersion, RelayAddress: body.RelayAddress, TLSServerName: body.TlsServerName,
 		InternalRelayAddress: body.InternalRelayAddress, InternalNetworks: internalNetworks,
-		ConnectorAddress: valueOrEmpty(body.ConnectorAddress), ConnectorTLSServerName: valueOrEmpty(body.ConnectorTlsServerName),
+		ConnectorAddress: body.ConnectorAddress, ConnectorTLSServerName: body.ConnectorTlsServerName,
 		ConnectionCapacity: connectionCapacity, StreamCapacity: streamCapacity,
 	}, s.now(), s.leaseDuration)
 	if err != nil {
@@ -102,20 +97,13 @@ func (s *service) RegisterRelay(ctx context.Context, body relayv1.RelayRegistrat
 	return relayLease(lease), nil
 }
 
-func valueOrEmpty(value *string) string {
-	if value == nil {
-		return ""
-	}
-	return *value
-}
-
 func (s *service) RenewRelay(
 	ctx context.Context,
 	relayID relayv1.RelayID,
 	body relayv1.RelayRenewal,
 ) (relayv1.RelayLease, error) {
-	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
-		return relayv1.RelayLease{}, slotDenied()
+	if !process.Allowed(ctx, body.RelayId, body.RelayRunId, body.RelayServiceId) {
+		return relayv1.RelayLease{}, process.Denied()
 	}
 	if relayID != body.RelayId {
 		return relayv1.RelayLease{}, relayPathMismatchError()
@@ -142,8 +130,8 @@ func (s *service) DrainRelay(
 	relayID relayv1.RelayID,
 	body relayv1.RelayDrainRequest,
 ) (relayv1.RelayLease, error) {
-	if !allowedSlot(ctx, body.RelayServiceId, body.RelayId) || !allowedRun(ctx, body.RelayRunId) {
-		return relayv1.RelayLease{}, slotDenied()
+	if !process.Allowed(ctx, body.RelayId, body.RelayRunId, body.RelayServiceId) {
+		return relayv1.RelayLease{}, process.Denied()
 	}
 	if relayID != body.RelayId {
 		return relayv1.RelayLease{}, relayPathMismatchError()
@@ -166,8 +154,8 @@ func (s *service) GetRelayTransportCertificate(
 	relayServiceID relayv1.RelayServiceID,
 	params relayv1.GetRelayTransportCertificateParams,
 ) (relayv1.RelayTransportCertificate, error) {
-	if !allowedSlot(ctx, relayServiceID, params.RelayId) || !allowedRun(ctx, params.RelayRunId) {
-		return relayv1.RelayTransportCertificate{}, slotDenied()
+	if !process.Allowed(ctx, params.RelayId, params.RelayRunId, relayServiceID) {
+		return relayv1.RelayTransportCertificate{}, process.Denied()
 	}
 	identity, ok := relayLeaseIdentity(relayServiceID, params.RelayId, params.RelayRunId, params.RelayLeaseRevision)
 	if !ok {
@@ -179,8 +167,8 @@ func (s *service) GetRelayTransportCertificate(
 	if err != nil {
 		return relayv1.RelayTransportCertificate{}, s.storeError(ctx, err)
 	}
-	if slot, scoped := ctx.Value(slotContext{}).(slot); scoped && (slot.Hostname != certificate.TLSServerName || slot.ServiceID != certificate.RelayServiceID) {
-		return relayv1.RelayTransportCertificate{}, slotDenied()
+	if !process.AllowedHostname(ctx, certificate.TLSServerName) || !process.Allowed(ctx, "", "", certificate.RelayServiceID) {
+		return relayv1.RelayTransportCertificate{}, process.Denied()
 	}
 	return relayv1.RelayTransportCertificate{
 		RelayServiceId: certificate.RelayServiceID, TlsServerName: certificate.TLSServerName,

@@ -124,6 +124,7 @@ func TestIntegrationPrivatePublisherRecoversCommittedLostResponses(t *testing.T)
 			t.Fatal(err)
 		}
 		if _, err := database.RegisterRelay(ctx, controlstate.RelayRegistration{RelayID: id, RelayServiceID: id, RelayRunID: run,
+			ConnectorAddress: id + ".example.test:443", ConnectorTLSServerName: id + ".example.test",
 			ProtocolVersion: 1, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test", InternalRelayAddress: "127.0.0.1:9443", ConnectionCapacity: 2, StreamCapacity: 4}, time.Now(), time.Minute); err != nil {
 			t.Fatal(err)
 		}

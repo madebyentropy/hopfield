@@ -12,6 +12,7 @@ func TestRelayRegistrationValidation(t *testing.T) {
 	valid := RelayRegistration{
 		RelayServiceID: "relay_service_a", RelayID: "relay_a", RelayRunID: "run_a", ProtocolVersion: 1,
 		RelayAddress: "relay.example:443", TLSServerName: "relay.example",
+		ConnectorAddress: "relay.example:443", ConnectorTLSServerName: "relay.example",
 		InternalRelayAddress: "relay.internal:9443",
 		InternalNetworks:     []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")},
 		ConnectionCapacity:   10, StreamCapacity: 100,
@@ -27,6 +28,7 @@ func TestRelayRegistrationValidation(t *testing.T) {
 		"large protocol":        func(value *RelayRegistration) { value.ProtocolVersion = math.MaxUint64 },
 		"zero connections":      func(value *RelayRegistration) { value.ConnectionCapacity = 0 },
 		"zero streams":          func(value *RelayRegistration) { value.StreamCapacity = 0 },
+		"missing endpoint":      func(value *RelayRegistration) { value.ConnectorAddress, value.ConnectorTLSServerName = "", "" },
 		"host bits": func(value *RelayRegistration) {
 			value.InternalNetworks = []netip.Prefix{netip.MustParsePrefix("10.0.0.1/24")}
 		},
@@ -49,6 +51,7 @@ func TestRelayStateMethodsRequireOpenDatabase(t *testing.T) {
 	registration := RelayRegistration{
 		RelayServiceID: "relay_service_a", RelayID: "relay_a", RelayRunID: "run_a", ProtocolVersion: 1,
 		RelayAddress: "relay.example:443", TLSServerName: "relay.example",
+		ConnectorAddress: "relay.example:443", ConnectorTLSServerName: "relay.example",
 		InternalRelayAddress: "relay.internal:9443", ConnectionCapacity: 10, StreamCapacity: 100,
 	}
 	identity := RelayLeaseIdentity{

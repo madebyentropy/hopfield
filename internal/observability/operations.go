@@ -86,6 +86,8 @@ func apiOperation(surface string) operationName {
 		return "tnl.private_ingress.request"
 	case "private_relay":
 		return "tnl.private_relay.request"
+	case "private_process":
+		return "tnl.private_process.request"
 	default:
 		return ""
 	}

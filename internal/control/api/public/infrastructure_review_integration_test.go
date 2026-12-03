@@ -10,12 +10,13 @@ import (
 
 	controlauthority "github.com/madebyentropy/tnl/internal/control/api/authority"
 	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlprocess "github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
-	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/testutil/controltest"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
@@ -70,12 +71,14 @@ func TestIntegrationPoolAndIngressCertificateHTTPReview(t *testing.T) {
 	if anonymous, err := api.CreateServiceWithResponse(ctx, &controlv1.CreateServiceParams{IdempotencyKey: "anonymous"}, body); err != nil || anonymous.StatusCode() != 401 {
 		t.Fatalf("anonymous pool configuration accepted: %+v %v", anonymous, err)
 	}
-	secret := strings.Repeat("x", 32)
-	secrets, err := serverhttp.NewBearerSecrets(secret, "")
+	if err := d.ConfigureIngressServicePorts(ctx, controlstate.PrimaryIngressPoolID, nil); err != nil {
+		t.Fatal(err)
+	}
+	processes, err := controlprocess.Parse(relayservices.Data(t, relayservices.New("relay-a", "local", "relay.example.test", "relay.example.test:443")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	connectionHandler, err := controlingress.NewHandler(controlingress.Config{Store: d, ClusterSecrets: secrets, LeaseDuration: time.Minute})
+	connectionHandler, err := controlingress.NewHandler(controlingress.Config{Store: d, Processes: processes, LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -85,13 +88,15 @@ func TestIntegrationPoolAndIngressCertificateHTTPReview(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodeAuth := func(_ context.Context, r *http.Request) error {
-		r.Header.Set("Authorization", "Bearer "+secret)
-		return nil
-	}
 	for _, id := range []string{"ingress-a", "ingress-b"} {
 		run, _ := opaqueid.New(opaqueid.IngressRunPrefix)
 		body := ingressv1.IngressRegistration{Region: "local", IngressId: id, IngressRunId: run, IngressPoolId: "ingress-a", ServicePortRanges: []ingressv1.ServicePortRange{}, ProtocolVersion: 1, ConnectionCapacity: 8}
+		enrolled := relayservices.EnrollIngress(t, processes, d, body)
+		body.ServicePortRanges = enrolled.ServicePortRanges
+		nodeAuth := func(_ context.Context, r *http.Request) error {
+			r.Header.Set("Authorization", "Bearer "+enrolled.Credential)
+			return nil
+		}
 		if unauthorized, err := nodeAPI.RegisterIngressWithResponse(ctx, body); err != nil || unauthorized.StatusCode() != http.StatusUnauthorized {
 			t.Fatal("unauthenticated ingress registration", err)
 		}

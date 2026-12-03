@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
@@ -20,7 +21,7 @@ import (
 
 const testRelayClusterSecret = "test-relay-cluster-secret-012345678901"
 
-func TestHandlerRequiresSlotCredential(t *testing.T) {
+func TestHandlerRequiresProcessCredential(t *testing.T) {
 	h := testRelayHandler(t, &relayStoreStub{}, time.Now(), nil)
 	tests := []struct {
 		name          string
@@ -73,6 +74,8 @@ func TestRegisterRelayAuthorizesAndConvertsRequest(t *testing.T) {
 		Region:         "fly:sjc",
 		RelayServiceId: "relay-service-1", RelayId: "relay-1", RelayRunId: "run-1", ProtocolVersion: 1,
 		RelayAddress: "relay.example.test:443", TlsServerName: "relay.example.test",
+		ConnectorAddress: "relay.example.test:443", ConnectorTlsServerName: "relay.example.test",
+		PeerSigningPublicKey: new("AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"),
 		InternalRelayAddress: "10.0.0.10:8443", InternalNetworks: []string{"10.0.0.0/24", "2001:db8::/64"},
 		ConnectionCapacity: 100, StreamCapacity: 1000,
 	}
@@ -247,27 +250,27 @@ func TestRelayStoreErrorsHaveStableProblems(t *testing.T) {
 
 func testRelayHandler(t *testing.T, store Store, now time.Time, report func(error)) http.Handler {
 	t.Helper()
-	slots, err := ParseSlots([]byte(`[{"service_id":"relay-service-1","relay_id":"relay-1","hostname":"relay.example.test","relay_address":"relay.example.test:443","internal_address":"10.0.0.10:8443","credential":"`+slotToken+`"}]`), testRelaySecrets(t))
+	services, err := process.Parse([]byte(`[{"role":"relay","service_id":"relay-service-1","region":"fly:sjc","hostname":"relay.example.test","relay_address":"relay.example.test:443","credential":"test-process-enrollment-credential-0123456789"}]`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	h, err := NewHandler(Config{
-		Store: store, Slots: slots, LeaseDuration: 30 * time.Second,
+		Store: store, Processes: services, LeaseDuration: 30 * time.Second,
 		Now: func() time.Time { return now }, Report: report,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
-}
-
-func testRelaySecrets(t *testing.T) serverhttp.BearerSecrets {
-	t.Helper()
-	secrets, err := serverhttp.NewBearerSecrets(testRelayClusterSecret, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return secrets
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer fixture-enrolled-process" {
+			// operation tests exercise the same trusted boundary as standalone.
+			// enrollment and HTTP credential isolation have separate tests.
+			w.Header().Set("Cache-Control", "no-store")
+			h.mux.ServeHTTP(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func serveRelayJSON(
@@ -283,7 +286,7 @@ func serveRelayJSON(
 	}
 	request := httptest.NewRequest(method, target, bytes.NewReader(encoded))
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+slotToken)
+	request.Header.Set("Authorization", "Bearer fixture-enrolled-process")
 	response := httptest.NewRecorder()
 	h.ServeHTTP(response, request)
 	return response

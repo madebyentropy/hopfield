@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
@@ -23,6 +24,9 @@ type publicServiceStore interface {
 }
 
 func (s *service) ClosedServiceRuns(ctx context.Context, id string, body ingressv1.ServiceRunClosureLookup) (ingressv1.ServiceRunClosures, error) {
+	if !process.Allowed(ctx, id, body.IngressRunId, "") {
+		return ingressv1.ServiceRunClosures{}, process.Denied()
+	}
 	result := ingressv1.ServiceRunClosures{Closed: []ingressv1.ServiceRunReference{}}
 	lease, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	if !ok || len(body.ServiceRuns) == 0 || len(body.ServiceRuns) > 128 {
@@ -64,6 +68,9 @@ func (s generatedServer) ClosedServiceRuns(w http.ResponseWriter, r *http.Reques
 }
 
 func (s *service) AdmitPublicServiceVisitor(ctx context.Context, id string, body ingressv1.PublicServiceVisitorClaim) (ingressv1.PublicServiceVisitorAdmission, error) {
+	if !process.Allowed(ctx, id, body.IngressRunId, body.IngressPoolId) {
+		return ingressv1.PublicServiceVisitorAdmission{}, process.Denied()
+	}
 	var result ingressv1.PublicServiceVisitorAdmission
 	lease, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	source, sourceOK := privateSource(body.ObservedSourceIp)
@@ -93,6 +100,9 @@ func (s *service) AdmitPublicServiceVisitor(ctx context.Context, id string, body
 }
 
 func (s *service) PublicServiceVisitorStatus(ctx context.Context, id string, body ingressv1.PublicServiceVisitorLookup) (ingressv1.PublicServiceVisitorStatus, error) {
+	if !process.Allowed(ctx, id, body.IngressRunId, "") {
+		return ingressv1.PublicServiceVisitorStatus{}, process.Denied()
+	}
 	var result ingressv1.PublicServiceVisitorStatus
 	lease, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	source, sourceOK := privateSource(body.ObservedSourceIp)
@@ -110,6 +120,9 @@ func (s *service) PublicServiceVisitorStatus(ctx context.Context, id string, bod
 }
 
 func (s *service) PromotePublicServiceVisitor(ctx context.Context, id string, body ingressv1.PublicServiceVisitorLookup) error {
+	if !process.Allowed(ctx, id, body.IngressRunId, "") {
+		return process.Denied()
+	}
 	lease, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	if !ok {
 		return serverhttp.NewProblemError(400, "invalid_request", "invalid public service lease")
@@ -118,6 +131,9 @@ func (s *service) PromotePublicServiceVisitor(ctx context.Context, id string, bo
 }
 
 func (s *service) ClosePublicServiceVisitor(ctx context.Context, id string, body ingressv1.PublicServiceVisitorLookup) error {
+	if !process.Allowed(ctx, id, body.IngressRunId, "") {
+		return process.Denied()
+	}
 	lease, ok := ingressLeaseIdentity(id, body.IngressRunId, body.IngressLeaseRevision)
 	if !ok {
 		return serverhttp.NewProblemError(400, "invalid_request", "invalid public service lease")

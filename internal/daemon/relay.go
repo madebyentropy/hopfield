@@ -50,8 +50,6 @@ type relayRuntime struct {
 type relayProcessSettings struct {
 	controlEndpoint      string
 	controlAddress       string
-	clusterSecret        string
-	enrollmentURL        string
 	enrollmentCredential string
 	relayServiceID       string
 	relayID              string
@@ -75,9 +73,8 @@ func relayProcessSettingsFrom(cfg daemonconfig.Config) relayProcessSettings {
 	tlsServerName, _, _ := net.SplitHostPort(cfg.RelayAddress)
 	return relayProcessSettings{
 		controlEndpoint: cfg.PrivateControlEndpoint(), controlAddress: cfg.PrivateControlAddress,
-		clusterSecret: cfg.RelaySlotCredential,
-		enrollmentURL: cfg.RelayEnrollmentURL, enrollmentCredential: cfg.RelayEnrollmentCredential,
-		relayServiceID: cfg.RelayServiceID, relayID: cfg.RelayID,
+		enrollmentCredential: cfg.EnrollmentCredential,
+		relayServiceID:       cfg.RelayServiceID, relayID: cfg.RelayID,
 		relayAddress: cfg.RelayAddress, tlsServerName: tlsServerName,
 		connectorAddress: cfg.RelayConnectorAddress,
 		internalListen:   cfg.InternalRelayListen,
@@ -162,15 +159,11 @@ func (d *daemon) startRelay(ctx context.Context, settings relayProcessSettings, 
 }
 
 func relayProcessControlClient(settings relayProcessSettings, base *http.Client) (relay.ControlClient, error) {
-	if settings.enrollmentURL == "" {
-		return newRelayControlClient(settings.controlEndpoint, settings.clusterSecret, base, settings.controlAddress)
-	}
 	control, err := newPrivateHTTPClient(base, settings.controlAddress)
 	if err != nil {
 		return nil, err
 	}
-	return relay.NewEnrollingHTTPControlClient(settings.controlEndpoint, control,
-		settings.enrollmentURL, settings.enrollmentCredential, base)
+	return relay.NewEnrollingHTTPControlClient(settings.controlEndpoint, control, settings.enrollmentCredential)
 }
 
 func listenRelayQUIC(address string, packet net.PacketConn, trust *tls.Config, config muxsession.QUICConfig, publisherConnectionLimit int64) (*muxsession.QUICListener, error) {
@@ -257,11 +250,7 @@ func (d *daemon) startRelayRuntime(
 		return nil, err
 	}
 	encodedKey := base64.RawURLEncoding.EncodeToString(publicKey)
-	var connectorAddress, connectorName *string
-	if runtimeConfig.connectorAddress != "" {
-		name, _, _ := net.SplitHostPort(runtimeConfig.connectorAddress)
-		connectorAddress, connectorName = &runtimeConfig.connectorAddress, &name
-	}
+	connectorName, _, _ := net.SplitHostPort(runtimeConfig.connectorAddress)
 	serviceRegistry := relay.NewServiceRegistry()
 	serviceRegistry.Instrument(runtimeConfig.metrics)
 	runtime.serviceRegistry = serviceRegistry
@@ -274,7 +263,7 @@ func (d *daemon) startRelayRuntime(
 			PeerSigningPublicKey: &encodedKey,
 			ProtocolVersion:      tunnelv1.Version, RelayAddress: runtimeConfig.relayAddress,
 			TlsServerName: runtimeConfig.tlsServerName, InternalRelayAddress: runtimeConfig.internalAddress,
-			ConnectorAddress: connectorAddress, ConnectorTlsServerName: connectorName,
+			ConnectorAddress: runtimeConfig.connectorAddress, ConnectorTlsServerName: connectorName,
 			InternalNetworks: []string{}, ConnectionCapacity: settings.publisherConnectionLimit,
 			StreamCapacity: settings.streamCapacity,
 		},
@@ -448,18 +437,6 @@ func relayLeaseMetricState(lease relayv1.RelayLease) string {
 		return "draining"
 	}
 	return "active"
-}
-
-func newRelayControlClient(endpoint, clusterSecret string, base *http.Client, dialAddress string) (relay.ControlClient, error) {
-	client, err := newServiceHTTPClient(base, clusterSecret, dialAddress)
-	if err != nil {
-		return nil, err
-	}
-	generated, err := relayv1.NewClientWithResponses(endpoint, relayv1.WithHTTPClient(observability.OwnedHTTPClient(client, "private_relay")))
-	if err != nil {
-		return nil, err
-	}
-	return relay.NewHTTPControlClient(generated)
 }
 
 type sessionAcceptFunc func(context.Context, muxsession.Session) error

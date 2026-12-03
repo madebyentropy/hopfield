@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/testutil"
@@ -78,7 +78,7 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 	relayAPort := unusedTCPAndUDPPortOn(t, "127.0.0.2")
 	relayBPort := unusedTCPAndUDPPortOn(t, "127.0.0.2")
 	internalA, internalB := unusedTCPAddressOn(t, "127.0.0.2"), unusedTCPAddressOn(t, "127.0.0.2")
-	slots := relayslots.File(t, relayslots.New("relay-a", "relay-a-binary", relayAHost, net.JoinHostPort(relayAHost, relayAPort), internalA), relayslots.New("relay-b", "relay-b-binary", relayBHost, net.JoinHostPort(relayBHost, relayBPort), internalB))
+	services := relayservices.File(t, relayservices.New("relay-a", "local", relayAHost, net.JoinHostPort(relayAHost, relayAPort)), relayservices.New("relay-b", "local", relayBHost, net.JoinHostPort(relayBHost, relayBPort)))
 	controlEnvironment := integrationBinaryEnvironment(map[string]string{
 		"SSL_CERT_FILE":                             trustFile,
 		"TNLD_ACCESS_TOKEN_LIFETIME":                "5m",
@@ -86,8 +86,7 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 		"TNLD_ACME_DIRECTORY_URL":                   pebble.directoryURL,
 		"TNLD_ACME_EMAIL":                           "integration@example.test",
 		"TNLD_ACME_PROFILE":                         "tlsserver",
-		"TNLD_INGRESS_CONTROL_CREDENTIAL":           testClusterSecret,
-		"TNLD_RELAY_SLOTS_FILE":                     slots,
+		"TNLD_PROCESS_ENROLLMENT_FILE":              services,
 		"TNLD_CONTROL_LISTEN":                       controlBackend,
 		"TNLD_PRIVATE_CONTROL_TLS_CERTIFICATE_FILE": controlCertificate.certificateFile,
 		"TNLD_PRIVATE_CONTROL_TLS_PRIVATE_KEY_FILE": controlCertificate.privateKeyFile,
@@ -119,8 +118,8 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 
 	ingressMetrics := unusedTCPAddress(t)
 	ingressEnvironment := integrationBinaryEnvironment(map[string]string{
-		"SSL_CERT_FILE":                   trustFile,
-		"TNLD_INGRESS_CONTROL_CREDENTIAL": testClusterSecret, "TNLD_FORWARDING_CREDENTIAL": relayslots.Forwarding,
+		"SSL_CERT_FILE":              trustFile,
+		"TNLD_ENROLLMENT_CREDENTIAL": relayservices.IngressCredential("local"), "TNLD_FORWARDING_CREDENTIAL": relayservices.Forwarding,
 		"TNLD_CONTROL_HOSTNAME":       controlHost,
 		"TNLD_CONTROL_RETRY_INTERVAL": "50ms",
 		"TNLD_DRAIN_TIMEOUT":          "3s",
@@ -133,10 +132,10 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 	ingress := owner.start(t, daemonconfig.RoleIngress, repositoryRoot, ingressEnvironment, tnldPath, "serve")
 	waitForIntegrationBinaryReady(t, ingress, ingressMetrics, databaseURL)
 
-	relayA, relayAMetrics := startIntegrationBinaryRelay(t, owner, repositoryRoot, tnldPath, trustFile,
+	relayA, relayAMetrics := startIntegrationBinaryRelay(t, owner, dependencies, repositoryRoot, tnldPath, trustFile,
 		controlHost, "relay-a", "relay-a-binary", relayAHost, relayAPort, internalA, relayACertificate)
 	waitForIntegrationBinaryReady(t, relayA, relayAMetrics, databaseURL)
-	relayB, relayBMetrics := startIntegrationBinaryRelay(t, owner, repositoryRoot, tnldPath, trustFile,
+	relayB, relayBMetrics := startIntegrationBinaryRelay(t, owner, dependencies, repositoryRoot, tnldPath, trustFile,
 		controlHost, "relay-b", "relay-b-binary", relayBHost, relayBPort, internalB, relayBCertificate)
 	waitForIntegrationBinaryReady(t, relayB, relayBMetrics, databaseURL)
 
@@ -156,6 +155,7 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 func startIntegrationBinaryRelay(
 	t *testing.T,
 	owner *binaryTopology,
+	dependencies *runtimeTopology,
 	repositoryRoot, tnldPath, trustFile, controlHost, serviceID, relayID, relayHost, relayPort, internalAddress string,
 	certificate integrationCertificate,
 ) (*integrationBinaryProcess, string) {
@@ -163,7 +163,8 @@ func startIntegrationBinaryRelay(
 	metricsAddress := unusedTCPAddress(t)
 	environment := integrationBinaryEnvironment(map[string]string{
 		"SSL_CERT_FILE":              trustFile,
-		"TNLD_RELAY_SLOT_CREDENTIAL": relayslots.Token(relayID), "TNLD_FORWARDING_CREDENTIAL": relayslots.Forwarding,
+		"TNLD_ENROLLMENT_CREDENTIAL": relayservices.Credential(serviceID), "TNLD_FORWARDING_CREDENTIAL": relayservices.Forwarding,
+		"TNLD_RELAY_CONNECTOR_ADDRESS":    net.JoinHostPort(relayHost, relayPort),
 		"TNLD_CONTROL_HOSTNAME":           controlHost,
 		"TNLD_CONTROL_RETRY_INTERVAL":     "50ms",
 		"TNLD_DRAIN_TIMEOUT":              "3s",

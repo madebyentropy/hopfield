@@ -118,13 +118,13 @@ WHERE id=sqlc.arg(id) AND retired_at IS NULL AND session_key_ciphertext IS NULL 
 -- name: ReadConnectorPeerObservationRelayBounds :many
 -- relay leases are current-state recheck deadlines, not pair renewals.
 SELECT slot.connection_slot,lease.serving_until,
-    COALESCE(endpoint.connector_address,relay.relay_address)::text AS relay_address,
-    COALESCE(endpoint.connector_tls_server_name,relay.tls_server_name)::text AS tls_server_name
+    endpoint.connector_address AS relay_address,
+    endpoint.connector_tls_server_name AS tls_server_name
 FROM control.service_connection_slots slot
 JOIN control.relay_leases lease ON lease.relay_id=slot.relay_id AND lease.relay_run_id=slot.relay_run_id
     AND lease.relay_lease_revision=slot.relay_lease_revision AND lease.relay_service_id=slot.relay_service_id
 JOIN control.relay_services relay ON relay.relay_service_id=lease.relay_service_id
-LEFT JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=lease.relay_id AND endpoint.relay_run_id=lease.relay_run_id
+JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=lease.relay_id AND endpoint.relay_run_id=lease.relay_run_id
 WHERE slot.service_run_id=sqlc.arg(service_run_id) AND slot.service_id=sqlc.arg(service_id)
     AND slot.state='ready' AND slot.session_open AND NOT lease.draining AND relay.enabled
     AND lease.serving_until>sqlc.arg(now)

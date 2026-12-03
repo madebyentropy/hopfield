@@ -10,7 +10,7 @@ import (
 )
 
 func TestExplicitSettingsRejectUnusedRolesFromEverySource(t *testing.T) {
-	base := []string{"--role=ingress", "--control-hostname=control.example.test", "--ingress-control-credential", testClusterSecret, "--forwarding-credential", testForwarding, "--ingress-id=ingress-1"}
+	base := []string{"--role=ingress", "--control-hostname=control.example.test", "--enrollment-credential", testClusterSecret, "--forwarding-credential", testForwarding, "--ingress-id=ingress-1"}
 	for _, flag := range []string{"relay-stream-capacity=10", "traffic-default-connections=1024", "ingress-lease-duration=30s", "service-certificate-workers=8"} {
 		if _, err := Parse(append(append([]string{}, base...), "--"+flag)); err == nil {
 			t.Fatal("accepted unused flag", flag)
@@ -64,14 +64,14 @@ func TestFlyMachineIdentityUsesExactMachineAndApp(t *testing.T) {
 	}
 }
 
-func TestSlotCredentialsOnlyAppearRedactedOnTheirRole(t *testing.T) {
+func TestEnrollmentCredentialsOnlyAppearRedactedOnTheirRole(t *testing.T) {
 	for name, owner := range map[string]Role{
-		"relay_slots_file": RoleControl, "relay_slot_credential": RoleRelay, "forwarding_credential": RoleIngress,
+		"process_enrollment_file": RoleControl, "enrollment_credential": RoleRelay, "forwarding_credential": RoleIngress,
 	} {
 		for _, role := range []Role{RoleControl, RoleRelay, RoleIngress, RoleStandalone} {
-			values := Inspect(Config{Role: role, RelaySlotsFile: "private", RelaySlotCredential: "private", ForwardingCredential: "private"}, nil)
+			values := Inspect(Config{Role: role, ProcessEnrollmentFile: "private", EnrollmentCredential: "private", ForwardingCredential: "private"}, nil)
 			v, found := values[name]
-			if found != (role == owner || name == "forwarding_credential" && role == RoleRelay) || found && v.Value != "[redacted]" {
+			if found != (role == owner || name == "forwarding_credential" && role == RoleRelay || name == "enrollment_credential" && role == RoleIngress) || found && v.Value != "[redacted]" {
 				t.Fatalf("incorrect role or redaction for %s on %s", name, role)
 			}
 		}
@@ -85,14 +85,14 @@ func TestSplitCredentialsRequiredAndDistinct(t *testing.T) {
 		change func(*Config)
 		reason failure.Reason
 	}{
-		{"missing inventory", RoleControl, func(c *Config) { c.RelaySlotsFile = "" }, failure.ServerConfigInvalid},
-		{"missing ingress credential", RoleControl, func(c *Config) { c.IngressControlCredential = "" }, failure.ServerClusterSecretInvalid},
-		{"missing slot credential", RoleRelay, func(c *Config) { c.RelaySlotCredential = "" }, failure.ServerClusterSecretInvalid},
+		{"missing inventory", RoleControl, func(c *Config) { c.ProcessEnrollmentFile = "" }, failure.ServerConfigInvalid},
+		{"missing ingress enrollment credential", RoleIngress, func(c *Config) { c.EnrollmentCredential = "" }, failure.ServerClusterSecretInvalid},
+		{"missing relay enrollment credential", RoleRelay, func(c *Config) { c.EnrollmentCredential = "" }, failure.ServerClusterSecretInvalid},
 		{"missing forwarding credential", RoleIngress, func(c *Config) { c.ForwardingCredential = "" }, failure.ServerClusterSecretInvalid},
-		{"shared forwarding and slot credential", RoleRelay, func(c *Config) { c.ForwardingCredential = c.RelaySlotCredential }, failure.ServerClusterSecretInvalid},
-		{"previous forwarding matches slot", RoleRelay, func(c *Config) { c.ForwardingCredentialPrevious = c.RelaySlotCredential }, failure.ServerClusterSecretInvalid},
-		{"shared forwarding and ingress credential", RoleIngress, func(c *Config) { c.ForwardingCredential = c.IngressControlCredential }, failure.ServerClusterSecretInvalid},
-		{"ingress control credential on relay", RoleRelay, func(c *Config) { c.IngressControlCredential = testClusterSecret }, failure.ServerClusterSecretInvalid},
+		{"shared forwarding and enrollment credential", RoleRelay, func(c *Config) { c.ForwardingCredential = c.EnrollmentCredential }, failure.ServerClusterSecretInvalid},
+		{"previous forwarding matches enrollment", RoleRelay, func(c *Config) { c.ForwardingCredentialPrevious = c.EnrollmentCredential }, failure.ServerClusterSecretInvalid},
+		{"shared forwarding and ingress enrollment credential", RoleIngress, func(c *Config) { c.ForwardingCredential = c.EnrollmentCredential }, failure.ServerClusterSecretInvalid},
+		{"worker enrollment credential on control", RoleControl, func(c *Config) { c.EnrollmentCredential = testClusterSecret }, failure.ServerClusterSecretInvalid},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := validCertificateConfig(t, tc.role)
@@ -103,7 +103,7 @@ func TestSplitCredentialsRequiredAndDistinct(t *testing.T) {
 				t.Fatalf("unexpected failure: %v", err)
 			}
 			message := failure.SafeMessage(err, failure.Unexpected)
-			for _, token := range []string{testSlot, testForwarding, testClusterSecret} {
+			for _, token := range []string{testEnrollment, testForwarding, testClusterSecret} {
 				if strings.Contains(message, token) {
 					t.Fatal("diagnostic included a credential")
 				}
@@ -114,23 +114,18 @@ func TestSplitCredentialsRequiredAndDistinct(t *testing.T) {
 
 func TestRelayEnrollmentConfiguration(t *testing.T) {
 	base := validCertificateConfig(t, RoleRelay)
-	base.RelaySlotCredential = ""
-	base.RelayEnrollmentURL = "https://enroll.example.test/relay-a"
-	base.RelayEnrollmentCredential = "private-service-enrollment-credential-abcdef0123456789"
+	base.EnrollmentCredential = "private-service-enrollment-credential-abcdef0123456789"
 	base.RelayConnectorAddress = "node-1.relay.example.test:443"
 	base.RelayAddress = "relay.example.test:443"
 	if err := base.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if value := Inspect(base, nil)["relay_enrollment_credential"]; value.Value != "[redacted]" {
+	if value := Inspect(base, nil)["enrollment_credential"]; value.Value != "[redacted]" {
 		t.Fatal("enrollment configuration exposed its credential")
 	}
 	for name, mutate := range map[string]func(*Config){
-		"two authentication paths":      func(c *Config) { c.RelaySlotCredential = testSlot },
-		"missing enrollment credential": func(c *Config) { c.RelayEnrollmentCredential = "" },
-		"shared forwarding credential":  func(c *Config) { c.RelayEnrollmentCredential = c.ForwardingCredential },
-		"plain HTTP authority":          func(c *Config) { c.RelayEnrollmentURL = "http://enroll.example.test" },
-		"URL password":                  func(c *Config) { c.RelayEnrollmentURL = "https://user:password@enroll.example.test" },
+		"missing enrollment credential": func(c *Config) { c.EnrollmentCredential = "" },
+		"shared forwarding credential":  func(c *Config) { c.EnrollmentCredential = c.ForwardingCredential },
 		"missing process endpoint":      func(c *Config) { c.RelayConnectorAddress = "" },
 		"other service endpoint":        func(c *Config) { c.RelayConnectorAddress = "node-1.other.example.test:443" },
 		"nested process endpoint":       func(c *Config) { c.RelayConnectorAddress = "deep.node-1.relay.example.test:443" },
@@ -144,7 +139,7 @@ func TestRelayEnrollmentConfiguration(t *testing.T) {
 		})
 	}
 	for _, role := range []Role{RoleControl, RoleIngress, RoleStandalone} {
-		for _, setting := range []string{"relay_connector_address", "relay_enrollment_url", "relay_enrollment_credential"} {
+		for _, setting := range []string{"relay_connector_address"} {
 			if SettingApplies(setting, role) {
 				t.Fatal("enrollment setting accepted by another role", setting, role)
 			}
@@ -153,7 +148,7 @@ func TestRelayEnrollmentConfiguration(t *testing.T) {
 }
 
 func TestPublisherConnectionStreamLimit(t *testing.T) {
-	base := []string{"--role=relay", "--control-hostname=control.example.test", "--relay-slot-credential", testSlot, "--forwarding-credential", testForwarding,
+	base := []string{"--role=relay", "--control-hostname=control.example.test", "--enrollment-credential", testEnrollment, "--relay-connector-address=relay.example.test:443", "--forwarding-credential", testForwarding,
 		"--relay-service-id=relay-a", "--relay-id=relay-a-1", "--relay-address=relay.example.test:443", "--internal-relay-address=relay.internal:9445"}
 	c, err := Parse(append(append([]string{}, base...), "--publisher-connection-stream-limit=123"))
 	if err != nil || c.PublisherConnectionStreamLimit != 123 || c.RelayQUICConfig().Config.MaxIncomingStreams != 123 {

@@ -212,9 +212,9 @@ func (d *Database) authorizeConnectorPeerPair(ctx context.Context, r ConnectorPe
 			var leaseRevision int64
 			var leaseUntil time.Time
 			err = tx.QueryRow(ctx, `SELECT lease.relay_service_id,lease.relay_id,lease.relay_run_id,lease.relay_lease_revision,
-		    COALESCE(endpoint.connector_address,service.relay_address),COALESCE(endpoint.connector_tls_server_name,service.tls_server_name),lease.lease_expires_at
+		    endpoint.connector_address,endpoint.connector_tls_server_name,lease.lease_expires_at
 		    FROM control.relay_leases lease JOIN control.relay_services service ON service.relay_service_id=lease.relay_service_id
-		    LEFT JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=lease.relay_id AND endpoint.relay_run_id=lease.relay_run_id
+		    JOIN control.relay_process_endpoints endpoint ON endpoint.relay_id=lease.relay_id AND endpoint.relay_run_id=lease.relay_run_id
 		    WHERE lease.relay_id=$1 AND lease.relay_run_id=$2 AND lease.relay_lease_revision=$3 AND lease.relay_service_id=$4
 		    AND lease.lease_expires_at>$5 AND NOT lease.draining AND service.enabled
 		    AND service.relay_address=$6 AND service.tls_server_name=$7

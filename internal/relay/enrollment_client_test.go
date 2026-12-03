@@ -9,15 +9,28 @@ import (
 	"sync/atomic"
 	"testing"
 
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	processv1 "github.com/madebyentropy/tnl/pkg/api/control/private/process/v1"
 	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
-func TestEnrollingClientSeparatesAuthorityAndProcessCredentials(t *testing.T) {
+func TestEnrollingClientSeparatesEnrollmentAndProcessCredentials(t *testing.T) {
 	const authorityCredential = "service-authority-private-0123456789"
 	const processCredential = "exact-process-private-01234567890123456789"
 	var enrollments, registrations atomic.Int32
 	var expected relayv1.RelayRegistration
 	control := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/internal/v1/processes/enroll" {
+			if r.Header.Get("Authorization") != "Bearer "+authorityCredential || r.Method != "POST" {
+				t.Error("control enrollment did not receive its enrollment credential")
+				w.WriteHeader(401)
+				return
+			}
+			enrollments.Add(1)
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(processv1.ProcessEnrollment{Credential: processCredential, ServicePortRanges: []ingressv1.ServicePortRange{}})
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+processCredential {
 			t.Error("control received another credential")
 			w.WriteHeader(401)
@@ -32,18 +45,7 @@ func TestEnrollingClientSeparatesAuthorityAndProcessCredentials(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(relayv1.RelayLease{})
 	}))
 	defer control.Close()
-	authority := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "Bearer "+authorityCredential || r.Method != "POST" {
-			t.Error("authority did not receive its own enrollment credential")
-			w.WriteHeader(401)
-			return
-		}
-		enrollments.Add(1)
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(relayv1.RelayEnrollment{Credential: processCredential})
-	}))
-	defer authority.Close()
-	client, err := NewEnrollingHTTPControlClient(control.URL, control.Client(), authority.URL, authorityCredential, authority.Client())
+	client, err := NewEnrollingHTTPControlClient(control.URL, control.Client(), authorityCredential)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -73,7 +75,7 @@ func TestEnrollingClientRejectsRedirectsAndUnboundedCredentials(t *testing.T) {
 				case "redirect":
 					http.Redirect(w, r, target.URL, http.StatusTemporaryRedirect)
 				case "oversized":
-					_, _ = w.Write([]byte(strings.Repeat("x", 16385)))
+					_, _ = w.Write([]byte(strings.Repeat("x", (2<<20)+1)))
 				case "empty":
 					_, _ = w.Write([]byte(`{"credential":""}`))
 				case "denied":
@@ -81,7 +83,7 @@ func TestEnrollingClientRejectsRedirectsAndUnboundedCredentials(t *testing.T) {
 				}
 			}))
 			defer authority.Close()
-			client, err := NewEnrollingHTTPControlClient(target.URL, target.Client(), authority.URL, "service-secret", authority.Client())
+			client, err := NewEnrollingHTTPControlClient(authority.URL, authority.Client(), "service-secret")
 			if err != nil {
 				t.Fatal(err)
 			}

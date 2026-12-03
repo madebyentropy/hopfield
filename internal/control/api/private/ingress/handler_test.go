@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	failureproblem "github.com/madebyentropy/tnl/internal/failure/problem"
 	"github.com/madebyentropy/tnl/internal/naming/tcpport"
@@ -305,23 +306,26 @@ func TestIngressStoreErrorsHaveStableProblems(t *testing.T) {
 
 func testIngressHandler(t *testing.T, store Store, now time.Time, report func(error)) http.Handler {
 	t.Helper()
+	processes, err := process.Parse([]byte(`[{"role":"ingress","region":"local","pool_id":"ingress-a","credential":"test-process-enrollment-credential-0123456789"}]`))
+	if err != nil {
+		t.Fatal(err)
+	}
 	h, err := NewHandler(Config{
-		Store: store, ClusterSecrets: testIngressSecrets(t), LeaseDuration: 30 * time.Second,
+		Store: store, Processes: processes, LeaseDuration: 30 * time.Second,
 		Now: func() time.Time { return now }, Report: report,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return h
-}
-
-func testIngressSecrets(t *testing.T) serverhttp.BearerSecrets {
-	t.Helper()
-	secrets, err := serverhttp.NewBearerSecrets(testIngressClusterSecret, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	return secrets
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") == "Bearer "+testIngressClusterSecret {
+			// trusted operation fixtures also cover standalone. actual HTTP
+			// process authentication is exercised by enrollment integration tests.
+			h.mux.ServeHTTP(w, r)
+			return
+		}
+		h.ServeHTTP(w, r)
+	})
 }
 
 func serveIngressJSON(

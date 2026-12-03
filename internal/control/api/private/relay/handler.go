@@ -9,8 +9,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
-	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
@@ -27,22 +27,22 @@ type Store interface {
 
 type Config struct {
 	Store         Store
-	Slots         Slots
+	Processes     process.Registry
 	LeaseDuration time.Duration
 	Now           func() time.Time
 	Report        func(error)
 }
 
 type handler struct {
-	service *service
-	slots   Slots
-	mux     *http.ServeMux
+	service   *service
+	processes process.Registry
+	mux       *http.ServeMux
 }
 
 // NewHandler constructs the private relay service.
 func NewHandler(config Config) (*handler, error) {
-	if len(config.Slots.entries)+len(config.Slots.enrollment) == 0 {
-		return nil, failure.Wrap("configure private relay API", failure.ServerConfigInvalid, errEmptySlots)
+	if !config.Processes.Valid() {
+		return nil, errors.New("private relay API requires process enrollment keys")
 	}
 	if config.LeaseDuration <= 0 {
 		return nil, errors.New("relayapi: relay lease duration must be positive")
@@ -54,7 +54,7 @@ func NewHandler(config Config) (*handler, error) {
 		return nil, err
 	}
 	h := &handler{
-		service: service, slots: config.Slots, mux: http.NewServeMux(),
+		service: service, processes: config.Processes, mux: http.NewServeMux(),
 	}
 	relayv1.HandlerWithOptions(generatedServer{handler: h}, relayv1.StdHTTPServerOptions{
 		BaseRouter: h.mux,
@@ -70,10 +70,10 @@ func NewHandler(config Config) (*handler, error) {
 
 func (h *handler) ServeHTTP(response http.ResponseWriter, request *http.Request) {
 	response.Header().Set("Cache-Control", "no-store")
-	authenticated, ok := h.slots.authenticate(request)
+	authenticated, ok := h.processes.AuthenticateProcess(request, "relay")
 	if !ok {
 		response.Header().Set("WWW-Authenticate", "Bearer")
-		serverhttp.WriteProblem(response, http.StatusUnauthorized, "unauthenticated", "a relay slot credential is required", "")
+		serverhttp.WriteProblem(response, http.StatusUnauthorized, "unauthenticated", "a relay process credential is required", "")
 		return
 	}
 	h.mux.ServeHTTP(response, authenticated)
@@ -221,10 +221,8 @@ func relayLease(lease controlstate.RelayLease) relayv1.RelayLease {
 		value := base64.RawURLEncoding.EncodeToString(lease.PeerSigningPublicKey)
 		result.PeerSigningPublicKey = &value
 	}
-	if lease.ConnectorAddress != "" {
-		result.ConnectorAddress = &lease.ConnectorAddress
-		result.ConnectorTlsServerName = &lease.ConnectorTLSServerName
-	}
+	result.ConnectorAddress = lease.ConnectorAddress
+	result.ConnectorTlsServerName = lease.ConnectorTLSServerName
 	if lease.ObservedAddress != nil {
 		value := lease.ObservedAddress.String()
 		result.ObservedAddress = &value

@@ -90,7 +90,7 @@ func exerciseWorkloadConnectorPeerPair(t *testing.T, d *controlstate.Database, j
 	for _, id := range []string{"workload-a", "workload-b"} {
 		process, _ := opaqueid.New(opaqueid.RelayRunPrefix)
 		seed := sha256.Sum256([]byte(process))
-		relay, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: id, RelayID: id, RelayRunID: process, ProtocolVersion: tunnelv1.Version, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test", InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 20, StreamCapacity: 20, PeerSigningPublicKey: ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)}, now, time.Hour)
+		relay, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: id, RelayID: id, RelayRunID: process, ProtocolVersion: tunnelv1.Version, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test", ConnectorAddress: id + ".example.test:443", ConnectorTLSServerName: id + ".example.test", InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 20, StreamCapacity: 20, PeerSigningPublicKey: ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)}, now, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}

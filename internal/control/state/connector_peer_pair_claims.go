@@ -174,7 +174,7 @@ func (d *Database) ClaimConnectorPeerPairLeg(ctx context.Context, lease RelayLea
 			return result, ErrConnectorPeerBindingStale
 		}
 	}
-	address, serverName := relayConnectorEndpoint(current.ConnectorAddress, current.ConnectorTlsServerName, current.RelayAddress, current.TlsServerName)
+	address, serverName := current.ConnectorAddress.String, current.ConnectorTlsServerName.String
 	if !slotCurrent || run.State != "ready" || delivered[proof.ConnectionSlot].RelayAddress != address || delivered[proof.ConnectionSlot].TLSServerName != serverName {
 		return result, ErrConnectorPeerBindingStale
 	}

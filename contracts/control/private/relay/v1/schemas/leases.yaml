@@ -11,6 +11,8 @@ schemas:
       - relay_address
       - tls_server_name
       - internal_relay_address
+      - connector_address
+      - connector_tls_server_name
       - internal_networks
       - connection_capacity
       - stream_capacity
@@ -41,7 +43,7 @@ schemas:
         type: string
         minLength: 1
         maxLength: 256
-        description: Exact process hostname and port for connector access. Supply with connector_tls_server_name; omit both to use the service address.
+        description: Exact process hostname and port for connector access.
       connector_tls_server_name:
         type: string
         minLength: 1
@@ -116,6 +118,8 @@ schemas:
       - relay_address
       - tls_server_name
       - internal_relay_address
+      - connector_address
+      - connector_tls_server_name
       - internal_networks
       - connection_capacity
       - stream_capacity

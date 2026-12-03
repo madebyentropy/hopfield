@@ -84,11 +84,8 @@ func serveRuntime(ctx context.Context, cfg daemonconfig.Config, options runtimeO
 	if options.acmeHTTPClient == nil || options.serviceHTTPClient == nil {
 		return errors.New("ACME and service HTTP clients are required")
 	}
-	clusterSecret, previous := cfg.IngressControlCredential, cfg.IngressControlCredentialPrevious
-	if cfg.Role == daemonconfig.RoleRelay {
-		clusterSecret, previous = cfg.ForwardingCredential, cfg.ForwardingCredentialPrevious
-	}
-	if cfg.Role == daemonconfig.RoleStandalone {
+	clusterSecret, previous := cfg.ForwardingCredential, cfg.ForwardingCredentialPrevious
+	if cfg.Role == daemonconfig.RoleStandalone || cfg.Role == daemonconfig.RoleControl {
 		random := make([]byte, 32)
 		if _, err := rand.Read(random); err != nil {
 			return fmt.Errorf("generate standalone cluster secret: %w", err)

@@ -8,20 +8,21 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	clientcontrol "github.com/madebyentropy/tnl/internal/client/control"
 	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlprocess "github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
-	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/testutil/controltest"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
+	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
@@ -115,9 +116,14 @@ func TestIntegrationServiceAuditBatchAPI(t *testing.T) {
 	post(server.Client(), endpoint, first.run.Token, body, 403)
 	post(server.Client(), endpoint, first.run.Token, map[string]any{"run_number": "1", "events": []map[string]any{{"actor_identity_id": actor}}}, 400)
 	post(server.Client(), endpoint, first.run.Token, map[string]any{"run_number": 1, "events": []serviceaudit.Observation{o}}, 400)
-	secret := strings.Repeat("a", 32)
-	secrets, _ := serverhttp.NewBearerSecrets(secret, "")
-	ingressHandler, err := controlingress.NewHandler(controlingress.Config{Store: d, ClusterSecrets: secrets, LeaseDuration: time.Minute})
+	if err := d.ConfigureIngressServicePorts(ctx, controlstate.PrimaryIngressPoolID, nil); err != nil {
+		t.Fatal(err)
+	}
+	processes, err := controlprocess.Parse(relayservices.Data(t, relayservices.New("relay-a", "local", "relay.example.test", "relay.example.test:443")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingressHandler, err := controlingress.NewHandler(controlingress.Config{Store: d, Processes: processes, LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,6 +137,10 @@ func TestIntegrationServiceAuditBatchAPI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	secret := relayservices.EnrollIngress(t, processes, d, ingressv1.IngressRegistration{
+		Region: "local", IngressId: lease.IngressID, IngressRunId: lease.IngressRunID, IngressPoolId: controlstate.PrimaryIngressPoolID,
+		ProtocolVersion: 1, ConnectionCapacity: 10, Https: true, ServicePortRanges: []ingressv1.ServicePortRange{},
+	}).Credential
 	o.EventID = serviceaudit.NewID()
 	o.EventType = "connection.open"
 	o.Outcome = "denied"

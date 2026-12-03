@@ -55,7 +55,8 @@ func TestConfigShowUsesFileAndRedactsCredentials(t *testing.T) {
 tnld:
   role: relay
   control_hostname: control.example.com
-  relay_slot_credential: 0123456789abcdef0123456789abcdef
+  enrollment_credential: 0123456789abcdef0123456789abcdef
+  relay_connector_address: relay.example.com:443
   forwarding_credential: abcdef0123456789abcdef0123456789
   relay_service_id: relay-a
   relay_id: relay-a-1
@@ -135,7 +136,7 @@ func TestRelayQUICFlyWildcardDiagnostic(t *testing.T) {
 	var output bytes.Buffer
 	err := run(t.Context(), []string{
 		"serve", "--role=relay", "--relay-quic-profile=fly",
-		"--control-hostname=control.example.com", "--relay-slot-credential=0123456789abcdef0123456789abcdef", "--forwarding-credential=abcdef0123456789abcdef0123456789",
+		"--control-hostname=control.example.com", "--enrollment-credential=0123456789abcdef0123456789abcdef", "--relay-connector-address=relay.example.com:443", "--forwarding-credential=abcdef0123456789abcdef0123456789",
 		"--relay-service-id=relay-a", "--relay-id=relay-a-1", "--relay-address=relay.example.com:443",
 		"--internal-relay-address=relay.internal:9445",
 	}, &output)
@@ -175,7 +176,8 @@ func TestRunConfigCheckIsSilentAndDoesNotStartServices(t *testing.T) {
 tnld:
   role: relay
   control_hostname: control.example.com
-  relay_slot_credential: 0123456789abcdef0123456789abcdef
+  enrollment_credential: 0123456789abcdef0123456789abcdef
+  relay_connector_address: relay.example.com:443
   forwarding_credential: abcdef0123456789abcdef0123456789
   relay_service_id: relay-test
   relay_id: relay-test
@@ -203,8 +205,9 @@ func TestResolveConfigFileRespectsEnvironmentAndFlags(t *testing.T) {
 	t.Setenv("TNLD_METRICS_LISTEN", "env:2")
 	base := daemonconfig.Config{
 		Role: daemonconfig.RoleRelay, MetricsListen: "env:2", RelayStreamCapacity: 99, ServiceCertificateWorkers: 4,
-		ControlHostname: "control.example.com", RelaySlotCredential: "0123456789abcdef0123456789abcdef", ForwardingCredential: "abcdef0123456789abcdef0123456789",
-		RelayServiceID: "relay-test", RelayID: "relay-test", RelayAddress: "relay.example.com:443",
+		ControlHostname: "control.example.com", EnrollmentCredential: "0123456789abcdef0123456789abcdef", ForwardingCredential: "abcdef0123456789abcdef0123456789",
+		RelayConnectorAddress: "relay.example.com:443",
+		RelayServiceID:        "relay-test", RelayID: "relay-test", RelayAddress: "relay.example.com:443",
 		InternalRelayAddress: "relay.internal:9443", RelayTCPListen: ":443", RelayUDPListen: ":443",
 		VisitorConnectionLimit: 1, PublisherConnectionLimit: 1, PublisherConnectionStreamLimit: 1,
 		ClientHelloConnectionLimit:       1024,
@@ -226,6 +229,9 @@ func TestParserRejectsRemovedServeFlags(t *testing.T) {
 	for _, flag := range []string{
 		"--state-dir", "--backup-url", "--relay-map-file", "--edge-url", "--worker-token",
 		"--reserved-route-name", "--tunnel-fallback-delay",
+		"--relay-slots-file", "--relay-slot-credential",
+		"--ingress-control-credential", "--ingress-control-credential-previous",
+		"--relay-services-file", "--relay-enrollment-url", "--relay-enrollment-credential",
 	} {
 		var flags tnldCLI
 		parser := parseServerForTest(&flags, new(bytes.Buffer))
@@ -257,8 +263,7 @@ tnld:
   server_domain: tnl.example.com
   control_proxy_provider: single-xff
   managed_domain: tunnels.example.com
-  ingress_control_credential: 0123456789abcdef0123456789abcdef
-  relay_slots_file: slots.json
+  process_enrollment_file: processes.json
   storage_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
   acme_email: operator@example.com
   acme_accept_terms: true

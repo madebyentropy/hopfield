@@ -59,6 +59,7 @@ func TestIntegrationPublisherWatchHTTPDuringSiblingStartup(t *testing.T) {
 		}
 		if _, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: name, RelayID: name,
 			RelayRunID: run, ProtocolVersion: 1, RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 128, StreamCapacity: 64}, time.Now(), time.Hour); err != nil {
 			t.Fatal(err)
 		}

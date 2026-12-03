@@ -21,6 +21,7 @@ func TestIntegrationAdministrationState(t *testing.T) {
 	registration := RelayRegistration{
 		RelayServiceID: "relay_service_a", RelayID: "relay_a", RelayRunID: "run_a", ProtocolVersion: 1,
 		RelayAddress: "relay-a.example:443", TLSServerName: "relay-a.example",
+		ConnectorAddress: "relay-a.example:443", ConnectorTLSServerName: "relay-a.example",
 		InternalRelayAddress: "relay-a.internal:9443", ConnectionCapacity: 10, StreamCapacity: 20,
 	}
 	lease, err := database.RegisterRelay(t.Context(), registration, now, time.Minute)
@@ -29,6 +30,7 @@ func TestIntegrationAdministrationState(t *testing.T) {
 	}
 	registration.RelayServiceID, registration.RelayID, registration.RelayRunID = "relay_service_b", "relay_b", "run_b"
 	registration.RelayAddress, registration.TLSServerName = "relay-b.example:443", "relay-b.example"
+	registration.ConnectorAddress, registration.ConnectorTLSServerName = registration.RelayAddress, registration.TLSServerName
 	registration.InternalRelayAddress = "relay-b.internal:9443"
 	if _, err := database.RegisterRelay(t.Context(), registration, now, time.Minute); err != nil {
 		t.Fatal(err)
@@ -64,6 +66,7 @@ func TestIntegrationAdministrationState(t *testing.T) {
 	repeated, err := database.RegisterRelay(t.Context(), RelayRegistration{
 		RelayServiceID: "relay_service_a", RelayID: "relay_a", RelayRunID: "run_a", ProtocolVersion: 1,
 		RelayAddress: "relay-a.example:443", TLSServerName: "relay-a.example",
+		ConnectorAddress: "relay-a.example:443", ConnectorTLSServerName: "relay-a.example",
 		InternalRelayAddress: "relay-a.internal:9443", ConnectionCapacity: 10, StreamCapacity: 20,
 	}, now.Add(3*time.Second), time.Minute)
 	if err != nil || !repeated.Draining || !repeated.LeaseExpiresAt.Equal(deadline) {

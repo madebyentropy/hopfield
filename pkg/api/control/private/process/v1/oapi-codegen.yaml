@@ -1,0 +1,10 @@
+package: processv1
+generate:
+  models: true
+  client: true
+  std-http-server: true
+output-options:
+  skip-prune: true
+import-mapping:
+  ingressv1.yaml: github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1
+  relayv1.yaml: github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1

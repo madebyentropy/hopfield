@@ -182,6 +182,7 @@ func registerCertificatePlanRelays(t *testing.T, database *Database, now time.Ti
 		if _, err := database.RegisterRelay(t.Context(), RelayRegistration{
 			RelayServiceID: name, RelayID: name, RelayRunID: name + "-run", ProtocolVersion: 1,
 			RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			InternalRelayAddress: name + ".internal:9445", ConnectionCapacity: 100, StreamCapacity: 100,
 		}, now, 48*time.Hour); err != nil {
 			t.Fatal(err)

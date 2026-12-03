@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
+
 	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
@@ -14,6 +16,10 @@ type portInventoryStore interface {
 }
 
 func (s generatedServer) GetIngressPoolPorts(w http.ResponseWriter, r *http.Request, pool string) {
+	if !process.Allowed(r.Context(), "", "", pool) {
+		s.handler.writeServiceError(w, r, process.Denied())
+		return
+	}
 	if !serverhttp.ValidIdentifiers(pool) {
 		serverhttp.WriteProblem(w, http.StatusBadRequest, "invalid_request", "Ingress pool identifier is invalid", "")
 		return

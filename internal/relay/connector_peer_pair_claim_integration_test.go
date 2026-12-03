@@ -16,8 +16,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
-
 	"github.com/jackc/pgx/v5"
 	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
 	controlpublic "github.com/madebyentropy/tnl/internal/control/api/public"
@@ -89,6 +87,7 @@ func TestIntegrationConnectorPeerPairRelayClaimHTTPDirect(t *testing.T) {
 		}
 		lease, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: id, RelayID: id, RelayRunID: runID,
 			PeerSigningPublicKey: public, ProtocolVersion: tunnelv1.Version, RelayAddress: id + ".example.test:443",
+			ConnectorAddress: id + ".example.test:443", ConnectorTLSServerName: id + ".example.test",
 			TLSServerName: id + ".example.test", InternalRelayAddress: id + ":8443", ConnectionCapacity: 20, StreamCapacity: 20}, now, time.Hour)
 		if err != nil {
 			t.Fatal(err)
@@ -194,11 +193,11 @@ func TestIntegrationConnectorPeerPairRelayClaimHTTPDirect(t *testing.T) {
 		}
 	}
 	checkDelivery(pair.PairId, pair.DeliveryId)
-	privateHandler, err := controlrelay.NewHandler(controlrelay.Config{Store: d, Slots: claimTestSlots(t, leases["peer-a"], leases["peer-b"]), LeaseDuration: time.Hour, Now: func() time.Time { return now }})
+	privateHandler, err := controlrelay.NewHandler(controlrelay.Config{Store: d, Processes: claimTestServices(t, leases["peer-a"], leases["peer-b"]), LeaseDuration: time.Hour, Now: func() time.Time { return now }})
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(privateHandler)
+	server := enrollClaimServer(t, httptest.NewTLSServer(privateHandler), leases["peer-a"], leases["peer-b"])
 	t.Cleanup(server.Close)
 
 	t.Run("process key registration through HTTP", func(t *testing.T) {
@@ -206,6 +205,7 @@ func TestIntegrationConnectorPeerPairRelayClaimHTTPDirect(t *testing.T) {
 			httpClient := claimClient(t, server, assigned.RelayID)
 			encoded := base64.RawURLEncoding.EncodeToString(keys[id].Public().(ed25519.PublicKey))
 			body := relayv1.RelayRegistration{Region: "local", RelayServiceId: id, RelayId: assigned.RelayID, RelayRunId: assigned.RelayRunID, PeerSigningPublicKey: &encoded,
+				ConnectorAddress: assigned.ConnectorAddress, ConnectorTlsServerName: assigned.ConnectorTLSServerName,
 				ProtocolVersion: int64(tunnelv1.Version), RelayAddress: assigned.RelayAddress, TlsServerName: assigned.TLSServerName, InternalRelayAddress: assigned.InternalRelayAddress, InternalNetworks: []string{}, ConnectionCapacity: 20, StreamCapacity: 20}
 			registered, err := httpClient.RegisterRelay(ctx, body)
 			if err != nil || registered.PeerSigningPublicKey == nil || *registered.PeerSigningPublicKey != encoded || registered.RelayLeaseRevision != int64(assigned.RelayLeaseRevision) {
@@ -256,7 +256,7 @@ func TestIntegrationConnectorPeerPairRelayClaimHTTPDirect(t *testing.T) {
 		return wireLease, proof, ed25519.Sign(keys[assigned.RelayServiceID], claimMessage)
 	}
 	lease0, proof0, signed0 := proofFor(pair, 0)
-	secret := relayslots.Token(lease0.RelayId)
+	secret := server.credentials[lease0.RelayId]
 	httpClient := claimClient(t, server, lease0.RelayId)
 	claimBody, err := relayv1.NewConnectorPeerPairLegClaimRequest(lease0, source, proof0, signed0)
 	if err != nil {

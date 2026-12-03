@@ -164,21 +164,15 @@ type RelayDrainRequest struct {
 	RelayServiceId     Identifier `json:"relay_service_id"`
 }
 
-// RelayEnrollment defines model for RelayEnrollment.
-type RelayEnrollment struct {
-	// Credential Opaque private-control credential scoped to one exact process registration. Keep private; it cannot enroll other processes.
-	Credential string `json:"credential"`
-}
-
 // RelayLease defines model for RelayLease.
 type RelayLease struct {
 	ConnectionCapacity int64 `json:"connection_capacity"`
 
 	// ConnectorAddress Exact process endpoint when advertised at registration.
-	ConnectorAddress *string `json:"connector_address,omitempty"`
+	ConnectorAddress string `json:"connector_address"`
 
 	// ConnectorTlsServerName TLS hostname for the exact process endpoint.
-	ConnectorTlsServerName *string    `json:"connector_tls_server_name,omitempty"`
+	ConnectorTlsServerName string     `json:"connector_tls_server_name"`
 	DrainDeadline          *time.Time `json:"drain_deadline,omitempty"`
 	Draining               bool       `json:"draining"`
 	InternalNetworks       []string   `json:"internal_networks"`
@@ -222,11 +216,11 @@ type RelayLeaseIdentity struct {
 type RelayRegistration struct {
 	ConnectionCapacity int64 `json:"connection_capacity"`
 
-	// ConnectorAddress Exact process hostname and port for connector access. Supply with connector_tls_server_name; omit both to use the service address.
-	ConnectorAddress *string `json:"connector_address,omitempty"`
+	// ConnectorAddress Exact process hostname and port for connector access.
+	ConnectorAddress string `json:"connector_address"`
 
 	// ConnectorTlsServerName TLS hostname of connector_address, covered by this relay service's transport certificate.
-	ConnectorTlsServerName *string    `json:"connector_tls_server_name,omitempty"`
+	ConnectorTlsServerName string     `json:"connector_tls_server_name"`
 	InternalNetworks       []string   `json:"internal_networks"`
 	InternalRelayAddress   Identifier `json:"internal_relay_address"`
 
@@ -334,9 +328,6 @@ type DisconnectServicePublisherConnectionJSONRequestBody = ServicePublisherConne
 
 // ReadyServicePublisherConnectionJSONRequestBody defines body for ReadyServicePublisherConnection for application/json ContentType.
 type ReadyServicePublisherConnectionJSONRequestBody = ServicePublisherConnectionTransition
-
-// EnrollRelayJSONRequestBody defines body for EnrollRelay for application/json ContentType.
-type EnrollRelayJSONRequestBody = RelayRegistration
 
 // RegisterRelayJSONRequestBody defines body for RegisterRelay for application/json ContentType.
 type RegisterRelayJSONRequestBody = RelayRegistration
@@ -473,24 +464,6 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /internal/v1/relay-services/{relay_service_id}/certificate (the `GetRelayTransportCertificate` operationId).
 	GetRelayTransportCertificate(ctx context.Context, relayServiceId RelayServiceID, params *GetRelayTransportCertificateParams, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// EnrollRelayWithBody Enroll and register one verified process run
-	//
-	// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-	//
-	// Takes any type of body and a specified content type.
-	//
-	// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-	EnrollRelayWithBody(ctx context.Context, relayServiceId RelayServiceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
-
-	// EnrollRelay Enroll and register one verified process run
-	//
-	// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-	//
-	// Takes a body of the `application/json` content type.
-	//
-	// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-	EnrollRelay(ctx context.Context, relayServiceId RelayServiceID, body EnrollRelayJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RegisterRelayWithBody Register one relay process run
 	//
@@ -668,44 +641,6 @@ func (c *Client) ReadyServicePublisherConnection(ctx context.Context, publisherC
 // Corresponds with GET /internal/v1/relay-services/{relay_service_id}/certificate (the `GetRelayTransportCertificate` operationId).
 func (c *Client) GetRelayTransportCertificate(ctx context.Context, relayServiceId RelayServiceID, params *GetRelayTransportCertificateParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetRelayTransportCertificateRequest(c.Server, relayServiceId, params)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// EnrollRelayWithBody Enroll and register one verified process run
-//
-// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-//
-// Takes any type of body and a specified content type.
-//
-// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-func (c *Client) EnrollRelayWithBody(ctx context.Context, relayServiceId RelayServiceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewEnrollRelayRequestWithBody(c.Server, relayServiceId, contentType, body)
-	if err != nil {
-		return nil, err
-	}
-	req = req.WithContext(ctx)
-	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
-		return nil, err
-	}
-	return c.Client.Do(req)
-}
-
-// EnrollRelay Enroll and register one verified process run
-//
-// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-//
-// Takes a body of the `application/json` content type.
-//
-// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-func (c *Client) EnrollRelay(ctx context.Context, relayServiceId RelayServiceID, body EnrollRelayJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
-	req, err := NewEnrollRelayRequest(c.Server, relayServiceId, body)
 	if err != nil {
 		return nil, err
 	}
@@ -1086,53 +1021,6 @@ func NewGetRelayTransportCertificateRequest(server string, relayServiceId RelayS
 	return req, nil
 }
 
-// NewEnrollRelayRequest calls the generic EnrollRelay builder with application/json body
-func NewEnrollRelayRequest(server string, relayServiceId RelayServiceID, body EnrollRelayJSONRequestBody) (*http.Request, error) {
-	var bodyReader io.Reader
-	buf, err := json.Marshal(body)
-	if err != nil {
-		return nil, err
-	}
-	bodyReader = bytes.NewReader(buf)
-	return NewEnrollRelayRequestWithBody(server, relayServiceId, "application/json", bodyReader)
-}
-
-// NewEnrollRelayRequestWithBody constructs an http.Request for the EnrollRelay method, with any body, and a specified content type
-func NewEnrollRelayRequestWithBody(server string, relayServiceId RelayServiceID, contentType string, body io.Reader) (*http.Request, error) {
-	var err error
-
-	var pathParam0 string
-
-	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "relay_service_id", relayServiceId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
-	if err != nil {
-		return nil, err
-	}
-
-	serverURL, err := url.Parse(server)
-	if err != nil {
-		return nil, err
-	}
-
-	operationPath := fmt.Sprintf("/internal/v1/relay-services/%s/enroll", pathParam0)
-	if operationPath[0] == '/' {
-		operationPath = "." + operationPath
-	}
-
-	queryURL, err := serverURL.Parse(operationPath)
-	if err != nil {
-		return nil, err
-	}
-
-	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
-	if err != nil {
-		return nil, err
-	}
-
-	req.Header.Add("Content-Type", contentType)
-
-	return req, nil
-}
-
 // NewRegisterRelayRequest calls the generic RegisterRelay builder with application/json body
 func NewRegisterRelayRequest(server string, body RegisterRelayJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1373,24 +1261,6 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /internal/v1/relay-services/{relay_service_id}/certificate (the `GetRelayTransportCertificate` operationId).
 	GetRelayTransportCertificateWithResponse(ctx context.Context, relayServiceId RelayServiceID, params *GetRelayTransportCertificateParams, reqEditors ...RequestEditorFn) (*GetRelayTransportCertificateResponse, error)
-
-	// EnrollRelayWithBodyWithResponse Enroll and register one verified process run
-	//
-	// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-	//
-	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-	EnrollRelayWithBodyWithResponse(ctx context.Context, relayServiceId RelayServiceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnrollRelayResponse, error)
-
-	// EnrollRelayWithResponse Enroll and register one verified process run
-	//
-	// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-	//
-	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-	//
-	// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-	EnrollRelayWithResponse(ctx context.Context, relayServiceId RelayServiceID, body EnrollRelayJSONRequestBody, reqEditors ...RequestEditorFn) (*EnrollRelayResponse, error)
 
 	// RegisterRelayWithBodyWithResponse Register one relay process run
 	//
@@ -1682,54 +1552,6 @@ func (r GetRelayTransportCertificateResponse) ContentType() string {
 	return ""
 }
 
-type EnrollRelayResponse struct {
-	Body         []byte
-	HTTPResponse *http.Response
-	// JSON200 the response for an HTTP 200 `application/json` response
-	JSON200 *RelayEnrollment
-	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
-	ApplicationproblemJSONDefault *Problem
-}
-
-// GetJSON200 returns the response for an HTTP 200 `application/json` response
-func (r EnrollRelayResponse) GetJSON200() *RelayEnrollment {
-	return r.JSON200
-}
-
-// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
-func (r EnrollRelayResponse) GetApplicationproblemJSONDefault() *Problem {
-	return r.ApplicationproblemJSONDefault
-}
-
-// GetBody returns the raw response body bytes
-func (r EnrollRelayResponse) GetBody() []byte {
-	return r.Body
-}
-
-// Status returns HTTPResponse.Status
-func (r EnrollRelayResponse) Status() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Status
-	}
-	return http.StatusText(0)
-}
-
-// StatusCode returns HTTPResponse.StatusCode
-func (r EnrollRelayResponse) StatusCode() int {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.StatusCode
-	}
-	return 0
-}
-
-// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
-func (r EnrollRelayResponse) ContentType() string {
-	if r.HTTPResponse != nil {
-		return r.HTTPResponse.Header.Get("Content-Type")
-	}
-	return ""
-}
-
 type RegisterRelayResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -1989,36 +1811,6 @@ func (c *ClientWithResponses) GetRelayTransportCertificateWithResponse(ctx conte
 		return nil, err
 	}
 	return ParseGetRelayTransportCertificateResponse(rsp)
-}
-
-// EnrollRelayWithBodyWithResponse Enroll and register one verified process run
-//
-// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-//
-// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-func (c *ClientWithResponses) EnrollRelayWithBodyWithResponse(ctx context.Context, relayServiceId RelayServiceID, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EnrollRelayResponse, error) {
-	rsp, err := c.EnrollRelayWithBody(ctx, relayServiceId, contentType, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEnrollRelayResponse(rsp)
-}
-
-// EnrollRelayWithResponse Enroll and register one verified process run
-//
-// Only a service-scoped enrollment authority may call this endpoint. The authority must verify process identity and advertised endpoint facts before submitting them. The returned credential authorizes only this exact registration and process run, never further enrollments.
-//
-// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
-//
-// Corresponds with POST /internal/v1/relay-services/{relay_service_id}/enroll (the `EnrollRelay` operationId).
-func (c *ClientWithResponses) EnrollRelayWithResponse(ctx context.Context, relayServiceId RelayServiceID, body EnrollRelayJSONRequestBody, reqEditors ...RequestEditorFn) (*EnrollRelayResponse, error) {
-	rsp, err := c.EnrollRelay(ctx, relayServiceId, body, reqEditors...)
-	if err != nil {
-		return nil, err
-	}
-	return ParseEnrollRelayResponse(rsp)
 }
 
 // RegisterRelayWithBodyWithResponse Register one relay process run
@@ -2286,39 +2078,6 @@ func ParseGetRelayTransportCertificateResponse(rsp *http.Response) (*GetRelayTra
 	return response, nil
 }
 
-// ParseEnrollRelayResponse parses an HTTP response from a EnrollRelayWithResponse call
-func ParseEnrollRelayResponse(rsp *http.Response) (*EnrollRelayResponse, error) {
-	bodyBytes, err := io.ReadAll(rsp.Body)
-	defer func() { _ = rsp.Body.Close() }()
-	if err != nil {
-		return nil, err
-	}
-
-	response := &EnrollRelayResponse{
-		Body:         bodyBytes,
-		HTTPResponse: rsp,
-	}
-
-	switch {
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
-		var dest RelayEnrollment
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.JSON200 = &dest
-
-	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
-		var dest Problem
-		if err := json.Unmarshal(bodyBytes, &dest); err != nil {
-			return nil, err
-		}
-		response.ApplicationproblemJSONDefault = &dest
-
-	}
-
-	return response, nil
-}
-
 // ParseRegisterRelayResponse parses an HTTP response from a RegisterRelayWithResponse call
 func ParseRegisterRelayResponse(rsp *http.Response) (*RegisterRelayResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -2435,9 +2194,6 @@ type ServerInterface interface {
 	// GetRelayTransportCertificate Retrieve the current relay transport certificate and private key
 	// (GET /internal/v1/relay-services/{relay_service_id}/certificate)
 	GetRelayTransportCertificate(w http.ResponseWriter, r *http.Request, relayServiceId RelayServiceID, params GetRelayTransportCertificateParams)
-	// EnrollRelay Enroll and register one verified process run
-	// (POST /internal/v1/relay-services/{relay_service_id}/enroll)
-	EnrollRelay(w http.ResponseWriter, r *http.Request, relayServiceId RelayServiceID)
 	// RegisterRelay Register one relay process run
 	// (POST /internal/v1/relays/register)
 	RegisterRelay(w http.ResponseWriter, r *http.Request)
@@ -2639,32 +2395,6 @@ func (siw *ServerInterfaceWrapper) GetRelayTransportCertificate(w http.ResponseW
 	handler.ServeHTTP(w, r)
 }
 
-// EnrollRelay operation middleware
-func (siw *ServerInterfaceWrapper) EnrollRelay(w http.ResponseWriter, r *http.Request) {
-
-	var err error
-	_ = err
-
-	// ------------- Path parameter "relay_service_id" -------------
-	var relayServiceId RelayServiceID
-
-	err = runtime.BindStyledParameterWithOptions("simple", "relay_service_id", r.PathValue("relay_service_id"), &relayServiceId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
-	if err != nil {
-		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "relay_service_id", Err: err})
-		return
-	}
-
-	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		siw.Handler.EnrollRelay(w, r, relayServiceId)
-	}))
-
-	for _, middleware := range siw.HandlerMiddlewares {
-		handler = middleware(handler)
-	}
-
-	handler.ServeHTTP(w, r)
-}
-
 // RegisterRelay operation middleware
 func (siw *ServerInterfaceWrapper) RegisterRelay(w http.ResponseWriter, r *http.Request) {
 
@@ -2851,7 +2581,6 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
-	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/v1/relay-services/{relay_service_id}/enroll", wrapper.EnrollRelay)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/v1/connector-peer-pairs/{pair_id}/legs/{connection_slot}/claim", wrapper.ClaimConnectorPeerPairLeg)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/v1/private-publisher-connections/{publisher_connection_id}/claim", wrapper.ClaimServicePublisherConnection)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/internal/v1/private-publisher-connections/{publisher_connection_id}/ready", wrapper.ReadyServicePublisherConnection)

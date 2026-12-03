@@ -1,0 +1,21 @@
+paths:
+  /internal/v1/processes/enroll:
+    post:
+      operationId: enrollProcess
+      summary: Enroll one ingress or relay process run
+      description: Authenticate with a scoped enrollment key. Control issues a credential for the exact role and registration without registering a serving lease. Ingress submits an empty service_port_ranges array and receives its pool's current inventory to bind before registration. Process credentials cannot enroll processes. Removing the configured key invalidates its issued credentials; replace affected processes when rotating keys.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../openapi.yaml#/components/schemas/ProcessEnrollmentRequest"
+      responses:
+        "200":
+          description: Exact-process credential issued; serving still requires registration and a current lease
+          content:
+            application/json:
+              schema:
+                $ref: "../openapi.yaml#/components/schemas/ProcessEnrollment"
+        default:
+          $ref: "../openapi.yaml#/components/responses/Problem"

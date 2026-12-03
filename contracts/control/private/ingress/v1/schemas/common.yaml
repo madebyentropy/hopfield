@@ -2,7 +2,7 @@ securitySchemes:
   ingressControlAuth:
     type: http
     scheme: bearer
-    bearerFormat: tnl ingress control credential
+    bearerFormat: tnl ingress process credential
 parameters:
   IngressID:
     name: ingress_id
