@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -126,5 +128,72 @@ func TestIngressHTTPRedirectBindFailurePreservesCauseAndClassification(t *testin
 	_, definition, _ := failure.Describe(err)
 	if strings.Contains(definition.Message, "private") || definition.Retry != failure.RetryLater {
 		t.Fatalf("bind classification = %+v", definition)
+	}
+}
+
+type redirectShutdownListener struct {
+	net.Listener
+	accepting    chan struct{}
+	release      chan struct{}
+	acceptOnce   sync.Once
+	releaseOnce  sync.Once
+	closes       atomic.Int64
+	closeFailure error
+}
+
+func (listener *redirectShutdownListener) Accept() (net.Conn, error) {
+	listener.acceptOnce.Do(func() { close(listener.accepting) })
+	connection, err := listener.Listener.Accept()
+	if err != nil {
+		// keep net/http's listener registered until Shutdown closes it too.
+		<-listener.release
+	}
+	return connection, err
+}
+
+func (listener *redirectShutdownListener) Close() error {
+	if listener.closes.Add(1) > 1 {
+		listener.releaseOnce.Do(func() { close(listener.release) })
+		return errors.Join(listener.Listener.Close(), listener.closeFailure)
+	}
+	return listener.Listener.Close()
+}
+
+func TestIngressHTTPRedirectShutdownAcceptsItsAlreadyClosedListener(t *testing.T) {
+	for _, test := range []struct {
+		name  string
+		cause error
+	}{{name: "already_closed"}, {name: "independent_failure", cause: errors.New("independent listener close failure")}} {
+		t.Run(test.name, func(t *testing.T) {
+			socket, err := net.Listen("tcp", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			listener := &redirectShutdownListener{
+				Listener: socket, accepting: make(chan struct{}), release: make(chan struct{}),
+				closeFailure: test.cause,
+			}
+			d := &daemon{ctx: t.Context(), componentDone: make(chan error, 1)}
+			t.Cleanup(func() {
+				listener.releaseOnce.Do(func() { close(listener.release) })
+				_ = socket.Close()
+				_ = d.shutdown(time.Second)
+			})
+			if err := d.startIngressHTTP(t.Context(), "", listener, 1); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-listener.accepting:
+			case <-time.After(time.Second):
+				t.Fatal("redirect server did not accept")
+			}
+			err = d.shutdown(time.Second)
+			if test.cause == nil && err != nil || test.cause != nil && !errors.Is(err, test.cause) {
+				t.Fatalf("shutdown error = %v; want %v", err, test.cause)
+			}
+			if listener.closes.Load() < 2 {
+				t.Fatal("shutdown did not exercise the already-closed listener")
+			}
+		})
 	}
 }

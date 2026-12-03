@@ -132,7 +132,9 @@ func (d *daemon) shutdown(timeout time.Duration) error {
 	cleanupCtx, cancelCleanup := context.WithTimeout(context.WithoutCancel(owner), 6*time.Second)
 	defer cancelCleanup()
 	if d.redirectServer != nil {
-		if err := d.redirectServer.Shutdown(cleanupCtx); err != nil {
+		err := d.redirectServer.Shutdown(cleanupCtx)
+		// the redirect listener was already closed to stop plaintext accepts.
+		if err != nil && !failure.Only(err, net.ErrClosed) {
 			result = errors.Join(result, fmt.Errorf("shut down HTTP redirects: %w", errors.Join(err, d.redirectServer.Close())))
 		}
 	}
