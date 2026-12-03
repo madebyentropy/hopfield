@@ -10,20 +10,6 @@ import (
 	"github.com/madebyentropy/tnl/internal/failure"
 )
 
-// ApplyIngressPool applies the same configuration as startup without starting
-// listeners or workers.
-func ApplyIngressPool(ctx context.Context, cfg daemonconfig.Config) error {
-	if !cfg.Role.RunsControl() {
-		return errors.New("ingress-pool apply requires control or standalone configuration")
-	}
-	database, err := openControlState(ctx, cfg)
-	if err != nil {
-		return err
-	}
-	defer database.Close()
-	return configureIngressPool(ctx, database, cfg)
-}
-
 // configureIngressPool reconciles configured addresses and port inventory before
 // starting workers or listeners. replicas must use the same configuration.
 func configureIngressPool(ctx context.Context, database *controlstate.Database, cfg daemonconfig.Config) error {

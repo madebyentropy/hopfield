@@ -81,8 +81,8 @@ type serveOptions struct {
 	Values     daemonconfig.Config `embed:""`
 }
 type tnldCLI struct {
-	Serve, Show, Apply serveOptions
-	Ready              struct {
+	Serve, Show serveOptions
+	Ready       struct {
 		Port int `name:"port" default:"9090" help:"Local metrics port serving /ready on IPv4 loopback."`
 	}
 	Check struct {
@@ -115,7 +115,6 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		return cmd
 	}
 	configGroup := group("config", "Inspect process configuration.")
-	pool := group("ingress-pool", "Manage durable ingress addresses and port allocation policy.")
 	add(root, "ready", "Check whether the local server is ready to serve traffic.", &flags.Ready, failure.ServerNotReady, func(cmd *cobra.Command) error {
 		return checkReady(cmd.Context(), flags.Ready.Port)
 	})
@@ -161,24 +160,6 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(daemonconfig.Inspect(cfg, sources))
-	})
-	apply := add(pool, "apply", "Apply the configured primary pool addresses and ports without starting services.", &flags.Apply, failure.ServerConfigInvalid, func(cmd *cobra.Command) error {
-		cfg, err := resolveServeCommand(flags.Apply.ConfigPath, daemonconfig.Config(flags.Apply.Values), cmd)
-		if err != nil {
-			return err
-		}
-		return daemon.ApplyIngressPool(cmd.Context(), cfg)
-	})
-	apply.Deprecated = "since unreleased; update configuration and restart tnld instead."
-	apply.SetErr(os.Stderr)
-	// cobra prints command deprecations through its output writer. this command
-	// has no result output; keep its warning off stdout.
-	apply.SetOut(os.Stderr)
-	apply.SetHelpFunc(func(cmd *cobra.Command, args []string) {
-		output := cmd.OutOrStdout()
-		cmd.SetOut(stdout)
-		defer cmd.SetOut(output)
-		root.HelpFunc()(cmd, args)
 	})
 	add(root, "version", "Print release version information.", nil, failure.ServerOutputUnavailable, func(cmd *cobra.Command) error {
 		_, err := fmt.Fprintln(stdout, buildinfo.Line("tnld"))

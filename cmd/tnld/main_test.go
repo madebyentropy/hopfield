@@ -12,7 +12,6 @@ import (
 	"github.com/madebyentropy/tnl/internal/buildinfo"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/failure"
-	"github.com/spf13/cobra"
 )
 
 func TestRunVersion(t *testing.T) {
@@ -25,54 +24,28 @@ func TestRunVersion(t *testing.T) {
 	}
 }
 
-func TestIngressPoolApplyRemainsAvailableWithDeprecation(t *testing.T) {
+func TestIngressPoolCommandsAreRemoved(t *testing.T) {
+	for _, args := range [][]string{{"ingress-pool"}, {"ingress-pool", "apply"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var output bytes.Buffer
+			err := run(t.Context(), args, &output)
+			typed, ok := failure.Of(err)
+			if !ok || typed.Reason() != failure.ServerCommandInvalid || output.Len() != 0 {
+				t.Fatalf("removed command: err=%v stdout=%q", err, output.String())
+			}
+		})
+	}
 	var flags tnldCLI
-	var output, warnings bytes.Buffer
-	root := newServerCommand(&flags, &output)
-	apply, _, err := root.Find([]string{"ingress-pool", "apply"})
-	if err != nil || apply.Name() != "apply" {
-		t.Fatal("compatibility command missing", err)
+	for _, cmd := range newServerCommand(&flags, new(bytes.Buffer)).Commands() {
+		if cmd.Name() == "ingress-pool" {
+			t.Fatal("removed command group remains registered")
+		}
 	}
-	if !strings.Contains(apply.Deprecated, "unreleased") || !strings.Contains(apply.Deprecated, "restart tnld") {
-		t.Fatal("command deprecation lacks its version or replacement", apply.Deprecated)
-	}
-	apply.SetErr(&warnings)
-	apply.SetOut(&warnings)
-	called := false
-	apply.RunE = func(_ *cobra.Command, _ []string) error {
-		called = true
-		return nil
-	}
-	root.SetArgs([]string{"ingress-pool", "apply", "--config", "tnl.yml"})
-	if _, err := root.ExecuteContextC(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	wantPath, err := filepath.Abs("tnl.yml")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !called || flags.Apply.ConfigPath != wantPath || output.Len() != 0 ||
-		!strings.Contains(warnings.String(), apply.Deprecated) {
-		t.Fatalf("compatibility command: called=%t config=%q stdout=%q stderr=%q", called, flags.Apply.ConfigPath, output.String(), warnings.String())
-	}
-}
-
-func TestDeprecatedIngressPoolHelpKeepsOutputStreams(t *testing.T) {
-	var flags tnldCLI
-	var output, warnings bytes.Buffer
-	root := newServerCommand(&flags, &output)
-	apply, _, err := root.Find([]string{"ingress-pool", "apply"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	apply.SetOut(&warnings)
-	root.SetArgs([]string{"ingress-pool", "apply", "--help"})
-	if _, err := root.ExecuteContextC(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(output.String(), "Usage:") || strings.Contains(output.String(), "is deprecated") ||
-		!strings.Contains(warnings.String(), apply.Deprecated) || strings.Contains(warnings.String(), "Usage:") {
-		t.Fatalf("deprecated help: stdout=%q stderr=%q", output.String(), warnings.String())
+	// cobra handles --help before rejecting extra arguments at the runnable root.
+	var help bytes.Buffer
+	if err := run(t.Context(), []string{"ingress-pool", "apply", "--help"}, &help); err != nil ||
+		!strings.Contains(help.String(), "tnld [command]") || strings.Contains(help.String(), "tnld ingress-pool") {
+		t.Fatalf("removed command resolved to command-specific help: %v", err)
 	}
 }
 

@@ -135,11 +135,6 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 					t.Fatal("restart fixture did not change the configured ports")
 				}
 				stopIntegrationProcess(t, process)
-				if err := ApplyIngressPool(t.Context(), changed); err != nil {
-					t.Fatal("compatibility apply failed", err)
-				}
-				assertPool(state, changed.IngressIPv4Addresses, changed.IngressIPv6Addresses)
-				assertPorts(changed)
 				if test.name == "dual-stack" {
 					assertRejected := func(rejected daemonconfig.Config) {
 						t.Helper()
