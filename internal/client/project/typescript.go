@@ -348,6 +348,7 @@ var typeScriptKeyMappings = map[string]string{
 	"reusable_workflow":         "reusableWorkflow",
 	"require_post_quantum":      "requirePostQuantum",
 	"publisher_alias_parent":    "publisherAliasParent",
+	"preferred_regions":         "preferredRegions",
 	"certificate_scope":         "certificateScope",
 }
 

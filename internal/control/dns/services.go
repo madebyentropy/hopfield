@@ -7,6 +7,7 @@ import (
 	"time"
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 	"github.com/madebyentropy/tnl/internal/observability"
 )
 
@@ -109,12 +110,8 @@ func (w *Worker) ingressAddresses(ctx context.Context, id string) ([]string, []s
 	ipv4, ipv6 := append([]string(nil), w.config.IngressIPv4Addresses...), append([]string(nil), w.config.IngressIPv6Addresses...)
 	if pool.State == controlstate.IngressPoolEnabled || pool.State == controlstate.IngressPoolDraining {
 		ipv4, ipv6 = nil, nil
-		if pool.IPv4Address.IsValid() {
-			ipv4 = []string{pool.IPv4Address.String()}
-		}
-		if pool.IPv6Address.IsValid() {
-			ipv6 = []string{pool.IPv6Address.String()}
-		}
+		ipv4 = ingresspool.AddressStrings(pool.IPv4Addresses)
+		ipv6 = ingresspool.AddressStrings(pool.IPv6Addresses)
 	} else if pool.State == controlstate.IngressPoolDisabled && id != controlstate.PrimaryIngressPoolID {
 		return nil, nil, false, nil
 	} else if pool.State != controlstate.IngressPoolDisabled {

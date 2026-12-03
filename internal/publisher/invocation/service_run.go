@@ -125,7 +125,7 @@ func (a *ProjectRuntime) ServiceConfiguration(ctx context.Context, service publi
 	base := publisherservice.RunConfig{Telemetry: a.Telemetry, Framework: framework, Control: native, State: profile, Access: native.Access,
 		PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
 		ServiceID: saved.Id, Target: plan.Target, Metadata: publisheridentity.ServiceMetadata(saved), InspectionMode: policy.Mode,
-		ProjectRoot: project.Root, ProjectService: service.Name}
+		ProjectRoot: project.Root, ProjectService: service.Name, PreferredRegions: slices.Clone(project.Config.PreferredRegions)}
 	base.ShutdownContext = a.manager.PublicationShutdownContext(service.RegistrationID)
 	if saved.Protocol == controlv1.ServiceProtocolHTTP {
 		base.ResolveHTTPTarget = func(request *http.Request) (string, string, error) {

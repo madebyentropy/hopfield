@@ -9,6 +9,7 @@ import (
 
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/workerloop"
 )
@@ -94,7 +95,7 @@ func (w *Worker) advancePublisherAliasWildcard(ctx context.Context, work control
 	if work.Removing && work.ZoneID == "" {
 		return nil, controlstate.PublisherAliasWildcardRemoved, nil
 	}
-	if !work.Removing && (!work.PoolUsable || work.IPv4 == nil && work.IPv6 == nil) {
+	if !work.Removing && (!work.PoolUsable || len(work.IPv4Addresses)+len(work.IPv6Addresses) == 0) {
 		return nil, withdrawn, nil
 	}
 	record := AddressRecord{CanonicalHostname: work.Parent, Owner: wildcardOwner(work), ZoneDomain: work.Domain, TeamID: work.TeamID, DomainID: work.DomainID, AuthorityReference: work.AuthorityReference}
@@ -117,12 +118,8 @@ func (w *Worker) advancePublisherAliasWildcard(ctx context.Context, work control
 	if err := w.store.PinPublisherAliasWildcardZone(ctx, work, record.ZoneID, w.now()); err != nil {
 		return nil, inconclusive, err
 	}
-	if work.IPv4 != nil {
-		record.IngressIPv4Addresses = []string{work.IPv4.String()}
-	}
-	if work.IPv6 != nil {
-		record.IngressIPv6Addresses = []string{work.IPv6.String()}
-	}
+	record.IngressIPv4Addresses = ingresspool.AddressStrings(work.IPv4Addresses)
+	record.IngressIPv6Addresses = ingresspool.AddressStrings(work.IPv6Addresses)
 	result, err := w.provider.ReconcilePublisherAliasWildcard(ctx, record, work.Removing)
 	var terminal *terminalError
 	if result.Invalid || errors.As(err, &terminal) || isRoute53Error(err, "NoSuchHostedZone") {

@@ -13,6 +13,7 @@ function local<const Services, const Targets>(services: Services, targets: Targe
 }
 
 export const grouped = defineConfig({
+  preferredRegions: ["aws:us-west-1", "aws:us-east-1"],
   services: { db: { protocol: "postgres" }, internal: {} },
   deployments: {
     cloud: {
@@ -25,6 +26,8 @@ export const grouped = defineConfig({
 
 test("deployments select declared bindings and reject infrastructure settings", () => {
   assertType<TnlConfig>(grouped);
+  // @ts-expect-error relay preferences are an ordered list, not one region.
+  defineConfig({ preferredRegions: "aws:us-west-1" });
   // @ts-expect-error every binding needs a logical declaration.
   defineConfig({
     services: { db: {} },

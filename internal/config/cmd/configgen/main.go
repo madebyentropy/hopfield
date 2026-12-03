@@ -17,6 +17,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/config"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/naming"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 )
 
@@ -464,6 +465,14 @@ func tnldSchema() *jsonschema.Schema {
 		}
 		if name == "service_port_ranges" {
 			fieldSchema.Items.MinLength = integerPointer(1)
+		}
+		if name == "ingress_ipv4_address" || name == "ingress_ipv6_address" {
+			fieldSchema.MaxItems = integerPointer(ingresspool.MaxAddressesPerFamily)
+			fieldSchema.UniqueItems = true
+			fieldSchema.Items.Format = "ipv4"
+			if name == "ingress_ipv6_address" {
+				fieldSchema.Items.Format = "ipv6"
+			}
 		}
 		properties.Set(name, fieldSchema)
 	}

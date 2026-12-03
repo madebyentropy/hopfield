@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -105,6 +106,7 @@ func TestInvocationWorkerPublicationAndLimits(t *testing.T) {
 		return
 	}
 	a, endpoint, body, f := invocationRuntime(t)
+	a.project.Config.PreferredRegions = []string{"aws:us-west-1", "aws:us-east-1"}
 	allocations := make(chan controlv1.AllocateServiceRequest, 2)
 	transport := f.HTTP.Transport
 	f.HTTP.Transport = invocationTransport(func(r *http.Request) (*http.Response, error) {
@@ -147,6 +149,9 @@ func TestInvocationWorkerPublicationAndLimits(t *testing.T) {
 		return false
 	})
 	cfg := <-captured
+	if !slices.Equal(cfg.PreferredRegions, a.project.Config.PreferredRegions) {
+		t.Fatal("SDK invocation lost project relay preferences", cfg.PreferredRegions)
+	}
 	if allocation := <-allocations; allocation.Configuration.Http.Limits != nil || allocation.Configuration.Traffic != nil {
 		t.Fatalf("default allocation introduced limits or traffic: %+v", allocation)
 	}

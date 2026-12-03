@@ -8,6 +8,7 @@
   "max_entries": "maxEntries",
   "max_entry_bytes": "maxEntryBytes",
   "pipeline_source": "pipelineSource",
+  "preferred_regions": "preferredRegions",
   "publisher_alias_parent": "publisherAliasParent",
   "publisher_pool": "publisherPool",
   "rate_per": "ratePer",

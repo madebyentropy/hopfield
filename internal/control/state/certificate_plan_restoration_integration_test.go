@@ -63,7 +63,7 @@ func newRestoredCertificateEnvironment(t *testing.T, kind DomainKind, mode namin
 	if kind == DomainKindCustom {
 		domain = deploymentCustomDomain(t, d, ApplyProjectConfigurationRequest{TeamID: team.ID, ActorID: actor}, now)
 	}
-	if err := d.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	registerTestIngress(t, d, now)

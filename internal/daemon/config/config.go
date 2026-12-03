@@ -133,8 +133,8 @@ type Config struct {
 	Route53ServerZoneID    string   `name:"route53-server-zone-id" env:"TNLD_ROUTE53_SERVER_ZONE_ID" help:"Existing Route 53 hosted zone ID for the server domain; enables relay certificate DNS-01."`
 	Route53DelegationSetID string   `name:"route53-delegation-set-id" env:"TNLD_ROUTE53_DELEGATION_SET_ID" help:"Reusable Route 53 delegation set ID for branded custom domains."`
 	NameserverDomain       string   `name:"nameserver-domain" env:"TNLD_NAMESERVER_DOMAIN" help:"Domain for ns1 through ns4. Defaults to the server domain when a delegation set is configured."`
-	IngressIPv4Addresses   []string `name:"ingress-ipv4-address" env:"TNLD_INGRESS_IPV4_ADDRESSES" help:"One stable public IPv4 address for the primary ingress pool."`
-	IngressIPv6Addresses   []string `name:"ingress-ipv6-address" env:"TNLD_INGRESS_IPV6_ADDRESSES" help:"One stable public IPv6 address for the primary ingress pool."`
+	IngressIPv4Addresses   []string `name:"ingress-ipv4-address" env:"TNLD_INGRESS_IPV4_ADDRESSES" help:"Stable public IPv4 addresses for the primary ingress pool; at most 16 distinct addresses."`
+	IngressIPv6Addresses   []string `name:"ingress-ipv6-address" env:"TNLD_INGRESS_IPV6_ADDRESSES" help:"Stable public IPv6 addresses for the primary ingress pool; at most 16 distinct addresses."`
 
 	IngressControlCredential         string `name:"ingress-control-credential" env:"TNLD_INGRESS_CONTROL_CREDENTIAL" help:"Credential ingress uses for its private control API."`
 	IngressControlCredentialPrevious string `name:"ingress-control-credential-previous" env:"TNLD_INGRESS_CONTROL_CREDENTIAL_PREVIOUS" help:"Previous ingress control credential accepted by control during rotation."`

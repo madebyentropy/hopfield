@@ -36,7 +36,7 @@ func requirePublisherAliasWildcardBinding(ctx context.Context, tx pgx.Tx, servic
 	    JOIN control.ingress_pools pool ON pool.id=facts.ingress_pool_id
 	    JOIN control.dns_authorities authority ON authority.authority_reference=facts.dns_authority_reference
 	    WHERE facts.service_id=$1 AND facts.parent=$2 AND pool.state IN ('enabled','draining')
-	      AND num_nonnulls(pool.ipv4_address,pool.ipv6_address)>0
+	      AND cardinality(pool.ipv4_addresses)+cardinality(pool.ipv6_addresses)>0
 	      AND (work.zone_id='' OR work.zone_id=authority.provider_zone_id))`, service, parent).Scan(&bound)
 	if err == nil && !bound {
 		return ErrPublisherAliasWildcardBinding
@@ -46,7 +46,7 @@ func requirePublisherAliasWildcardBinding(ctx context.Context, tx pgx.Tx, servic
 
 type PublisherAliasWildcardWork struct {
 	Parent, TeamID, DomainID, PoolID, ZoneID, Domain, AuthorityReference string
-	IPv4, IPv6                                                           *netip.Addr
+	IPv4Addresses, IPv6Addresses                                         []netip.Addr
 	Worker                                                               string
 	Epoch, ConsecutiveErrors                                             int64
 	Removing, PoolUsable                                                 bool
@@ -74,7 +74,7 @@ func (d *Database) ClaimPublisherAliasWildcard(ctx context.Context, worker strin
 	    FROM candidate WHERE work.parent=candidate.parent RETURNING work.*
 	)
 	SELECT work.parent,work.team_id,work.domain_id,work.ingress_pool_id,work.zone_id,
-	    domain.canonical_domain,COALESCE(domain.dns_authority_reference,''),pool.ipv4_address,pool.ipv6_address,
+	    domain.canonical_domain,COALESCE(domain.dns_authority_reference,''),pool.ipv4_addresses,pool.ipv6_addresses,
 	    work.work_owner,work.work_epoch,work.consecutive_errors,
 	    NOT EXISTS (SELECT 1 FROM control.publisher_alias_wildcard_facts facts
 	        WHERE (facts.parent,facts.team_id,facts.domain_id,facts.domain_revision,facts.ingress_pool_id)
@@ -83,7 +83,7 @@ func (d *Database) ClaimPublisherAliasWildcard(ctx context.Context, worker strin
 	FROM claimed work JOIN control.domains domain ON domain.id=work.domain_id
 	JOIN control.ingress_pools pool ON pool.id=work.ingress_pool_id`, now, worker, now.Add(lease)).
 		Scan(&work.Parent, &work.TeamID, &work.DomainID, &work.PoolID, &work.ZoneID, &work.Domain, &work.AuthorityReference,
-			&work.IPv4, &work.IPv6, &work.Worker, &work.Epoch, &work.ConsecutiveErrors, &work.Removing, &work.PoolUsable)
+			&work.IPv4Addresses, &work.IPv6Addresses, &work.Worker, &work.Epoch, &work.ConsecutiveErrors, &work.Removing, &work.PoolUsable)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return work, false, nil
 	}
@@ -100,9 +100,9 @@ func (d *Database) PinPublisherAliasWildcardZone(ctx context.Context, work Publi
 	        WHERE (facts.parent,facts.team_id,facts.domain_id,facts.domain_revision,facts.ingress_pool_id)
 	          =(work.parent,work.team_id,work.domain_id,work.domain_revision,work.ingress_pool_id))
 	      AND ($6 OR EXISTS (SELECT 1 FROM control.ingress_pools pool WHERE pool.id=work.ingress_pool_id
-	        AND pool.state IN ('enabled','draining') AND pool.ipv4_address IS NOT DISTINCT FROM $7::inet
-	        AND pool.ipv6_address IS NOT DISTINCT FROM $8::inet))`,
-		work.Parent, work.Worker, work.Epoch, zone, now, work.Removing, work.IPv4, work.IPv6)
+	        AND pool.state IN ('enabled','draining') AND pool.ipv4_addresses=$7::inet[]
+	        AND pool.ipv6_addresses=$8::inet[]))`,
+		work.Parent, work.Worker, work.Epoch, zone, now, work.Removing, work.IPv4Addresses, work.IPv6Addresses)
 	if err == nil && tag.RowsAffected() != 1 {
 		err = ErrPublisherAliasWildcardStale
 	}
@@ -147,28 +147,28 @@ func (d *Database) SavePublisherAliasWildcard(ctx context.Context, work Publishe
 	      WHERE (facts.parent,facts.team_id,facts.domain_id,facts.domain_revision,facts.ingress_pool_id)
 	            =(work.parent,work.team_id,work.domain_id,work.domain_revision,work.ingress_pool_id)
 	        AND authority.authority_reference=$12 AND authority.provider_zone_id=work.zone_id
-	        AND pool.state IN ('enabled','draining') AND num_nonnulls(pool.ipv4_address,pool.ipv6_address)>0
-	        AND pool.ipv4_address IS NOT DISTINCT FROM $5::inet AND pool.ipv6_address IS NOT DISTINCT FROM $6::inet
+	        AND pool.state IN ('enabled','draining') AND cardinality(pool.ipv4_addresses)+cardinality(pool.ipv6_addresses)>0
+	        AND pool.ipv4_addresses=$5::inet[] AND pool.ipv6_addresses=$6::inet[]
 	    ) AS matches
 	    FROM control.publisher_alias_wildcards work WHERE work.parent=$1
 	), result AS (
 	    SELECT work.parent, current.matches AND $13::bool AS verified,
 	        current.matches AND $14::bool AND work.verified_until>$10
-	            AND work.ipv4_address IS NOT DISTINCT FROM $5::inet
-	            AND work.ipv6_address IS NOT DISTINCT FROM $6::inet AS retain
+	            AND work.ipv4_addresses=$5::inet[]
+	            AND work.ipv6_addresses=$6::inet[] AS retain
 	    FROM control.publisher_alias_wildcards work JOIN current USING (parent)
 	)
 	UPDATE control.publisher_alias_wildcards work
 	    SET verified_until=CASE WHEN result.verified THEN $4 WHEN result.retain THEN work.verified_until END,
-	        ipv4_address=CASE WHEN result.verified THEN $5 WHEN result.retain THEN work.ipv4_address END,
-	        ipv6_address=CASE WHEN result.verified THEN $6 WHEN result.retain THEN work.ipv6_address END,
+	        ipv4_addresses=CASE WHEN result.verified THEN $5 WHEN result.retain THEN work.ipv4_addresses ELSE '{}'::inet[] END,
+	        ipv6_addresses=CASE WHEN result.verified THEN $6 WHEN result.retain THEN work.ipv6_addresses ELSE '{}'::inet[] END,
 	        shadowed_labels=CASE WHEN result.verified THEN COALESCE($7,'{}'::text[])
 	            WHEN result.retain THEN ARRAY(SELECT DISTINCT label FROM unnest(work.shadowed_labels||COALESCE($7,'{}'::text[])) AS label ORDER BY label)
 	            ELSE '{}'::text[] END,
 	        available_at=$8,consecutive_errors=$9,work_owner=NULL,work_expires_at=NULL
 	    FROM result
 	    WHERE work.parent=result.parent AND work.work_owner=$2 AND work.work_epoch=$3 AND work.work_expires_at>$10`,
-		work.Parent, work.Worker, work.Epoch, now.Add(PublisherAliasWildcardLifetime), work.IPv4, work.IPv6, shadowed, next, failures, now,
+		work.Parent, work.Worker, work.Epoch, now.Add(PublisherAliasWildcardLifetime), work.IPv4Addresses, work.IPv6Addresses, shadowed, next, failures, now,
 		!work.Removing, work.AuthorityReference, observation == PublisherAliasWildcardVerified, observation == PublisherAliasWildcardInconclusive)
 	if err == nil && tag.RowsAffected() != 1 {
 		err = ErrPublisherAliasWildcardStale

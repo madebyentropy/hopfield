@@ -584,11 +584,11 @@ type ControlIngressLease struct {
 type ControlIngressPool struct {
 	ID              string
 	PortsConfigured bool
-	Ipv4Address     *netip.Addr
-	Ipv6Address     *netip.Addr
 	State           string
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+	Ipv4Addresses   []netip.Addr
+	Ipv6Addresses   []netip.Addr
 }
 
 type ControlIngressRunFence struct {
@@ -731,8 +731,6 @@ type ControlPublisherAliasWildcard struct {
 	DomainRevision    int64
 	IngressPoolID     string
 	ZoneID            string
-	Ipv4Address       *netip.Addr
-	Ipv6Address       *netip.Addr
 	ShadowedLabels    []string
 	VerifiedUntil     pgtype.Timestamptz
 	AvailableAt       pgtype.Timestamptz
@@ -740,6 +738,8 @@ type ControlPublisherAliasWildcard struct {
 	WorkEpoch         int64
 	WorkExpiresAt     pgtype.Timestamptz
 	ConsecutiveErrors int64
+	Ipv4Addresses     []netip.Addr
+	Ipv6Addresses     []netip.Addr
 }
 
 type ControlPublisherAliasWildcardFact struct {

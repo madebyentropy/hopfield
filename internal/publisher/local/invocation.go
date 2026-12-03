@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -228,6 +229,7 @@ func (a *appRuntime) invocation(ctx context.Context, request publisherprotocol.I
 	cfg.ShutdownContext = a.manager.PublicationShutdownContext(id)
 	cfg.TransportTLS = &tls.Config{MinVersion: tls.VersionTLS13}
 	cfg.InspectionMode = policy.Mode
+	cfg.PreferredRegions = slices.Clone(a.project.Config.PreferredRegions)
 	if !request.TelemetryDisabled {
 		cfg.Telemetry = a.Telemetry
 	}

@@ -13,7 +13,7 @@ func TestIntegrationDomainReleaseRestoredIssuedCertificateAndCleanupFences(t *te
 			owner, member, domain, fixtures := sessionLockAuthorityFixtures(t)
 			f := fixtures[0]
 			d, now, ctx := f.database, f.now, t.Context()
-			if err := d.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "", now); err != nil {
+			if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, now); err != nil {
 				t.Fatal(err)
 			}
 			configuration, _, err := d.GetServiceConfiguration(ctx, f.service.ID, member.IdentityID)

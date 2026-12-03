@@ -13,24 +13,24 @@ import (
 )
 
 const enableIngressPool = `-- name: EnableIngressPool :one
-UPDATE control.ingress_pools SET ipv4_address = $1::inet,
-    ipv6_address = $2::inet,
+UPDATE control.ingress_pools SET ipv4_addresses = $1::inet[],
+    ipv6_addresses = $2::inet[],
     state = 'enabled', updated_at = GREATEST(updated_at, $3)
 WHERE id = $4 AND state = 'disabled'
-RETURNING id, ports_configured, ipv4_address, ipv6_address, state, created_at, updated_at
+RETURNING id, ports_configured, state, created_at, updated_at, ipv4_addresses, ipv6_addresses
 `
 
 type EnableIngressPoolParams struct {
-	Ipv4Address *netip.Addr
-	Ipv6Address *netip.Addr
-	UpdatedAt   pgtype.Timestamptz
-	ID          string
+	Ipv4Addresses []netip.Addr
+	Ipv6Addresses []netip.Addr
+	UpdatedAt     pgtype.Timestamptz
+	ID            string
 }
 
 func (q *Queries) EnableIngressPool(ctx context.Context, arg EnableIngressPoolParams) (ControlIngressPool, error) {
 	row := q.db.QueryRow(ctx, enableIngressPool,
-		arg.Ipv4Address,
-		arg.Ipv6Address,
+		arg.Ipv4Addresses,
+		arg.Ipv6Addresses,
 		arg.UpdatedAt,
 		arg.ID,
 	)
@@ -38,17 +38,17 @@ func (q *Queries) EnableIngressPool(ctx context.Context, arg EnableIngressPoolPa
 	err := row.Scan(
 		&i.ID,
 		&i.PortsConfigured,
-		&i.Ipv4Address,
-		&i.Ipv6Address,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Ipv4Addresses,
+		&i.Ipv6Addresses,
 	)
 	return i, err
 }
 
 const getIngressPool = `-- name: GetIngressPool :one
-SELECT id, ports_configured, ipv4_address, ipv6_address, state, created_at, updated_at FROM control.ingress_pools WHERE id = $1
+SELECT id, ports_configured, state, created_at, updated_at, ipv4_addresses, ipv6_addresses FROM control.ingress_pools WHERE id = $1
 `
 
 func (q *Queries) GetIngressPool(ctx context.Context, id string) (ControlIngressPool, error) {
@@ -57,17 +57,17 @@ func (q *Queries) GetIngressPool(ctx context.Context, id string) (ControlIngress
 	err := row.Scan(
 		&i.ID,
 		&i.PortsConfigured,
-		&i.Ipv4Address,
-		&i.Ipv6Address,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Ipv4Addresses,
+		&i.Ipv6Addresses,
 	)
 	return i, err
 }
 
 const lockIngressPoolForProvision = `-- name: LockIngressPoolForProvision :one
-SELECT id, ports_configured, ipv4_address, ipv6_address, state, created_at, updated_at FROM control.ingress_pools WHERE id = $1 FOR UPDATE
+SELECT id, ports_configured, state, created_at, updated_at, ipv4_addresses, ipv6_addresses FROM control.ingress_pools WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockIngressPoolForProvision(ctx context.Context, id string) (ControlIngressPool, error) {
@@ -76,11 +76,11 @@ func (q *Queries) LockIngressPoolForProvision(ctx context.Context, id string) (C
 	err := row.Scan(
 		&i.ID,
 		&i.PortsConfigured,
-		&i.Ipv4Address,
-		&i.Ipv6Address,
 		&i.State,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.Ipv4Addresses,
+		&i.Ipv6Addresses,
 	)
 	return i, err
 }

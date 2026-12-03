@@ -66,7 +66,8 @@ func nativeIntegrationConfig(ctx context.Context, services publisherServices, ho
 	}
 	cfg := publisherservice.RunConfig{Control: native, State: services.state, Access: native.Access,
 		PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
-		ServiceID: saved.Id, Metadata: publisheridentity.ServiceMetadata(saved), InspectionMode: inspection.None}
+		ServiceID: saved.Id, Metadata: publisheridentity.ServiceMetadata(saved), InspectionMode: inspection.None,
+		PreferredRegions: slices.Clone(services.preferredRegions)}
 	shutdown.bind(ctx, &cfg)
 	return cfg, saved, nil
 }

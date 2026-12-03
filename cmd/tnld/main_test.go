@@ -24,6 +24,31 @@ func TestRunVersion(t *testing.T) {
 	}
 }
 
+func TestIngressPoolCommandsAreRemoved(t *testing.T) {
+	for _, args := range [][]string{{"ingress-pool"}, {"ingress-pool", "apply"}} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			var output bytes.Buffer
+			err := run(t.Context(), args, &output)
+			typed, ok := failure.Of(err)
+			if !ok || typed.Reason() != failure.ServerCommandInvalid || output.Len() != 0 {
+				t.Fatalf("removed command: err=%v stdout=%q", err, output.String())
+			}
+		})
+	}
+	var flags tnldCLI
+	for _, cmd := range newServerCommand(&flags, new(bytes.Buffer)).Commands() {
+		if cmd.Name() == "ingress-pool" {
+			t.Fatal("removed command group remains registered")
+		}
+	}
+	// cobra handles --help before rejecting extra arguments at the runnable root.
+	var help bytes.Buffer
+	if err := run(t.Context(), []string{"ingress-pool", "apply", "--help"}, &help); err != nil ||
+		!strings.Contains(help.String(), "tnld [command]") || strings.Contains(help.String(), "tnld ingress-pool") {
+		t.Fatalf("removed command resolved to command-specific help: %v", err)
+	}
+}
+
 func TestConfigShowUsesFileAndRedactsCredentials(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "relay.yml")
 	if err := os.WriteFile(path, []byte(`version: 1

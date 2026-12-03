@@ -57,7 +57,7 @@ func TestIntegrationServiceEndpointEditRetainsCapturedConnectorIdentity(t *testi
 		}
 		return id
 	}
-	if err := d.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	ingress, err := d.RegisterIngress(ctx, controlstate.IngressRegistration{

@@ -81,8 +81,8 @@ type serveOptions struct {
 	Values     daemonconfig.Config `embed:""`
 }
 type tnldCLI struct {
-	Serve, Show, Apply serveOptions
-	Ready              struct {
+	Serve, Show serveOptions
+	Ready       struct {
 		Port int `name:"port" default:"9090" help:"Local metrics port serving /ready on IPv4 loopback."`
 	}
 	Check struct {
@@ -115,7 +115,6 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		return cmd
 	}
 	configGroup := group("config", "Inspect process configuration.")
-	pool := group("ingress-pool", "Manage durable ingress pool allocation policy.")
 	add(root, "ready", "Check whether the local server is ready to serve traffic.", &flags.Ready, failure.ServerNotReady, func(cmd *cobra.Command) error {
 		return checkReady(cmd.Context(), flags.Ready.Port)
 	})
@@ -161,13 +160,6 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		encoder := json.NewEncoder(stdout)
 		encoder.SetIndent("", "  ")
 		return encoder.Encode(daemonconfig.Inspect(cfg, sources))
-	})
-	add(pool, "apply", "Apply the primary pool allocation inventory.", &flags.Apply, failure.ServerConfigInvalid, func(cmd *cobra.Command) error {
-		cfg, err := resolveServeCommand(flags.Apply.ConfigPath, daemonconfig.Config(flags.Apply.Values), cmd)
-		if err != nil {
-			return err
-		}
-		return daemon.ApplyIngressPool(cmd.Context(), cfg)
 	})
 	add(root, "version", "Print release version information.", nil, failure.ServerOutputUnavailable, func(cmd *cobra.Command) error {
 		_, err := fmt.Fprintln(stdout, buildinfo.Line("tnld"))

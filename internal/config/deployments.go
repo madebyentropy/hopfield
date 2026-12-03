@@ -7,23 +7,25 @@ import (
 	"slices"
 
 	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 // Project separates logical service declarations from deployment bindings.
 // TNL is the evaluated configuration of one selected deployment.
 type Project struct {
-	Name        *string                       `json:"name,omitempty" yaml:"name,omitempty"`
-	Server      *string                       `json:"server,omitempty" yaml:"server,omitempty"`
-	Team        *string                       `json:"team,omitempty" yaml:"team,omitempty"`
-	Naming      string                        `json:"naming,omitempty" yaml:"naming,omitempty" jsonschema:"enum=opaque" jsonschema_description:"Use opaque hosted addresses for new public HTTP development services."`
-	Feedback    *bool                         `json:"feedback,omitempty" yaml:"feedback,omitempty"`
-	OAuth       bool                          `json:"oauth,omitempty" yaml:"oauth,omitempty"`
-	Inspection  *Inspection                   `json:"inspection,omitempty" yaml:"inspection,omitempty"`
-	Services    map[string]ServiceDeclaration `json:"services,omitempty" yaml:"services,omitempty"`
-	Deployments map[string]Deployment         `json:"deployments,omitempty" yaml:"deployments,omitempty"`
-	Webhooks    map[string]Webhook            `json:"webhooks,omitempty" yaml:"webhooks,omitempty"`
-	Aliases     map[string]Alias              `json:"aliases,omitempty" yaml:"aliases,omitempty"`
-	Workloads   map[string]DeploymentWorkload `json:"workloads,omitempty" yaml:"workloads,omitempty"`
+	Name             *string                       `json:"name,omitempty" yaml:"name,omitempty"`
+	Server           *string                       `json:"server,omitempty" yaml:"server,omitempty"`
+	Team             *string                       `json:"team,omitempty" yaml:"team,omitempty"`
+	PreferredRegions []string                      `json:"preferred_regions,omitempty" yaml:"preferred_regions,omitempty" jsonschema:"maxItems=8,uniqueItems=true" jsonschema_description:"Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction."`
+	Naming           string                        `json:"naming,omitempty" yaml:"naming,omitempty" jsonschema:"enum=opaque" jsonschema_description:"Use opaque hosted addresses for new public HTTP development services."`
+	Feedback         *bool                         `json:"feedback,omitempty" yaml:"feedback,omitempty"`
+	OAuth            bool                          `json:"oauth,omitempty" yaml:"oauth,omitempty"`
+	Inspection       *Inspection                   `json:"inspection,omitempty" yaml:"inspection,omitempty"`
+	Services         map[string]ServiceDeclaration `json:"services,omitempty" yaml:"services,omitempty"`
+	Deployments      map[string]Deployment         `json:"deployments,omitempty" yaml:"deployments,omitempty"`
+	Webhooks         map[string]Webhook            `json:"webhooks,omitempty" yaml:"webhooks,omitempty"`
+	Aliases          map[string]Alias              `json:"aliases,omitempty" yaml:"aliases,omitempty"`
+	Workloads        map[string]DeploymentWorkload `json:"workloads,omitempty" yaml:"workloads,omitempty"`
 }
 
 type ServiceDeclaration struct {
@@ -71,6 +73,9 @@ func DeclaredProtocol(service ServiceDeclaration) string {
 }
 
 func ValidateProject(project Project) error {
+	if _, err := region.Preferences(project.PreferredRegions); err != nil {
+		return fmt.Errorf("preferred_regions: %w", err)
+	}
 	for name, declaration := range project.Services {
 		if !naming.ValidServiceName(name) {
 			return errors.New("services must declare lowercase service names")
@@ -125,6 +130,11 @@ func resolveProjectDeployment(project Project, name string) (TNL, error) {
 	deployment := project.Deployments[name]
 	resolved := TNL{Name: project.Name, Server: project.Server, Team: project.Team, Services: Services{}, Deployment: name, Workloads: map[string]Workload{}}
 	if name == "local" {
+		preferences, err := region.Preferences(project.PreferredRegions)
+		if err != nil {
+			return TNL{}, fmt.Errorf("preferred_regions: %w", err)
+		}
+		resolved.PreferredRegions = preferences
 		if deployment.Description != nil || deployment.Domain != nil {
 			return TNL{}, errors.New("local is client-side selection and has no server domain or description")
 		}

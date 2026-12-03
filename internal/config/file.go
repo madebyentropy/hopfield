@@ -11,6 +11,7 @@ import (
 
 	"github.com/madebyentropy/tnl/internal/naming"
 	targetsyntax "github.com/madebyentropy/tnl/internal/policy/target"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 func ValidateDocument(document Document) error {
@@ -29,6 +30,9 @@ func ValidateDocument(document Document) error {
 }
 
 func ValidateTNL(config TNL) error {
+	if _, err := region.Preferences(config.PreferredRegions); err != nil {
+		return fmt.Errorf("preferred_regions: %w", err)
+	}
 	if config.Naming != "" && config.Naming != "opaque" {
 		return errors.New(`naming must be "opaque" when set`)
 	}

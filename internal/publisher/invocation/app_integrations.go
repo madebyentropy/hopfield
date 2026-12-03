@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/madebyentropy/tnl/internal/client/auth"
@@ -110,12 +111,14 @@ func attachIntegrations(ctx context.Context, state *clientstate.Database, projec
 	telemetry := cfg.Telemetry.BeginScope("publisher")
 	telemetry.Bind(server)
 	shutdown := integrationShutdown{deadline: cfg.ShutdownDeadline, fence: cfg.ShutdownContext}
+	services.preferredRegions = slices.Clone(cfg.PreferredRegions)
 	return attachIntegrationWorkers(ctx, telemetry.Close, func(ctx context.Context, add func(func() error)) error {
 		if project.Config.OAuth {
 			origin, oauthServices, err := projectOAuthPublisher(ctx, state, project, server, services.teamID, authenticated)
 			if err != nil {
 				return err
 			}
+			oauthServices.preferredRegions = slices.Clone(cfg.PreferredRegions)
 			previous := cfg.HTTPResponseHooks
 			observe := integrations.Observer(state, server, origin.Hostname, group, tunnel.ID())
 			cfg.HTTPResponseHooks = func(run publisherservice.HTTPRun) httpstream.ResponseHooks {

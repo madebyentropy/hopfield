@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -16,7 +15,6 @@ import (
 	"github.com/madebyentropy/tnl/internal/control/maintenance"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
-	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
 )
@@ -59,30 +57,8 @@ func (d *daemon) startControlWorkers(
 	if err := database.ConfigureControlOutageTolerance(cfg.ControlOutageTolerance); err != nil {
 		return err
 	}
-	if len(cfg.IngressIPv4Addresses) > 1 || len(cfg.IngressIPv6Addresses) > 1 {
-		return errors.New("provision primary ingress pool: configure at most one ingress IPv4 and one ingress IPv6 address")
-	}
-	if len(cfg.IngressIPv4Addresses)+len(cfg.IngressIPv6Addresses) != 0 {
-		ipv4, ipv6 := "", ""
-		if len(cfg.IngressIPv4Addresses) != 0 {
-			ipv4 = cfg.IngressIPv4Addresses[0]
-		}
-		if len(cfg.IngressIPv6Addresses) != 0 {
-			ipv6 = cfg.IngressIPv6Addresses[0]
-		}
-		if err := database.EnsurePrimaryIngressPool(ctx, ipv4, ipv6, time.Now()); err != nil {
-			return fmt.Errorf("provision primary ingress pool: %w", err)
-		}
-	}
-	ports, err := cfg.ServicePortInventory()
-	if err != nil {
+	if err := configureIngressPool(ctx, database, cfg); err != nil {
 		return err
-	}
-	if err = database.EnsureIngressServicePorts(ctx, controlstate.PrimaryIngressPoolID, ports.Ranges()); err != nil {
-		if errors.Is(err, controlstate.ErrServicePortInventoryMismatch) {
-			return failure.Wrap("verify ingress pool (apply intentional changes with tnld ingress-pool apply)", failure.ServerConfigInvalid, err)
-		}
-		return fmt.Errorf("configure service port inventory: %w", err)
 	}
 	database.Instrument(metrics)
 	metrics.RegisterDatabase(database.PrometheusMetrics)
