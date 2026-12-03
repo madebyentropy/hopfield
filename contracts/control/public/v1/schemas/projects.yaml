@@ -355,9 +355,9 @@ schemas:
     properties:
       enabled: { type: boolean, default: false }
       max_bytes:
-        { type: integer, format: int64, minimum: 1, maximum: 9007199254740991, default: 33554432 }
+        { type: integer, x-go-type: int64, minimum: 1, maximum: 9007199254740991, default: 33554432 }
       max_entry_bytes:
-        { type: integer, format: int64, minimum: 1, maximum: 9007199254740991, default: 1048576 }
+        { type: integer, x-go-type: int64, minimum: 1, maximum: 9007199254740991, default: 1048576 }
       max_entries: { type: integer, minimum: 1, maximum: 9007199254740991, default: 1024 }
   ProjectHTTPAccess:
     type: object
