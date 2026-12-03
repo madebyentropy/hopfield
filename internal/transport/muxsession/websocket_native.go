@@ -185,27 +185,10 @@ func AcceptWebSocket(ctx context.Context, network net.Conn, config *tls.Config, 
 	return session, nil
 }
 
-// only the outer WSS server permits platform TLS key agreement. native clients
-// still offer hybrid only; QUIC and inner peer TLS retain RequirePostQuantum.
-// clone dynamic certificate configurations too, without changing their owners.
+// outer WSS protects credentials and metadata as well as application bytes.
+// platform clients without hybrid key agreement cannot reach the HTTP upgrade.
 func webSocketServerTLSConfig(config *tls.Config) (*tls.Config, error) {
-	if config == nil {
-		return nil, errors.New("muxsession: TLS configuration is required")
-	}
-	result := config.Clone()
-	result.MinVersion = tls.VersionTLS13
-	result.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384}
-	result.NextProtos = []string{"http/1.1"}
-	if selectConfig := config.GetConfigForClient; selectConfig != nil {
-		result.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
-			selected, err := selectConfig(hello)
-			if selected == nil || err != nil {
-				return nil, err
-			}
-			return webSocketServerTLSConfig(selected)
-		}
-	}
-	return result, nil
+	return transportTLSConfigForALPN(config, "", true, "http/1.1")
 }
 
 // the HTTP server accepts exactly one connection; closing this listener does not

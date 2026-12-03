@@ -27,7 +27,7 @@ func TestWebSocketNativeTrustIsRequired(t *testing.T) {
 	}
 }
 
-func TestWebSocketServerTLSFallbackIsLocalAndClonesDynamicConfig(t *testing.T) {
+func TestWebSocketServerRequiresHybridAndClonesDynamicConfig(t *testing.T) {
 	base := &tls.Config{MinVersion: tls.VersionTLS12, CurvePreferences: []tls.CurveID{tls.CurveP256}}
 	selected := base.Clone()
 	base.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) { return selected, nil }
@@ -41,14 +41,15 @@ func TestWebSocketServerTLSFallbackIsLocalAndClonesDynamicConfig(t *testing.T) {
 	}
 	for _, config := range []*tls.Config{wss, dynamic} {
 		if config.MinVersion != tls.VersionTLS13 ||
-			!slices.Equal(config.CurvePreferences, []tls.CurveID{tls.X25519MLKEM768, tls.X25519, tls.CurveP256, tls.CurveP384}) ||
+			!slices.Equal(config.CurvePreferences, []tls.CurveID{tls.X25519MLKEM768}) ||
+			!config.SessionTicketsDisabled || config.ClientSessionCache != nil ||
 			!slices.Equal(config.NextProtos, []string{"http/1.1"}) {
-			t.Fatal("WSS fallback policy lost TLS version, hybrid preference or ALPN", config)
+			t.Fatal("WSS lost strict hybrid policy or ALPN", config)
 		}
 	}
 	for _, config := range []*tls.Config{base, selected} {
 		if config.MinVersion != tls.VersionTLS12 || !slices.Equal(config.CurvePreferences, []tls.CurveID{tls.CurveP256}) {
-			t.Fatal("WSS fallback mutated caller trust")
+			t.Fatal("WSS mutated caller trust")
 		}
 	}
 	for _, server := range []bool{false, true} {
@@ -62,7 +63,7 @@ func TestWebSocketServerTLSFallbackIsLocalAndClonesDynamicConfig(t *testing.T) {
 		}
 		for _, config := range []*tls.Config{strict, dynamic} {
 			if config.MinVersion != tls.VersionTLS13 || !slices.Equal(config.CurvePreferences, []tls.CurveID{tls.X25519MLKEM768}) {
-				t.Fatal("WSS fallback escaped into native transport TLS", config)
+				t.Fatal("native transport lost strict hybrid policy", config)
 			}
 		}
 	}

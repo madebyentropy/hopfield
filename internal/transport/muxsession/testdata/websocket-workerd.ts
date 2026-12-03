@@ -46,8 +46,11 @@ try {
             globalThis.tnlWASMEndpoint = ${JSON.stringify(input.server)};
             const go = new Go();
             const instance = await WebAssembly.instantiate(wasm, go.importObject);
-            await go.run(instance);
-            if (globalThis.tnlWASMResult !== "ok") {
+             await go.run(instance);
+             // the relay must reject platforms without hybrid TLS before the hello.
+             // Go independently checks the offered groups and the TLS failure.
+             if (globalThis.tnlWASMErrorCode === "host_upgrade_failed") return;
+             if (globalThis.tnlWASMResult !== "ok") {
               throw new Error("WASM conformance: " + globalThis.tnlWASMResult);
             }
           }

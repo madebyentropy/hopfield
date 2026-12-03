@@ -9,11 +9,13 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"io"
 	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -63,6 +65,7 @@ func testWebSocketPortableClient(t *testing.T, fixture, wasm string) {
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
+	offeredGroups := make(chan []tls.CurveID, 1)
 	go func() {
 		connection, err := listener.Accept()
 		if err != nil {
@@ -71,7 +74,13 @@ func testWebSocketPortableClient(t *testing.T, fixture, wasm string) {
 		}
 		stop := context.AfterFunc(ctx, func() { _ = connection.Close() })
 		defer stop()
-		transport, err := muxsession.AcceptWebSocket(ctx, connection, &tls.Config{Certificates: []tls.Certificate{certificate}}, muxsession.WebSocketConfig{})
+		config := &tls.Config{Certificates: []tls.Certificate{certificate},
+			GetConfigForClient: func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+				offeredGroups <- slices.Clone(hello.SupportedCurves)
+				return nil, nil
+			},
+		}
+		transport, err := muxsession.AcceptWebSocket(ctx, connection, config, muxsession.WebSocketConfig{})
 		if err != nil {
 			if setup, ok := err.(*muxsession.WebSocketError); ok {
 				t.Logf("fixture websocket setup: code=%s cause=%v", setup.Code, setup.Err)
@@ -81,9 +90,7 @@ func testWebSocketPortableClient(t *testing.T, fixture, wasm string) {
 		}
 		defer transport.Close()
 		state := transport.(muxsession.AcceptedPeer).TLSConnectionState()
-		hybrid := fixture != "testdata/websocket-workerd.ts"
-		if state.Version != tls.VersionTLS13 || hybrid && state.CurveID != tls.X25519MLKEM768 ||
-			!hybrid && state.CurveID != tls.X25519 && state.CurveID != tls.CurveP256 {
+		if state.Version != tls.VersionTLS13 || state.CurveID != tls.X25519MLKEM768 || state.DidResume {
 			done <- io.ErrUnexpectedEOF
 			return
 		}
@@ -180,6 +187,19 @@ func testWebSocketPortableClient(t *testing.T, fixture, wasm string) {
 	cancel()
 	_ = listener.Close()
 	serverErr := <-done
+	if fixture == "testdata/websocket-workerd.ts" && runErr == nil && string(output) == "ok\n" {
+		var setup *muxsession.WebSocketError
+		if errors.As(serverErr, &setup) && setup.Code == "tls_failed" {
+			select {
+			case groups := <-offeredGroups:
+				if len(groups) > 0 && !slices.Contains(groups, tls.X25519MLKEM768) {
+					t.Logf("workerd lacks hybrid outer WSS; rejected before credentials, offered=%v", groups)
+					return
+				}
+			default:
+			}
+		}
+	}
 	if runErr != nil || serverErr != nil || string(output) != "ok\n" {
 		t.Fatalf("portable WebSocket conformance: process=%v server=%v output=%s", runErr, serverErr, output)
 	}

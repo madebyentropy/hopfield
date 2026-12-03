@@ -57,6 +57,10 @@ Check first-run setup against real Vite and Next.js development servers with
 `mise exec -- task go:test:integration:cli:init`.
 `task js:keepalive:test:browser` checks Keepalive's built page in Chrome with
 protocol fixtures; it does not need a deployed server.
+`task go:test:integration:post-quantum` checks hybrid Node TLS, Go/Node ML-DSA-65
+signatures, and Go/WASM signing with the pinned tools.
+`task go:test:integration:websocket` checks portable relay traffic and rejects
+platforms that cannot negotiate hybrid TLS.
 `task go:test:integration:keepalive` checks peer copy, readiness, certificate
 transfer, and donor drain through real browser publishers and a disposable server.
 `task js:keepalive:coordination` runs an opt-in virtual-time gossip simulation;

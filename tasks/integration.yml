@@ -1,6 +1,15 @@
 version: "3"
 
 tasks:
+  post-quantum:
+    desc: Check pinned Node TLS and ML-DSA-65 interoperability with Go and Go/WASM
+    cmds:
+      - go test -race -v ./internal/security/tlspolicy ./internal/security/publisherproof -run='^TestIntegrationPostQuantumNode' -count=1 -timeout=1m -args -tnl-test-tier=integration
+      - task: :go:test:wasm
+        vars:
+          PACKAGES: ./internal/security/publisherproof
+          RUN: ^TestMLDSA65Runtime$
+
   state-keychain:
     desc: Check real macOS Keychain state across native subprocesses without changing login Keychain settings
     preconditions:
@@ -31,7 +40,7 @@ tasks:
       - go -C tools/testharness run . postgres -- go test -race -v ./internal/daemon -run='^TestIntegrationPublisherWASMFixture$' -count=1 -timeout=8m -args -tnl-test-tier=integration -tnl-publisher-wasm-fixture-command='["node","scripts/test/portable-publisher.ts","--fixture","{fixture}","--runtime","keepalive"]'
 
   websocket:
-    desc: Check Chrome and workerd WASM WebSocket/yamux bytes and authentication against the native relay transport
+    desc: Check portable WebSocket/yamux conformance or rejection of platforms without hybrid TLS
     cmds:
       - go test -race -v ./internal/transport/muxsession -run='^TestIntegrationWebSocket(WASMClient|WorkerdClient)$' -count=1 -timeout=2m -args -tnl-test-tier=integration
 
