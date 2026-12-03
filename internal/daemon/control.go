@@ -108,7 +108,9 @@ func newPublicAPIHandler(
 		return nil, err
 	}
 	if watch := controlConfig.PublisherWatch; watch != nil {
-		d.start("run publisher watch", func() error { return watch.Run(lifetime) })
+		watchLifetime, stopWatch := context.WithCancel(lifetime)
+		d.stopPublisherWatch = stopWatch
+		d.start("run publisher watch", func() error { return watch.Run(watchLifetime) })
 	}
 	controlObserved := metrics.APIRequests("control", mux)
 	authorityObserved := metrics.APIRequests("authority", mux)
