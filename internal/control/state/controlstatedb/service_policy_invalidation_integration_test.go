@@ -88,7 +88,7 @@ func TestIntegrationServicePolicyInvalidation(t *testing.T) {
 		}
 	})
 	t.Run("guest", func(t *testing.T) {
-		if err := d.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "", now); err != nil {
+		if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, now); err != nil {
 			t.Fatal(err)
 		}
 		issued, err := controlstate.NewGuestTrialCredential(netip.MustParseAddr("192.0.2.7"))

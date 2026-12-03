@@ -31,7 +31,7 @@ func TestIntegrationGuestTrialRequiresProvisionedIngressPool(t *testing.T) {
 		Scan(&trials, &reservations); err != nil || trials != 0 || reservations != 0 {
 		t.Fatalf("failed issuance retained authority: %d/%d, %v", trials, reservations, err)
 	}
-	if err := d.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	trial, err := d.CreateGuestTrial(t.Context(), guest, "routes.example.test", now)

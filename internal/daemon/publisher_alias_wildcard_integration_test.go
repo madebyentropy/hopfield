@@ -39,7 +39,7 @@ func TestIntegrationPublisherAliasWildcardPublicTraffic(t *testing.T) {
 	f.dns.mu.Lock()
 	f.dns.customDomain = domainName
 	f.dns.mu.Unlock()
-	if err := f.database.EnsurePrimaryIngressPool(ctx, "127.0.0.1", "", time.Now()); err != nil {
+	if err := f.database.EnsurePrimaryIngressPool(ctx, []string{"127.0.0.1"}, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	person, err := f.identity.authority.IdentityContext(ctx)
@@ -161,8 +161,8 @@ func TestIntegrationPublisherAliasWildcardPublicTraffic(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	exec(`INSERT INTO control.ingress_pools(id,ipv4_address,state,created_at,updated_at)
-	    VALUES ('fixture-other-pool','192.0.2.20','enabled',now(),now())`)
+	exec(`INSERT INTO control.ingress_pools(id,ipv4_addresses,state,created_at,updated_at)
+	    VALUES ('fixture-other-pool',ARRAY['192.0.2.20']::inet[],'enabled',now(),now())`)
 	exec(`UPDATE control.service_endpoints SET ingress_pool_id='fixture-other-pool' WHERE hostname=$1`, canonical)
 	access, err := a.Access(ctx)
 	if err != nil {
@@ -235,7 +235,7 @@ func TestIntegrationPublisherAliasWildcardPublicTraffic(t *testing.T) {
 		case "shadow":
 			change = `UPDATE control.publisher_alias_wildcards SET shadowed_labels=ARRAY[split_part($2,'.',1)] WHERE parent=$1`
 		case "wrong ingress address":
-			change = `UPDATE control.publisher_alias_wildcards SET ipv4_address='192.0.2.200' WHERE parent=$1 AND $2<>''`
+			change = `UPDATE control.publisher_alias_wildcards SET ipv4_addresses=ARRAY['192.0.2.200']::inet[] WHERE parent=$1 AND $2<>''`
 		case "expired proof":
 			change = `UPDATE control.publisher_alias_wildcards SET verified_until=now()-interval '1 second' WHERE parent=$1 AND $2<>''`
 		}
@@ -385,7 +385,7 @@ func checkWildcardRefresh(t *testing.T, f *privateSeparatedFixture, parent, alia
 	// a transport failure must not preserve proof across an address change.
 	changePoolAddress := func(ip string) {
 		t.Helper()
-		if _, err := f.inspect.ExecContext(ctx, `UPDATE control.ingress_pools SET ipv4_address=$2::inet WHERE id=$1`,
+		if _, err := f.inspect.ExecContext(ctx, `UPDATE control.ingress_pools SET ipv4_addresses=ARRAY[$2::inet] WHERE id=$1`,
 			controlstate.PrimaryIngressPoolID, ip); err != nil {
 			t.Fatal(err)
 		}

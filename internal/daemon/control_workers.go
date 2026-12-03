@@ -59,18 +59,11 @@ func (d *daemon) startControlWorkers(
 	if err := database.ConfigureControlOutageTolerance(cfg.ControlOutageTolerance); err != nil {
 		return err
 	}
-	if len(cfg.IngressIPv4Addresses) > 1 || len(cfg.IngressIPv6Addresses) > 1 {
-		return errors.New("provision primary ingress pool: configure at most one ingress IPv4 and one ingress IPv6 address")
-	}
 	if len(cfg.IngressIPv4Addresses)+len(cfg.IngressIPv6Addresses) != 0 {
-		ipv4, ipv6 := "", ""
-		if len(cfg.IngressIPv4Addresses) != 0 {
-			ipv4 = cfg.IngressIPv4Addresses[0]
-		}
-		if len(cfg.IngressIPv6Addresses) != 0 {
-			ipv6 = cfg.IngressIPv6Addresses[0]
-		}
-		if err := database.EnsurePrimaryIngressPool(ctx, ipv4, ipv6, time.Now()); err != nil {
+		if err := database.EnsurePrimaryIngressPool(ctx, cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses, time.Now()); err != nil {
+			if errors.Is(err, controlstate.ErrIngressPoolInvalid) || errors.Is(err, controlstate.ErrIngressPoolAddressMismatch) {
+				return failure.Wrap("provision primary ingress pool", failure.ServerDNSConfigInvalid, err)
+			}
 			return fmt.Errorf("provision primary ingress pool: %w", err)
 		}
 	}

@@ -115,7 +115,7 @@ func newServerCommand(flags *tnldCLI, stdout io.Writer) *cobra.Command {
 		return cmd
 	}
 	configGroup := group("config", "Inspect process configuration.")
-	pool := group("ingress-pool", "Manage durable ingress pool allocation policy.")
+	pool := group("ingress-pool", "Manage durable ingress addresses and port allocation policy.")
 	add(root, "ready", "Check whether the local server is ready to serve traffic.", &flags.Ready, failure.ServerNotReady, func(cmd *cobra.Command) error {
 		return checkReady(cmd.Context(), flags.Ready.Port)
 	})

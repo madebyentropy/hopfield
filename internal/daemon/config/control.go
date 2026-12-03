@@ -4,13 +4,13 @@ import (
 	"errors"
 	"fmt"
 	"net/mail"
-	"net/netip"
 	"net/url"
 	"strings"
 
 	"github.com/madebyentropy/tnl/internal/control/storagekey"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
@@ -168,9 +168,6 @@ func (c Config) validateDNSAutomation() (retErr error) {
 			retErr = failure.Wrap("validate DNS automation", failure.ServerDNSConfigInvalid, retErr)
 		}
 	}()
-	if len(c.IngressIPv4Addresses) > 1 || len(c.IngressIPv6Addresses) > 1 {
-		return errors.New("primary ingress pool accepts at most one IPv4 and one IPv6 address")
-	}
 	configured := c.Route53ManagedZoneID != "" || c.Route53ServerZoneID != "" ||
 		len(c.IngressIPv4Addresses) != 0 || len(c.IngressIPv6Addresses) != 0
 	if !configured {
@@ -195,25 +192,6 @@ func (c Config) validateDNSAutomation() (retErr error) {
 	if len(c.IngressIPv4Addresses) == 0 && len(c.IngressIPv6Addresses) == 0 {
 		return errors.New("DNS automation requires at least one ingress IP address")
 	}
-	seen := make(map[netip.Addr]struct{}, len(c.IngressIPv4Addresses)+len(c.IngressIPv6Addresses))
-	for _, values := range []struct {
-		name string
-		want func(netip.Addr) bool
-		all  []string
-	}{
-		{name: "ingress IPv4 address", want: netip.Addr.Is4, all: c.IngressIPv4Addresses},
-		{name: "ingress IPv6 address", want: netip.Addr.Is6, all: c.IngressIPv6Addresses},
-	} {
-		for _, value := range values.all {
-			address, err := netip.ParseAddr(value)
-			if err != nil || address.String() != value || !values.want(address) {
-				return fmt.Errorf("%s %q is not canonical", values.name, value)
-			}
-			if _, exists := seen[address]; exists {
-				return fmt.Errorf("%s %q is configured more than once", values.name, value)
-			}
-			seen[address] = struct{}{}
-		}
-	}
-	return nil
+	_, _, err := ingresspool.ParseAddresses(c.IngressIPv4Addresses, c.IngressIPv6Addresses)
+	return err
 }

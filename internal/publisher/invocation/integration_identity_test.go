@@ -21,6 +21,7 @@ func TestNativeIntegrationConfigCarriesEnclosingShutdownFacts(t *testing.T) {
 	for _, test := range integrationIntentCases {
 		t.Run(test.hostname, func(t *testing.T) {
 			f := newServiceSetupFixture(t, test.hostname)
+			f.services.preferredRegions = []string{"aws:us-west-1", "aws:us-east-1"}
 			parentUntil := time.Now().Add(time.Minute)
 			ctx, cancel := context.WithDeadline(t.Context(), parentUntil)
 			defer cancel()
@@ -32,6 +33,13 @@ func TestNativeIntegrationConfigCarriesEnclosingShutdownFacts(t *testing.T) {
 			cfg, _, err := nativeIntegrationConfig(ctx, f.services, test.hostname, test.intent, nil, shutdown)
 			if err != nil {
 				t.Fatal(err)
+			}
+			if !slices.Equal(cfg.PreferredRegions, f.services.preferredRegions) {
+				t.Fatal("integration lost the enclosing publisher's relay preferences")
+			}
+			cfg.PreferredRegions[0] = "fly:lax"
+			if f.services.preferredRegions[0] != "aws:us-west-1" {
+				t.Fatal("integration region preferences alias the enclosing owner")
 			}
 			if cfg.ShutdownContext != fence || cfg.ShutdownDeadline == nil {
 				t.Fatal("integration run lost its enclosing shutdown fence or deadline")

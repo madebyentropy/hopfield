@@ -134,7 +134,7 @@ func TestIntegrationGuestDemoIssuesAndAuthorizesOneRestrictedService(t *testing.
 		t.Fatal(err)
 	}
 	defer state.Close()
-	if err := state.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", time.Now()); err != nil {
+	if err := state.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	h, err := controlpublic.NewHandler(controlpublic.Config{

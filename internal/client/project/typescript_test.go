@@ -21,6 +21,7 @@ func TestLoadUsesImplicitVersionAndFactoryContext(t *testing.T) {
 	source := `export default async ({cwd, env, worktree, project}: any) => ({
   server: env.TNL_SERVER === undefined ? "https://control.example.com" : "leaked",
   feedback: true,
+  preferredRegions: ["aws:us-west-1", "aws:us-east-1"],
   inspection: {mode: "none"},
   services: {api: {}, site: {}},
   deployments: {local: {targets: {
@@ -42,6 +43,7 @@ func TestLoadUsesImplicitVersionAndFactoryContext(t *testing.T) {
 		t.Fatal(err)
 	}
 	if value.Server == nil || *value.Server != "https://control.example.com" || value.Feedback == nil || !*value.Feedback || value.Services["api"].Domain == nil ||
+		!slices.Equal(value.PreferredRegions, []string{"aws:us-west-1", "aws:us-east-1"}) ||
 		value.Inspection == nil || value.Inspection.Mode == nil || *value.Inspection.Mode != "none" ||
 		value.Services["api"].Inspection == nil || value.Services["api"].Inspection.Mode == nil || *value.Services["api"].Inspection.Mode != "summary" ||
 		*value.Services["api"].Domain != "routes.example.test" ||

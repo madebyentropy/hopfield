@@ -36,6 +36,7 @@ type publisherServices struct {
 	savedName             string
 	context               team.Context
 	routes                *clientcontrol.Client
+	preferredRegions      []string
 }
 
 type clientIPLookup interface {

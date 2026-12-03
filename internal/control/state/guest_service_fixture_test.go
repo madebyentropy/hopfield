@@ -35,7 +35,7 @@ func enableGuestTestIngress(t *testing.T, d *Database) {
 		t.Fatal(err)
 	}
 	if pool.State == IngressPoolDisabled {
-		if err := d.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", time.Now()); err != nil {
+		if err := d.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 	}

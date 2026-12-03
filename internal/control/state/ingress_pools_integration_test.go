@@ -1,6 +1,9 @@
 package state
 
 import (
+	"errors"
+	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,8 +41,8 @@ func TestIntegrationPublicURLPinsTeamIngressPoolAtCreation(t *testing.T) {
 	database, now := newControlStateIntegrationDatabase(t, "ingress_pool_placement")
 	request := oidcRouteRequest(t, database, now)
 	if _, err := database.pool.Exec(t.Context(), `INSERT INTO control.ingress_pools
-		(id, ipv4_address, state, created_at, updated_at)
-		VALUES ('ingress-b', '203.0.113.20', 'enabled', $1, $1)`, now); err != nil {
+		(id, ipv4_addresses, state, created_at, updated_at)
+		VALUES ('ingress-b', ARRAY['203.0.113.20']::inet[], 'enabled', $1, $1)`, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := database.pool.Exec(t.Context(), `UPDATE control.teams SET ingress_pool_id = 'ingress-b' WHERE id = $1`, request.TeamID); err != nil {
@@ -72,18 +75,21 @@ func TestIntegrationPublicURLPinsTeamIngressPoolAtCreation(t *testing.T) {
 func TestIntegrationPrimaryIngressPoolAddressIsPinned(t *testing.T) {
 	database, now := newControlStateIntegrationDatabase(t, "ingress_pool_inventory")
 	ctx := t.Context()
-	if err := database.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "2001:db8::10", now); err != nil {
+	ipv4, ipv6 := []string{"192.0.2.10", "192.0.2.11"}, []string{"2001:db8::10", "2001:db8::11"}
+	if err := database.EnsurePrimaryIngressPool(ctx, ipv4, ipv6, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "2001:db8::10", now.Add(time.Hour)); err != nil {
+	if err := database.EnsurePrimaryIngressPool(ctx, []string{ipv4[1], ipv4[0]}, []string{ipv6[1], ipv6[0]}, now.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	pool, err := database.GetIngressPool(ctx, "ingress-a")
-	if err != nil || pool.State != IngressPoolEnabled || pool.IPv4Address.String() != "192.0.2.10" || pool.IPv6Address.String() != "2001:db8::10" {
+	if err != nil || pool.State != IngressPoolEnabled ||
+		!slices.Equal(pool.IPv4Addresses, []netip.Addr{netip.MustParseAddr(ipv4[0]), netip.MustParseAddr(ipv4[1])}) ||
+		!slices.Equal(pool.IPv6Addresses, []netip.Addr{netip.MustParseAddr(ipv6[0]), netip.MustParseAddr(ipv6[1])}) {
 		t.Fatalf("enabled pool = %#v, %v", pool, err)
 	}
-	if err := database.EnsurePrimaryIngressPool(ctx, "192.0.2.20", "2001:db8::10", now.Add(time.Hour)); err == nil {
-		t.Fatal("a later control process changed the public address for existing service placements")
+	if err := database.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.20"}, ipv6, now.Add(time.Hour)); !errors.Is(err, ErrIngressPoolAddressMismatch) {
+		t.Fatal("a later control process changed the public address set", err)
 	}
 	var ports bool
 	if err := database.pool.QueryRow(ctx, `SELECT to_regclass('control.tcp_port_claims') IS NOT NULL OR to_regclass('control.ingress_pool_ports') IS NOT NULL`).Scan(&ports); err != nil || ports {

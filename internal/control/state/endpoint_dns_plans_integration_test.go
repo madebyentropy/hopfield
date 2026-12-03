@@ -15,7 +15,7 @@ import (
 func TestIntegrationEndpointDNSPlansUseCurrentWildcardProof(t *testing.T) {
 	d, now, _, _ := newPublishRunPrerequisites(t)
 	ctx := t.Context()
-	if err := d.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10", "192.0.2.11"}, []string{"2001:db8::10", "2001:db8::11"}, now); err != nil {
 		t.Fatal(err)
 	}
 	request := appliedProjectRequest(t, d, now)
@@ -81,7 +81,9 @@ func TestIntegrationEndpointDNSPlansUseCurrentWildcardProof(t *testing.T) {
 		{name: "withdrawn proof", sql: `UPDATE control.publisher_alias_wildcards SET verified_until=NULL WHERE parent=$1`, args: []any{parent}},
 		{name: "changed zone", sql: `UPDATE control.publisher_alias_wildcards SET zone_id='ZREPLACEMENT' WHERE parent=$1`, args: []any{parent}},
 		{name: "changed domain revision", sql: `UPDATE control.domains SET authority_revision=authority_revision+1 WHERE id=$1`, args: []any{domain.ID}},
-		{name: "changed ingress address", sql: `UPDATE control.ingress_pools SET ipv4_address='192.0.2.11' WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
+		{name: "changed ingress address", sql: `UPDATE control.ingress_pools SET ipv4_addresses=ARRAY['192.0.2.11']::inet[] WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
+		{name: "changed second IPv4", sql: `UPDATE control.ingress_pools SET ipv4_addresses=ARRAY['192.0.2.10','192.0.2.12']::inet[] WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
+		{name: "changed second IPv6", sql: `UPDATE control.ingress_pools SET ipv6_addresses=ARRAY['2001:db8::10','2001:db8::12']::inet[] WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
 		{name: "disabled ingress", sql: `UPDATE control.ingress_pools SET state='disabled' WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
 		{name: "draining ingress", ready: true, sql: `UPDATE control.ingress_pools SET state='draining' WHERE id=$1`, args: []any{PrimaryIngressPoolID}},
 		{name: "different certificate", sql: `UPDATE control.service_runs SET certificate_identifiers=ARRAY[certificate_hostname] WHERE id=$1`, args: []any{prepared.RunID}},
@@ -143,6 +145,7 @@ func installPreviousEndpointDNSFunction(t *testing.T, connection controlstatedb.
 	if !found {
 		t.Fatal("published DNS function terminator missing")
 	}
+	body = strings.ReplaceAll(strings.ReplaceAll(body, "ipv4_address", "ipv4_addresses"), "ipv6_address", "ipv6_addresses")
 	if _, err := connection.Exec(t.Context(), "CREATE FUNCTION pg_temp.previous_endpoint_dns_until"+body); err != nil {
 		t.Fatal(err)
 	}

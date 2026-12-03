@@ -69,7 +69,7 @@ func newControlLoadFixtureLayout(t *testing.T, shared bool) *controlLoadFixture 
 	database, now := newControlStateIntegrationDatabase(t, "service_load")
 	session := newOIDCSession(t, database, now)
 	member, actor := session.Identity.Memberships[0], session.Identity.Identity.ID
-	if err := database.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", now); err != nil {
+	if err := database.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	f := &controlLoadFixture{database: database, now: now, actorID: actor, routes: *loadPublicURLs, history: *loadHistory, leases: make(map[string][]RelayLease)}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"errors"
 	"slices"
 	"strconv"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming"
+	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 )
 
 const testOIDCIssuer = "https://identity.example.test"
@@ -386,6 +388,7 @@ func TestConfigRouteAndRelayDNSMatrix(t *testing.T) {
 		{"managed_ipv6", "ZMANAGED", "", nil, []string{"2001:db8::10"}, true, false, true},
 		{"server_only", "", "ZSERVER", nil, nil, false, true, true},
 		{"both_dual_stack", "ZMANAGED", "ZSERVER", []string{"192.0.2.10"}, []string{"2001:db8::10"}, true, true, true},
+		{"anycast_dual_stack", "ZMANAGED", "ZSERVER", []string{"192.0.2.10", "192.0.2.11"}, []string{"2001:db8::10", "2001:db8::11"}, true, true, true},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			cfg := validCertificateConfig(t, RoleControl)
@@ -513,6 +516,33 @@ func TestConfigDNSIngressAddressValidation(t *testing.T) {
 				t.Fatal("invalid ingress IP configuration was accepted")
 			}
 		})
+	}
+}
+
+func TestIngressAddressFailureRetainsClassificationAndSafeMessage(t *testing.T) {
+	cfg := validCertificateConfig(t, RoleControl)
+	cfg.Route53ManagedZoneID = "ZMANAGED"
+	cfg.IngressIPv4Addresses = []string{"secret\naddress"}
+	err := cfg.Validate()
+	typed, ok := failure.Of(err)
+	var addresses *ingresspool.AddressError
+	if !ok || typed.Reason() != failure.ServerDNSConfigInvalid ||
+		!errors.As(err, &addresses) || addresses.Code != "ingress.addresses_invalid" || errors.Unwrap(addresses) == nil {
+		t.Fatal("DNS configuration failure lost its reason or parser cause", err)
+	}
+	definition, ok := failure.DefinitionFor(typed.Reason())
+	if !ok || definition.Retry != failure.RetryAfterChange {
+		t.Fatal("invalid addresses may retry without a configuration change", definition)
+	}
+}
+
+func TestMultipleIngressAddressesFromEnvironment(t *testing.T) {
+	t.Setenv("TNLD_INGRESS_IPV4_ADDRESSES", "192.0.2.10,192.0.2.11")
+	t.Setenv("TNLD_INGRESS_IPV6_ADDRESSES", "2001:db8::10,2001:db8::11")
+	cfg := validCertificateConfig(t, RoleControl, "--route53-managed-zone-id", "ZMANAGED")
+	if !slices.Equal(cfg.IngressIPv4Addresses, []string{"192.0.2.10", "192.0.2.11"}) ||
+		!slices.Equal(cfg.IngressIPv6Addresses, []string{"2001:db8::10", "2001:db8::11"}) {
+		t.Fatal("environment configuration lost an accelerator address", cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses)
 	}
 }
 

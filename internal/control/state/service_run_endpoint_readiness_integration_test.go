@@ -169,7 +169,7 @@ func TestIntegrationServiceRunEndpointReadinessRequiresCompatibleIngress(t *test
 	// the primary externally addressed fallback is usable with compatible
 	// ingress; pinning that pool's address does not alter endpoint identity.
 	assertEndpointReadinessHeartbeat(t, f, true)
-	if err := f.database.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", f.now); err != nil {
+	if err := f.database.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, f.now); err != nil {
 		t.Fatal(err)
 	}
 	assertEndpointReadinessHeartbeat(t, f, true)

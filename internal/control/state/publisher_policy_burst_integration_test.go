@@ -23,7 +23,7 @@ func TestIntegrationPublisherPolicySharedStartup(t *testing.T) {
 			f := newServicePublicationFixture(t)
 			d := f.database
 			now := time.Now()
-			if err := d.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", now); err != nil {
+			if err := d.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, now); err != nil {
 				t.Fatal(err)
 			}
 			r := appliedProjectRequest(t, d, now)

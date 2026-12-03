@@ -15,7 +15,7 @@ func TestIntegrationCompanyRestoredHTTPAndTCPRunsAndPendingTeamEnrollment(t *tes
 	d, now, owner, team := newAuthorityTeam(t)
 	ctx := t.Context()
 	member := addAuthorityMember(t, d, now, owner, team.ID, "restored-managed", TeamRoleAdmin)
-	if err := d.EnsurePrimaryIngressPool(ctx, "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(ctx, []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	registerTestIngress(t, d, now)

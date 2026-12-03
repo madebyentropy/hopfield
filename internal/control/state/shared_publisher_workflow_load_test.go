@@ -182,7 +182,7 @@ func runSharedPublisherWorkflow(t *testing.T, publishers, parallel, controlCount
 	if err := d.CloseServiceRun(t.Context(), f.service.ID, f.run.RunID, f.run.Token, now); err != nil {
 		t.Fatal(err)
 	}
-	if err := d.EnsurePrimaryIngressPool(t.Context(), "192.0.2.10", "", now); err != nil {
+	if err := d.EnsurePrimaryIngressPool(t.Context(), []string{"192.0.2.10"}, nil, now); err != nil {
 		t.Fatal(err)
 	}
 	request := appliedProjectRequest(t, d, now)

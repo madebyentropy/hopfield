@@ -46,8 +46,8 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 	directURL := newDisposableControlStateDatabaseURL(t, "common_operation_migration")
 	ctx, cancel := context.WithTimeout(t.Context(), 45*time.Second)
 	defer cancel()
-	if minimumSchemaVersion != 12 {
-		t.Fatal("this proof requires the combined common-operation migration and minimum schema 12")
+	if minimumSchemaVersion < 12 {
+		t.Fatal("this proof requires the combined common-operation migration")
 	}
 	config, err := parseDirectConfig(directURL)
 	if err != nil {
@@ -147,8 +147,8 @@ func checkCommonOperationMigrationRuntimeOverlap(t *testing.T, prior int64) {
 	if err := Migrate(ctx, directURL); err != nil {
 		t.Fatal(err)
 	}
-	if version, err := readSchemaVersion(ctx, previous); err != nil || version != 12 {
-		t.Fatal("migration did not record schema 12", version, err)
+	if version, err := readSchemaVersion(ctx, previous); err != nil || version != minimumSchemaVersion {
+		t.Fatal("migration did not record the required schema", version, err)
 	}
 	company.assertPreserved(t, ctx, previous)
 	if after := commonOperationMigrationSnapshot(t, ctx, previous, seed); after != before {

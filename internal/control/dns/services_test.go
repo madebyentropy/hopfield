@@ -147,7 +147,8 @@ func TestServiceEndpointDNSUsesPinnedIngressPool(t *testing.T) {
 	work.PoolID = "ingress-b"
 	store := &dnsStoreStub{serviceEndpointWork: work, pool: controlstate.IngressPool{
 		ID: "ingress-b", State: controlstate.IngressPoolEnabled,
-		IPv4Address: netip.MustParseAddr("192.0.2.20"), IPv6Address: netip.MustParseAddr("2001:db8::20"),
+		IPv4Addresses: []netip.Addr{netip.MustParseAddr("192.0.2.20"), netip.MustParseAddr("192.0.2.21")},
+		IPv6Addresses: []netip.Addr{netip.MustParseAddr("2001:db8::20"), netip.MustParseAddr("2001:db8::21")},
 	}}
 	provider := &providerStub{}
 	verifier := &verifierStub{addressVerified: true}
@@ -157,8 +158,8 @@ func TestServiceEndpointDNSUsesPinnedIngressPool(t *testing.T) {
 	if found, err := worker.processServiceEndpoint(t.Context(), now); !found || err != nil {
 		t.Fatal(found, err)
 	}
-	if !reflect.DeepEqual(provider.record.IngressIPv4Addresses, []string{"192.0.2.20"}) ||
-		!reflect.DeepEqual(provider.record.IngressIPv6Addresses, []string{"2001:db8::20"}) ||
+	if !reflect.DeepEqual(provider.record.IngressIPv4Addresses, []string{"192.0.2.20", "192.0.2.21"}) ||
+		!reflect.DeepEqual(provider.record.IngressIPv6Addresses, []string{"2001:db8::20", "2001:db8::21"}) ||
 		verifier.addressHostname != work.Hostname {
 		t.Fatal("service endpoint used another pool or verified another hostname", provider.record, verifier)
 	}

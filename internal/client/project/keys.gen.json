@@ -6,6 +6,7 @@
   "max_bytes": "maxBytes",
   "max_duration": "maxDuration",
   "pipeline_source": "pipelineSource",
+  "preferred_regions": "preferredRegions",
   "publisher_alias_parent": "publisherAliasParent",
   "publisher_pool": "publisherPool",
   "rate_per": "ratePer",

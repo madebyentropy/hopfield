@@ -31,6 +31,15 @@
         "team": {
           "type": "string"
         },
+        "preferred_regions": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array",
+          "maxItems": 8,
+          "uniqueItems": true,
+          "description": "Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction."
+        },
         "naming": {
           "type": "string",
           "enum": ["opaque"],
@@ -3208,17 +3217,23 @@
         },
         "ingress_ipv4_address": {
           "items": {
-            "type": "string"
+            "type": "string",
+            "format": "ipv4"
           },
           "type": "array",
-          "description": "One stable public IPv4 address for the primary ingress pool."
+          "maxItems": 16,
+          "uniqueItems": true,
+          "description": "Stable public IPv4 addresses for the primary ingress pool; at most 16 distinct addresses."
         },
         "ingress_ipv6_address": {
           "items": {
-            "type": "string"
+            "type": "string",
+            "format": "ipv6"
           },
           "type": "array",
-          "description": "One stable public IPv6 address for the primary ingress pool."
+          "maxItems": 16,
+          "uniqueItems": true,
+          "description": "Stable public IPv6 addresses for the primary ingress pool; at most 16 distinct addresses."
         },
         "ingress_control_credential": {
           "type": "string",

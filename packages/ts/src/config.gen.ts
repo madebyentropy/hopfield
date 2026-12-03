@@ -1375,6 +1375,21 @@ export interface TnlConfig {
         }
       | undefined;
   };
+  /**
+   * Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction.
+   *
+   * @maxItems 8
+   */
+  preferredRegions?:
+    | []
+    | [string]
+    | [string, string]
+    | [string, string, string]
+    | [string, string, string, string]
+    | [string, string, string, string, string]
+    | [string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string]
+    | [string, string, string, string, string, string, string, string];
 }
 export interface Inspection {
   mode?: "none" | "summary";

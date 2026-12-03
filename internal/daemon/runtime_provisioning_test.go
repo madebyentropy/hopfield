@@ -25,11 +25,13 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 	testutil.RequireTestTier(t, testutil.TestTierIntegration)
 	for _, role := range []daemonconfig.Role{daemonconfig.RoleControl, daemonconfig.RoleStandalone} {
 		for _, test := range []struct {
-			name, ipv4, ipv6 string
+			name       string
+			ipv4, ipv6 []string
 		}{
-			{name: "ipv4", ipv4: "192.0.2.10"},
-			{name: "ipv6", ipv6: "2001:db8::10"},
-			{name: "dual-stack", ipv4: "192.0.2.10", ipv6: "2001:db8::10"},
+			{name: "ipv4", ipv4: []string{"192.0.2.10"}},
+			{name: "ipv6", ipv6: []string{"2001:db8::10"}},
+			{name: "dual-stack", ipv4: []string{"192.0.2.10"}, ipv6: []string{"2001:db8::10"}},
+			{name: "anycast", ipv4: []string{"192.0.2.10", "192.0.2.11"}, ipv6: []string{"2001:db8::10", "2001:db8::11"}},
 			{name: "unconfigured"},
 		} {
 			t.Run(string(role)+"/"+test.name, func(t *testing.T) {
@@ -39,15 +41,9 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 				listener, packet := serviceRuntimeListener(t, owner), integrationPacketListener(t, owner)
 				cfg, listeners := standalonePublishConfig(t, databaseURL, listener, packet, acme.URL+"/directory", owner)
 				cfg.Role = role
-				cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses = nil, nil
-				if test.ipv4 != "" {
-					cfg.IngressIPv4Addresses = []string{test.ipv4}
-				}
-				if test.ipv6 != "" {
-					cfg.IngressIPv6Addresses = []string{test.ipv6}
-				}
+				cfg.IngressIPv4Addresses, cfg.IngressIPv6Addresses = test.ipv4, test.ipv6
 				cfg.Route53ServerZoneID = ""
-				if test.ipv4 == "" && test.ipv6 == "" {
+				if len(test.ipv4)+len(test.ipv6) == 0 {
 					cfg.Route53ManagedZoneID = ""
 				}
 				ca := newIntegrationTestCA(t)
@@ -65,15 +61,15 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 				if err := cfg.Validate(); err != nil {
 					t.Fatal(err)
 				}
-				assertPool := func(state, ipv4, ipv6 string) {
+				assertPool := func(state string, ipv4, ipv6 []string) {
 					t.Helper()
 					var actualState, actualIPv4, actualIPv6 string
 					if err := inspect.QueryRowContext(integrationOperationContext(t), `SELECT state,
-						coalesce(host(ipv4_address),''),coalesce(host(ipv6_address),'')
+						coalesce(array_to_string(ipv4_addresses,','),''),coalesce(array_to_string(ipv6_addresses,','),'')
 						FROM control.ingress_pools WHERE id=$1`, controlstate.PrimaryIngressPoolID).Scan(&actualState, &actualIPv4, &actualIPv6); err != nil {
 						t.Fatal(err)
 					}
-					if actualState != state || actualIPv4 != ipv4 || actualIPv6 != ipv6 {
+					if actualState != state || actualIPv4 != strings.Join(ipv4, ",") || actualIPv6 != strings.Join(ipv6, ",") {
 						t.Fatalf("primary ingress pool = %s/%s/%s, want %s/%s/%s", actualState, actualIPv4, actualIPv6, state, ipv4, ipv6)
 					}
 				}
@@ -87,12 +83,12 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 					}
 					return ports
 				}
-				assertPool("disabled", "", "")
+				assertPool("disabled", nil, nil)
 				options := integrationProcessOptions{owner: owner, acmeHTTPClient: acme.Client(), dns: newPrivateFixtureDNS(t, owner), listeners: listeners}
 				process := startIntegrationProcessWithOptions(t, cfg, options)
 				waitForProcessReady(t, process)
 				state := "enabled"
-				if test.ipv4 == "" && test.ipv6 == "" {
+				if len(test.ipv4)+len(test.ipv6) == 0 {
 					state = "disabled"
 				}
 				assertPool(state, test.ipv4, test.ipv6)
@@ -126,16 +122,16 @@ func TestIntegrationRuntimeProvisionsPrimaryIngressPool(t *testing.T) {
 					}
 					changed := cfg
 					changed.IngressIPv4Addresses = []string{"192.0.2.20"}
-					assertRejected(changed, "address differs")
+					assertRejected(changed, "address set differs")
 					assertPool("enabled", test.ipv4, test.ipv6)
 					ambiguous := cfg
-					ambiguous.IngressIPv4Addresses = []string{test.ipv4, "192.0.2.20"}
-					assertRejected(ambiguous, "at most one")
+					ambiguous.IngressIPv4Addresses = []string{test.ipv4[0], "192.0.2.20"}
+					assertRejected(ambiguous, "address set differs")
 					assertPool("enabled", test.ipv4, test.ipv6)
 					if _, err := inspect.ExecContext(integrationOperationContext(t), `UPDATE control.ingress_pools SET state='draining' WHERE id=$1`, controlstate.PrimaryIngressPoolID); err != nil {
 						t.Fatal(err)
 					}
-					assertRejected(cfg, "address differs")
+					assertRejected(cfg, "address set differs")
 					assertPool("draining", test.ipv4, test.ipv6)
 				}
 				stopIntegrationProcess(t, process)

@@ -65,7 +65,7 @@ func startIntegrationBinaryStandaloneWithBind(t *testing.T, containerReachable b
 		// the disposable test has no Route 53 zone. seed only the verified front
 		// destination for this fresh database, as the split database test does.
 		inspect := inspectStandaloneTestDatabase(t, databaseURL)
-		if _, err := inspect.ExecContext(t.Context(), `UPDATE control.ingress_pools SET ipv4_address = '127.0.0.1'::inet, state = 'enabled' WHERE id = 'ingress-a'`); err != nil {
+		if _, err := inspect.ExecContext(t.Context(), `UPDATE control.ingress_pools SET ipv4_addresses = ARRAY['127.0.0.1']::inet[], state = 'enabled' WHERE id = 'ingress-a'`); err != nil {
 			t.Fatal(err)
 		}
 	}
