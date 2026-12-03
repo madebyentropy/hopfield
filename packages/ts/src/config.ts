@@ -134,6 +134,9 @@ export type TnlConfigForServices<Names extends string> = Omit<
 };
 
 /** infer declarations and check references within each captured deployment. */
+// keep editor context when neither validated overload matches an unfinished config.
+// the required never argument prevents this recovery overload from accepting calls.
+export function defineConfig(config: TnlConfigInput, invalidConfiguration: never): TnlConfigInput;
 export function defineConfig<const Config extends TnlConfig>(
   config: ((context: TnlConfigContext) => Config | Promise<Config>) &
     NoInfer<[Config] extends [TargetReferences<Config>] ? unknown : never>,

@@ -84,6 +84,25 @@ test("saved services select exposure independently of protocol and placement", (
   });
 });
 
+test("editor recovery does not accept incomplete targets or extra arguments", () => {
+  const incomplete = {
+    services: { accounts: {} },
+    deployments: { local: { targets: { accounts: { public: true, htt: true } } } },
+  } as const;
+  // @ts-expect-error an unfinished property is still an invalid config.
+  defineConfig(incomplete);
+  // @ts-expect-error synchronous factories retain target validation.
+  defineConfig(() => incomplete);
+  // @ts-expect-error asynchronous factories retain target validation.
+  defineConfig(async () => incomplete);
+  // @ts-expect-error promise-returning factories retain target validation.
+  defineConfig(() => Promise.resolve(incomplete));
+  // @ts-expect-error a second argument cannot select the editor recovery overload.
+  defineConfig(incomplete, undefined);
+  // @ts-expect-error valid configs still accept only one argument.
+  defineConfig({}, undefined);
+});
+
 const config = defineConfig({
   inspection: { mode: "summary", retention: "24h", maxBytes: "64MiB" },
   services: { web: {}, api: {}, db: { protocol: "postgres" }, cache: { protocol: "tcp" } },
