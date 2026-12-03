@@ -18,7 +18,34 @@ import (
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/failure"
+	"go.opentelemetry.io/otel/attribute"
 )
+
+func TestProcessPoolResource(t *testing.T) {
+	for _, pool := range []string{"relay-a", "west.relay_2"} {
+		config, err := ConfigFromEnv(func(key string) string {
+			if key == "OTEL_RESOURCE_ATTRIBUTES" {
+				return "tnl.pool=" + pool
+			}
+			return ""
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(config.Resource) != 1 || config.Resource[0] != attribute.String("tnl.pool", pool) {
+			t.Fatal("process pool resource was not preserved", config.Resource)
+		}
+	}
+	for _, pool := range []string{"", "private value", "private/value", strings.Repeat("x", 129)} {
+		_, err := ConfigFromEnv(func(key string) string {
+			if key == "OTEL_RESOURCE_ATTRIBUTES" {
+				return "tnl.pool=" + pool
+			}
+			return ""
+		})
+		assertExporterSettingError(t, err, "OTEL_RESOURCE_ATTRIBUTES")
+	}
+}
 
 func TestExporterRawSettingsReportTheirSource(t *testing.T) {
 	ca, cert, key := exporterTLSFiles(t)

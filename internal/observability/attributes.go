@@ -63,6 +63,7 @@ var (
 	ServiceVersion         = stringKey{keyName{"service.version"}}
 	ServiceInstanceID      = stringKey{keyName{"service.instance.id"}}
 	Environment            = stringKey{keyName{"deployment.environment.name"}}
+	ProcessPool            = stringKey{keyName{"tnl.pool"}}
 	RoleKey                = metricEnumKey[Role]{keyName{"tnl.role"}}
 	CloudProvider          = stringKey{keyName{"cloud.provider"}}
 	CloudRegion            = stringKey{keyName{"cloud.region"}}

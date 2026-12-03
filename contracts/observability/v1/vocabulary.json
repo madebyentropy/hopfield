@@ -602,6 +602,11 @@
       "dimension_policy": "bounded"
     },
     {
+      "key": "tnl.pool",
+      "semantics": "operator-declared group of interchangeable processes; omitted when unset, never a tenant or service identity",
+      "dimension_policy": "resource"
+    },
+    {
       "key": "tnl.provider",
       "semantics": "closed domain value supplied by the owning semantic observer",
       "dimension_policy": "bounded"
