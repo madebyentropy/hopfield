@@ -147,6 +147,28 @@ func TestRelayEnrollmentConfiguration(t *testing.T) {
 	}
 }
 
+func TestRegionalProbeConfiguration(t *testing.T) {
+	c := validCertificateConfig(t, RoleControl)
+	c.RegionalRelays = map[string]string{"aws:us-east-1": "relay.example.test:443"}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	for _, invalid := range []map[string]string{
+		{"us-east-1": "relay.example.test:443"},
+		{"aws:us-east-1": "https://relay.example.test"},
+		{"aws:us-east-1": "relay.example.test:0"},
+	} {
+		c.RegionalRelays = invalid
+		if err := c.Validate(); err == nil {
+			t.Fatal("invalid regional discovery accepted", invalid)
+		}
+	}
+	if SettingApplies("regional_relay", RoleIngress) || SettingApplies("regional_relay", RoleRelay) ||
+		!SettingApplies("regional_relay", RoleControl) || !SettingApplies("regional_relay", RoleStandalone) {
+		t.Fatal("regional probe discovery escaped its control owner")
+	}
+}
+
 func TestPublisherConnectionStreamLimit(t *testing.T) {
 	base := []string{"--role=relay", "--control-hostname=control.example.test", "--enrollment-credential", testEnrollment, "--relay-connector-address=relay.example.test:443", "--forwarding-credential", testForwarding,
 		"--relay-service-id=relay-a", "--relay-id=relay-a-1", "--relay-address=relay.example.test:443", "--internal-relay-address=relay.internal:9445"}

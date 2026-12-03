@@ -51,8 +51,9 @@ type TNL struct {
 type Services map[string]Service
 
 type DeploymentSettings struct {
-	Description *string `json:"description,omitempty" yaml:"description,omitempty"`
-	Domain      *string `json:"domain,omitempty" yaml:"domain,omitempty" jsonschema_description:"Ready team domain; defaults to the team's default domain when the namespace is first allocated."`
+	PreferredRegions []string `json:"preferred_regions,omitempty" yaml:"preferred_regions,omitempty" jsonschema:"maxItems=512,uniqueItems=true"`
+	Description      *string  `json:"description,omitempty" yaml:"description,omitempty"`
+	Domain           *string  `json:"domain,omitempty" yaml:"domain,omitempty" jsonschema_description:"Ready team domain; defaults to the team's default domain when the namespace is first allocated."`
 }
 
 // ServiceAccess declares team access for a service.

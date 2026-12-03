@@ -92,10 +92,12 @@ func (id ID) Valid() bool {
 	return ok && parsed == id
 }
 
-var ErrPreference = errors.New("use up to eight distinct provider:region preferences from the region catalog, or local")
+const MaxPreferences = 512
+
+var ErrPreference = errors.New("use up to 512 distinct provider:region preferences from the region catalog, or local")
 
 func Preferences(values []string) ([]string, error) {
-	if len(values) > 8 {
+	if len(values) > MaxPreferences {
 		return nil, ErrPreference
 	}
 	result := make([]string, 0, len(values))

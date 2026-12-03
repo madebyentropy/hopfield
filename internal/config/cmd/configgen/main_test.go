@@ -9,6 +9,7 @@ import (
 
 	"github.com/invopop/jsonschema"
 	"github.com/madebyentropy/tnl/internal/config"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 func TestSchemaInventoryAndCloudSelectorBounds(t *testing.T) {
@@ -134,6 +135,10 @@ func TestSchemaSourceScopesServerAndTeamToProject(t *testing.T) {
 
 func TestServiceSchemaKeepsDeclarationsSeparateFromBindings(t *testing.T) {
 	deployments := schemaForType(reflect.TypeOf(map[string]config.Deployment{}))
+	preferences, found := deployments.AdditionalProperties.Properties.Get("preferred_regions")
+	if !found || preferences.MaxItems == nil || *preferences.MaxItems != region.MaxPreferences || !preferences.UniqueItems || preferences.Items.Type != "string" {
+		t.Fatal("saved deployment preferences lost their schema", preferences)
+	}
 	if public, found := deployments.AdditionalProperties.Properties.Get("public"); !found || public != jsonschema.FalseSchema {
 		t.Fatal("deployment schema allows reachability outside a service binding")
 	}

@@ -65,6 +65,7 @@ func nativeIntegrationConfig(ctx context.Context, services publisherServices, ho
 		return publisherservice.RunConfig{}, controlv1.Service{}, err
 	}
 	cfg := publisherservice.RunConfig{Control: native, State: services.state, Access: native.Access,
+		Discovery:           &services.authenticated.Discovery,
 		PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
 		ServiceID: saved.Id, Metadata: publisheridentity.ServiceMetadata(saved), InspectionMode: inspection.None,
 		PreferredRegions: slices.Clone(services.preferredRegions)}

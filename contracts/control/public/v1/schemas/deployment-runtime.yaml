@@ -129,6 +129,8 @@ schemas:
     type: object
     required: [service, service_id, grant_id, trust_revision, configuration]
     properties:
+      preferred_regions:
+        $ref: "./common.yaml#/schemas/PreferredRegions"
       service: { type: string }
       service_id: { type: string }
       grant_id: { type: string }

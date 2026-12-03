@@ -2405,6 +2405,9 @@ type ControlDiscovery struct {
 
 	// ManagedUrlMode Default public URL naming on the server's managed domain.
 	ManagedUrlMode ControlDiscoveryManagedUrlMode `json:"managed_url_mode"`
+
+	// RegionalRelays Deployed regional relay entry endpoints for bounded publisher latency probes. These are placement hints, not connection assignments.
+	RegionalRelays *[]RegionalRelay `json:"regional_relays,omitempty"`
 }
 
 // ControlDiscoveryManagedUrlMode Default public URL naming on the server's managed domain.
@@ -2680,8 +2683,11 @@ type DeploymentPublisherPage struct {
 type DeploymentPublisherServiceAssignment struct {
 	Configuration ProjectServiceConfiguration `json:"configuration"`
 	GrantId       string                      `json:"grant_id"`
-	Service       string                      `json:"service"`
-	ServiceId     string                      `json:"service_id"`
+
+	// PreferredRegions Ordered provider-qualified preferences, not hard placement constraints. Control uses nearby eligible capacity when preferred regions are unavailable. Publishers measure deployed regions by default; explicit preferences override their measured order. Omission uses available capacity.
+	PreferredRegions *[]string `json:"preferred_regions,omitempty"`
+	Service          string    `json:"service"`
+	ServiceId        string    `json:"service_id"`
 
 	// TrustRevision Current approved service target trust revision. The worker must match it before starting a service run.
 	TrustRevision int64 `json:"trust_revision,string"`
@@ -2727,6 +2733,9 @@ type DeploymentService struct {
 type DeploymentSettings struct {
 	Description *string `json:"description,omitempty"`
 	DomainId    *string `json:"domain_id,omitempty"`
+
+	// PreferredRegions Ordered provider-qualified preferences, not hard placement constraints. Control uses nearby eligible capacity when preferred regions are unavailable. Publishers measure deployed regions by default; explicit preferences override their measured order. Omission uses available capacity.
+	PreferredRegions *[]string `json:"preferred_regions,omitempty"`
 }
 
 // DeploymentTarget An explicit address and optional publisher-to-target TLS. Declared Kubernetes services require tls; an empty tls object uses verified system roots and the address hostname.
@@ -3763,6 +3772,14 @@ type RedeemServiceShareRequest struct {
 	ShareId   *ShareID `json:"share_id,omitempty"`
 }
 
+// RegionalRelay defines model for RegionalRelay.
+type RegionalRelay struct {
+	// Region Exact catalog provider:region identity, such as aws:us-west-2 or fly:sjc. local makes no geographic claim.
+	Region        string            `json:"region"`
+	RelayAddress  string            `json:"relay_address"`
+	TlsServerName CanonicalHostname `json:"tls_server_name"`
+}
+
 // RegisterDeploymentCredentialRequest defines model for RegisterDeploymentCredentialRequest.
 type RegisterDeploymentCredentialRequest struct {
 	// AllDeployments Explicitly approve all current and future deployments in this project. Required for runtime deployment creation. Does not approve future service names.
@@ -4130,7 +4147,7 @@ type ServiceProtocol string
 
 // ServiceRunDeclaration defines model for ServiceRunDeclaration.
 type ServiceRunDeclaration struct {
-	// PreferredRegions Ordered provider-qualified preferences, not hard placement constraints. Control uses nearby eligible capacity when preferred regions are unavailable. Omission preserves load-based placement.
+	// PreferredRegions Ordered provider-qualified preferences, not hard placement constraints. Control uses nearby eligible capacity when preferred regions are unavailable. Publishers measure deployed regions by default; explicit preferences override their measured order. Omission uses available capacity.
 	PreferredRegions *[]string       `json:"preferred_regions,omitempty"`
 	Protocol         ServiceProtocol `json:"protocol"`
 

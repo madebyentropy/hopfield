@@ -36,9 +36,9 @@
             "type": "string"
           },
           "type": "array",
-          "maxItems": 8,
+          "maxItems": 512,
           "uniqueItems": true,
-          "description": "Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction."
+          "description": "Ordered relay provider:region preferences for local project publications, including SDK previews. Explicit preferences override automatic latency measurements. Nearby capacity is a fallback, not a provider restriction."
         },
         "naming": {
           "type": "string",
@@ -83,6 +83,15 @@
                 "type": "string",
                 "maxLength": 253,
                 "minLength": 1
+              },
+              "preferred_regions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array",
+                "maxItems": 512,
+                "uniqueItems": true,
+                "description": "Explicit relay region ordering for this saved deployment; overrides automatic publisher measurements."
               },
               "public": false,
               "targets": {
@@ -3673,6 +3682,13 @@
           "type": "string",
           "description": "Provider-qualified region, such as fly:sjc or aws:us-west-2; local makes no geographic claim.",
           "default": "local"
+        },
+        "regional_relay": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object",
+          "description": "Deployed provider:region=hostname:port relay entry endpoints advertised for automatic publisher latency probes."
         },
         "ingress_pool_id": {
           "type": "string",

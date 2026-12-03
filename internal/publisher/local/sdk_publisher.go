@@ -174,6 +174,6 @@ func (a *appRuntime) prepareEnrolledInvocation(ctx context.Context, r publisherp
 	result.native, result.service = native, service
 	result.config = publisherservice.RunConfig{Control: native, Access: native.Access, State: profile,
 		PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
-		ServiceID: service.Id, Target: target.Host, Metadata: publisheridentity.ServiceMetadata(service), BrowserLoginAvailable: &browserLogin}
+		ServiceID: service.Id, Target: target.Host, Metadata: publisheridentity.ServiceMetadata(service), BrowserLoginAvailable: &browserLogin, Discovery: &discovery}
 	return result, nil
 }

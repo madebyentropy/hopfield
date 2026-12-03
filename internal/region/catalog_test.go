@@ -37,7 +37,20 @@ func TestRank(t *testing.T) {
 	if Rank(nil, Local) != 0 || Rank([]string{"local"}, "fly:sjc") != 99999 {
 		t.Fatal("unlocated selection asserted geography")
 	}
-	if _, err := Preferences(make([]string, 9)); !errors.Is(err, ErrPreference) {
+	if _, err := Preferences(make([]string, MaxPreferences+1)); !errors.Is(err, ErrPreference) {
 		t.Fatal("unbounded preferences accepted")
+	}
+}
+
+func TestPreferencesIncludeEveryDeployedRegion(t *testing.T) {
+	var values []string
+	for _, r := range All() {
+		values = append(values, string(r.ID))
+	}
+	if len(values) <= 8 {
+		t.Fatal("fixture did not cover discovery beyond eight regions")
+	}
+	if got, err := Preferences(values); err != nil || !slices.Equal(got, values) {
+		t.Fatal("valid deployed region ordering was truncated", len(got), err)
 	}
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/madebyentropy/tnl/internal/control/state/controlstatedb"
 	"github.com/madebyentropy/tnl/internal/naming"
+	"github.com/madebyentropy/tnl/internal/region"
 	"github.com/pressly/goose/v3"
 )
 
@@ -116,7 +117,8 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		    (SELECT to_jsonb(s) FROM control.services s WHERE id=$1),
 		    (SELECT jsonb_agg(to_jsonb(e)-'dns_consecutive_errors'-'wildcard_dns' ORDER BY hostname)
 		     FROM control.service_endpoints e WHERE service_id=$1),
-		    (SELECT jsonb_agg(to_jsonb(e) ORDER BY cursor) FROM control.service_audit_events e WHERE service_id=$1))::text`, serviceID).Scan(&value); err != nil {
+		    (SELECT jsonb_agg(to_jsonb(e) ORDER BY cursor) FROM control.service_audit_events e WHERE service_id=$1),
+		    (SELECT jsonb_agg(to_jsonb(r) ORDER BY run_number) FROM control.service_runs r WHERE service_id=$1))::text`, serviceID).Scan(&value); err != nil {
 			t.Fatal(err)
 		}
 		return value
@@ -156,6 +158,14 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 		if err := pool.QueryRow(ctx, `SELECT name FROM control.services WHERE id=$1`, serviceID).Scan(&name); err != nil || name != "app" {
 			t.Fatal("old service read", name, err)
 		}
+		rows, err := pool.Query(ctx, `SELECT * FROM control.service_runs WHERE service_id=$1`, serviceID)
+		if err != nil {
+			t.Fatal("old prepared run read", err)
+		}
+		if !rows.Next() {
+			t.Fatal("saved run disappeared", rows.Err())
+		}
+		rows.Close()
 		if priorVersion >= 3 {
 			var published bool
 			if err := pool.QueryRow(ctx, `SELECT control.publisher_alias_dns_until(endpoint,$2)='infinity'::timestamptz
@@ -254,6 +264,17 @@ func checkPopulatedDNSSchemaUpgrade(t *testing.T, priorVersion int64) {
 	}
 	if readAuditSequence() != auditSequence {
 		t.Fatal("migration changed the audit identity sequence, owner, or grants")
+	}
+	var preferences []string
+	for _, r := range region.All()[:12] {
+		preferences = append(preferences, string(r.ID))
+	}
+	if _, err := runtime.Exec(ctx, `UPDATE control.service_runs SET preferred_regions=$1 WHERE id='srun_0123456789ABCDEFGHIJKL'`, preferences); err != nil {
+		t.Fatal("runtime cannot save expanded region ordering", err)
+	}
+	// an old writer can still save the released short form, on the same pool.
+	if _, err := runtime.Exec(ctx, `UPDATE control.service_runs SET preferred_regions=$1 WHERE id='srun_0123456789ABCDEFGHIJKL'`, []string{"local"}); err != nil {
+		t.Fatal("old regional writer stopped serving", err)
 	}
 	if runtime.Stat().NewConnsCount() != oldConnections {
 		t.Fatal("previous endpoint read did not survive on its open connection")

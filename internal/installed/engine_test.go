@@ -60,6 +60,10 @@ type jobControl struct {
 
 func (*jobControl) ControlURL() string { return "https://control.example" }
 
+func (*jobControl) Discovery(context.Context) (controlv1.ControlDiscovery, error) {
+	return controlv1.ControlDiscovery{}, nil
+}
+
 func jobClients(control *jobControl) PublisherClients {
 	return PublisherClients{NativeControl: publisheridentity.NativeControl{Services: control, Runtime: control}}
 }
