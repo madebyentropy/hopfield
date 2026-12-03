@@ -19,7 +19,7 @@ tasks:
       - go test -race -v ./internal/client/state -run='^TestIntegrationKeychain(StateAcrossProcesses|LockedStateRecovers)$' -count=1 -timeout=2m -args -tnl-test-tier=integration
 
   publisher-wasm:
-    desc: Check browser and Durable Object Go/WASM publishers with disposable PostgreSQL
+    desc: Check browser publishers and qualify or reject workerd TLS with disposable PostgreSQL
     vars:
       RUNTIME: '{{default "all" .RUNTIME}}'
     cmds:
@@ -297,7 +297,7 @@ tasks:
       - go -C tools/testharness run . postgres -- go test -race -v ./internal/control/certificates -run='^TestIntegrationRoute53StagingACME$' -count=1 -timeout=12m -args -tnl-test-tier=route53 -tnl-route53-zone-id='{{.ZONE_ID}}'
 
   connector-wasm:
-    desc: Check the normal browser and Worker SDK against real control, WSS relays, and disposable databases
+    desc: Check portable connectors and qualify or reject workerd TLS with disposable databases
     deps: [":js:build"]
     vars:
       RUNTIME: '{{default "all" .RUNTIME}}'

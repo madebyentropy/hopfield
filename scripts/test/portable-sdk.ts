@@ -15,6 +15,7 @@ import {
   type PortableFixture,
 } from "../../packages/ts/test/portable-integration/fixture.ts";
 import { portableDiagnosticsSchema } from "../../packages/ts/test/portable-integration/errors.ts";
+import { observeHostTLS } from "../../packages/ts/test/fixtures/post-quantum.ts";
 import { buildGoWasm } from "../build/go-wasm.ts";
 import { chromeArguments, workerdConfiguration } from "./portable-sdk-config.ts";
 
@@ -373,6 +374,21 @@ async function workerdSmoke(configuration: PortableFixture) {
       }
       return body;
     }
+    if (
+      !(await observeHostTLS(
+        await call("/post-quantum"),
+        configuration.post_quantum_probe,
+        lifetime.signal,
+      ))
+    )
+      return {
+        runtime: "workerd",
+        supported: false,
+        reason: "post_quantum_tls_unavailable",
+        rejectedBeforeCredentials: true,
+        conformance: "not_run",
+      };
+    // retain every workflow assertion for hosts that negotiate hybrid TLS.
     const smoke = smokeSchema.parse(await call("/smoke"));
     const pg = z.object({ backendPID: z.number().int().positive() }).parse(await call("/pg"));
     const redis = z.object({ redis: z.literal(true) }).parse(await call("/redis"));

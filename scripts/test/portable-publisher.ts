@@ -18,6 +18,7 @@ import {
   type PublisherFixture,
 } from "../../packages/ts/test/portable-publisher-integration/fixture.ts";
 import { buildGoWasm } from "../build/go-wasm.ts";
+import { observeHostTLS } from "../../packages/ts/test/fixtures/post-quantum.ts";
 import {
   publisherChromeArguments,
   publisherWorkerdConfiguration,
@@ -382,6 +383,20 @@ async function workerdSmoke(configuration: PublisherFixture) {
   );
   let worker = await startWorker(config);
   try {
+    if (
+      !(await observeHostTLS(
+        await (await worker.request("/post-quantum")).json(),
+        configuration.post_quantum_probe,
+        lifetime.signal,
+      ))
+    )
+      return {
+        supported: false,
+        reason: "post_quantum_tls_unavailable",
+        rejectedBeforeCredentials: true,
+        conformance: "not_run",
+      };
+    // retain the durable lifecycle proofs for hosts that negotiate hybrid TLS.
     const privateOrigin = `https://${configuration.private_host}`;
     const first = await worker.call("/start");
     check(

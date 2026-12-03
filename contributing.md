@@ -61,6 +61,10 @@ protocol fixtures; it does not need a deployed server.
 signatures, and Go/WASM signing with the pinned tools.
 `task go:test:integration:websocket` checks portable relay traffic and rejects
 platforms that cannot negotiate hybrid TLS.
+The `connector-wasm` and `publisher-wasm` integration tasks also probe workerd's
+outer TLS before using credentials. `supported: false` with `conformance: "not_run"`
+means rejection was verified, not that the runtime passed its workflow tests.
+Those workflow assertions remain enabled for runtimes that negotiate hybrid TLS.
 `task go:test:integration:keepalive` checks peer copy, readiness, certificate
 transfer, and donor drain through real browser publishers and a disposable server.
 `task js:keepalive:coordination` runs an opt-in virtual-time gossip simulation;
