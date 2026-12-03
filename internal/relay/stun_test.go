@@ -176,7 +176,14 @@ func TestSTUNSharesSourcePinnedQUICSocket(t *testing.T) {
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			serverTLS, clientTLS := stunTLSConfigs(t)
-			listener, err := muxsession.ListenQUIC("127.0.0.1:0", serverTLS, muxsession.QUICConfig{PinnedRemoteIPLimit: 4, BasicPacketConn: basic})
+			reserved, err := net.ListenPacket("udp4", "127.0.0.1:0")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if basic {
+				reserved = struct{ net.PacketConn }{reserved}
+			}
+			listener, err := muxsession.ListenQUICPacket(reserved, serverTLS, muxsession.QUICConfig{PinnedRemoteIPLimit: 4})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -8,10 +8,10 @@ import (
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 )
 
-func TestRelayQUICProfileRoleWiring(t *testing.T) {
-	for _, profile := range []string{"standard", "fly"} {
-		t.Run(profile, func(t *testing.T) {
-			cfg := daemonconfig.Config{RelayQUICProfile: profile, RelayUDPListen: "127.0.0.1:443",
+func TestRelayQUICRoleWiring(t *testing.T) {
+	for _, address := range []string{":443", "127.0.0.1:443"} {
+		t.Run(address, func(t *testing.T) {
+			cfg := daemonconfig.Config{RelayUDPListen: address,
 				QUICIdleTimeout: 17 * time.Second, PublisherConnectionStreamLimit: 123}
 			want := cfg.RelayQUICConfig()
 			relay, standalone := relayProcessSettingsFrom(cfg), standaloneSettingsFrom(cfg)

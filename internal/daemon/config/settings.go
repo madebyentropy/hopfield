@@ -15,7 +15,7 @@ func SettingApplies(name string, role Role) bool {
 	switch {
 	case name == "role" || name == "metrics_listen" || name == "region" || name == "drain_timeout":
 		return true
-	case name == "fly_machine_identity" || name == "control_hostname" || name == "private_control_address":
+	case name == "control_hostname" || name == "private_control_address":
 		return role == RoleIngress || role == RoleRelay
 	case name == "process_enrollment_file":
 		return role == RoleControl
@@ -26,8 +26,6 @@ func SettingApplies(name string, role Role) bool {
 	case name == "forwarding_credential":
 		return role == RoleIngress || role == RoleRelay
 	case name == "forwarding_credential_previous":
-		return role == RoleRelay
-	case name == "relay_id_prefix":
 		return role == RoleRelay
 	case name == "service_port_ranges":
 		return role.RunsControl() || role.RunsIngress()

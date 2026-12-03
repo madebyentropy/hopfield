@@ -234,26 +234,15 @@ func TestQUICConnectorConfig(t *testing.T) {
 	}
 }
 
-func TestQUICListenerSocketModes(t *testing.T) {
-	for _, basic := range []bool{false, true} {
-		t.Run(fmt.Sprintf("basic=%t", basic), func(t *testing.T) {
-			config := QUICConfig{Config: &quic.Config{EnableDatagrams: true}}
-			if basic {
-				config.UDPNetwork = "udp4"
-				config.BasicPacketConn = true
-				config.Config.InitialPacketSize = 1200
-				config.Config.DisablePathMTUDiscovery = true
-			}
-			for _, reserved := range []bool{false, true} {
-				t.Run(fmt.Sprintf("reserved=%t", reserved), func(t *testing.T) {
-					testQUICListenerSocketMode(t, config, reserved)
-				})
-			}
+func TestQUICListenerSockets(t *testing.T) {
+	for _, reserved := range []bool{false, true} {
+		t.Run(fmt.Sprintf("reserved=%t", reserved), func(t *testing.T) {
+			testQUICListenerSocket(t, QUICConfig{Config: &quic.Config{EnableDatagrams: true}}, reserved)
 		})
 	}
 }
 
-func testQUICListenerSocketMode(t *testing.T, config QUICConfig, reserved bool) {
+func testQUICListenerSocket(t *testing.T, config QUICConfig, reserved bool) {
 	t.Helper()
 	serverTLS, clientTLS := testTLSConfigs(t)
 	var wrapped *QUICListener
@@ -273,8 +262,8 @@ func testQUICListenerSocketMode(t *testing.T, config QUICConfig, reserved bool) 
 	t.Cleanup(func() { _ = wrapped.Close() })
 	address := wrapped.Addr().String()
 	_, ordinaryUDP := wrapped.transport.Conn.(*net.UDPConn)
-	if ordinaryUDP == config.BasicPacketConn {
-		t.Fatalf("ordinary UDP capabilities = %t; basic packet connection = %t", ordinaryUDP, config.BasicPacketConn)
+	if !ordinaryUDP {
+		t.Fatal("listener hid ordinary UDP capabilities")
 	}
 	if wrapped.packetConn.LocalAddr().(*net.UDPAddr).IP.To4() == nil {
 		t.Fatal("listener did not bind IPv4")
@@ -364,22 +353,20 @@ func TestQUICListenerUDPNetwork(t *testing.T) {
 	}
 }
 
-func TestQUICBasicListenerRejectsWildcardAddress(t *testing.T) {
+func TestQUICListenerAcceptsWildcardAddress(t *testing.T) {
 	serverTLS, _ := testTLSConfigs(t)
-	for _, address := range []string{":0", "0.0.0.0:0", "[::]:0", "[::ffff:0.0.0.0]:0"} {
+	for _, address := range []string{":0", "0.0.0.0:0", "[::]:0"} {
 		t.Run(address, func(t *testing.T) {
-			listener, err := ListenQUIC(address, serverTLS, QUICConfig{BasicPacketConn: true})
-			if listener != nil {
-				_ = listener.Close()
+			listener, err := ListenQUIC(address, serverTLS, QUICConfig{})
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !errors.Is(err, errQUICWildcardListen) {
-				t.Fatalf("wildcard basic listener = %v; want %v", err, errQUICWildcardListen)
-			}
+			t.Cleanup(func() { _ = listener.Close() })
 		})
 	}
 }
 
-func TestQUICBasicReservedListenerRejectsWildcardAddress(t *testing.T) {
+func TestQUICReservedListenerAcceptsWildcardAddress(t *testing.T) {
 	serverTLS, _ := testTLSConfigs(t)
 	for _, limit := range []int{0, 4} {
 		t.Run(fmt.Sprintf("source-limit=%d", limit), func(t *testing.T) {
@@ -389,16 +376,17 @@ func TestQUICBasicReservedListenerRejectsWildcardAddress(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = packet.Close() })
 			address := packet.LocalAddr().String()
-			listener, err := ListenQUICPacket(packet, serverTLS, QUICConfig{BasicPacketConn: true, PinnedRemoteIPLimit: limit})
-			if listener != nil {
-				_ = listener.Close()
+			listener, err := ListenQUICPacket(packet, serverTLS, QUICConfig{PinnedRemoteIPLimit: limit})
+			if err != nil {
+				t.Fatal(err)
 			}
-			if !errors.Is(err, errQUICWildcardListen) {
-				t.Fatalf("wildcard basic listener = %v; want %v", err, errQUICWildcardListen)
+			t.Cleanup(func() { _ = listener.Close() })
+			if err := listener.Close(); err != nil {
+				t.Fatal(err)
 			}
 			rebound, err := net.ListenPacket("udp4", address)
 			if err != nil {
-				t.Fatalf("invalid basic listener retained its socket: %v", err)
+				t.Fatalf("closed listener retained its socket: %v", err)
 			}
 			_ = rebound.Close()
 		})

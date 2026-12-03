@@ -114,44 +114,15 @@ func TestWriteTerminalErrorUsesTypedOperatorCopy(t *testing.T) {
 	}
 }
 
-func TestRelayQUICProfileDiagnostic(t *testing.T) {
-	var output bytes.Buffer
-	err := run(t.Context(), []string{"serve", "--relay-quic-profile=invalid-secret-value"}, &output)
-	typed, ok := failure.Of(err)
-	if !ok || typed.Reason() != failure.ServerConfigInvalid || typed.Setting() != failure.SettingRelayQUICProfile {
-		t.Fatalf("invalid QUIC profile lost its diagnostic setting: %v", err)
-	}
-	if output.Len() != 0 {
-		t.Fatalf("invalid configuration wrote stdout: %q", output.String())
-	}
-	writeTerminalError(&output, err)
-	want := "tnld: validate relay QUIC profile TNLD_RELAY_QUIC_PROFILE: server configuration is invalid; " +
-		"run tnld config check and correct the reported setting\n"
-	if output.String() != want {
-		t.Fatalf("profile diagnostic = %q; want %q", output.String(), want)
-	}
-}
-
-func TestRelayQUICFlyWildcardDiagnostic(t *testing.T) {
-	var output bytes.Buffer
-	err := run(t.Context(), []string{
-		"serve", "--role=relay", "--relay-quic-profile=fly",
-		"--control-hostname=control.example.com", "--enrollment-credential=0123456789abcdef0123456789abcdef", "--relay-connector-address=relay.example.com:443", "--forwarding-credential=abcdef0123456789abcdef0123456789",
-		"--relay-service-id=relay-a", "--relay-id=relay-a-1", "--relay-address=relay.example.com:443",
-		"--internal-relay-address=relay.internal:9445",
-	}, &output)
-	typed, ok := failure.Of(err)
-	if !ok || typed.Reason() != failure.ServerConfigInvalid || typed.Setting() != failure.SettingRelayUDPListen {
-		t.Fatalf("wildcard fly listener lost its diagnostic setting: %v", err)
-	}
-	if output.Len() != 0 {
-		t.Fatalf("invalid configuration wrote stdout: %q", output.String())
-	}
-	writeTerminalError(&output, err)
-	want := "tnld: bind fly relay QUIC to a specific address TNLD_RELAY_UDP_LISTEN: server configuration is invalid; " +
-		"run tnld config check and correct the reported setting\n"
-	if output.String() != want {
-		t.Fatalf("wildcard fly diagnostic = %q; want %q", output.String(), want)
+func TestHostingFlagsAreRemoved(t *testing.T) {
+	for _, flag := range []string{"--relay-quic-profile=fly", "--fly-machine-identity", "--relay-id-prefix=relay-a", "--control-proxy-provider=aws-alb"} {
+		var output bytes.Buffer
+		if err := run(t.Context(), []string{"serve", flag}, &output); err == nil {
+			t.Fatalf("removed hosting flag accepted: %s", flag)
+		}
+		if output.Len() != 0 {
+			t.Fatalf("invalid configuration wrote stdout: %q", output.String())
+		}
 	}
 }
 
@@ -261,7 +232,7 @@ tnld:
   role: control
   database_url: postgres://tnl:secret@database.example/tnl
   server_domain: tnl.example.com
-  control_proxy_provider: single-xff
+  control_proxy_mode: single-xff
   managed_domain: tunnels.example.com
   process_enrollment_file: processes.json
   storage_key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA

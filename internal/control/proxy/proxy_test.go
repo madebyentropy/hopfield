@@ -9,25 +9,25 @@ import (
 	"github.com/madebyentropy/tnl/internal/failure"
 )
 
-func TestHTTPSRequiresKnownProvider(t *testing.T) {
-	for _, provider := range []Provider{"", "Fly-Client-IP", "unknown"} {
-		err := (Config{Origin: "https://control.example", TrustedPeers: []string{"192.0.2.8/32"}, Provider: provider}).Validate()
-		if reason, _ := failure.ReasonOf(err); reason != failure.ServerConfigInvalid || !errors.Is(err, errProxyProvider) {
-			t.Fatalf("provider %q: %v", provider, err)
+func TestHTTPSRequiresKnownMode(t *testing.T) {
+	for _, mode := range []Mode{"", "fly", "aws-alb", "unknown"} {
+		err := (Config{Origin: "https://control.example", TrustedPeers: []string{"192.0.2.8/32"}, Mode: mode}).Validate()
+		if reason, _ := failure.ReasonOf(err); reason != failure.ServerConfigInvalid || !errors.Is(err, errProxyMode) {
+			t.Fatalf("mode %q: %v", mode, err)
 		}
 	}
 }
 
 func TestTrustedHTTPSMetadata(t *testing.T) {
-	for provider, header := range map[Provider]string{SingleXFF: "X-Forwarded-For", Fly: "Fly-Client-IP"} {
-		t.Run(string(provider), func(t *testing.T) {
+	for _, mode := range []Mode{SingleXFF, LastXFF} {
+		t.Run(string(mode), func(t *testing.T) {
 			calls := 0
-			handler, err := (Config{Origin: "https://control.example", TrustedPeers: []string{"192.0.2.8/32"}, Provider: provider}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			handler, err := (Config{Origin: "https://control.example", TrustedPeers: []string{"192.0.2.8/32"}, Mode: mode}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
 				if r.RemoteAddr != "198.51.100.4:0" || r.URL.Scheme != "https" || r.URL.Host != "control.example" || r.TLS != nil {
 					t.Errorf("unexpected backend request: %s %s TLS=%v", r.RemoteAddr, r.URL, r.TLS)
 				}
-				for _, name := range []string{"Forwarded", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-For", "X-Forwarded-Proto", "Fly-Client-IP"} {
+				for _, name := range []string{"Forwarded", "X-Real-IP", "X-Forwarded-Host", "X-Forwarded-Port", "X-Forwarded-For", "X-Forwarded-Proto"} {
 					if r.Header.Get(name) != "" {
 						t.Errorf("forwarded input survived: %s", name)
 					}
@@ -44,9 +44,11 @@ func TestTrustedHTTPSMetadata(t *testing.T) {
 			}{
 				{"trusted", func(*http.Request) {}, 204},
 				{"untrusted spoof", func(r *http.Request) { r.RemoteAddr = "192.0.2.9:1234" }, 403},
-				{"missing source", func(r *http.Request) { r.Header.Del(header) }, 400},
-				{"source chain", func(r *http.Request) { r.Header.Set(header, "198.51.100.4, 192.0.2.8") }, 400},
-				{"duplicate source", func(r *http.Request) { r.Header.Add(header, "198.51.100.4") }, 400},
+				{"missing source", func(r *http.Request) { r.Header.Del("X-Forwarded-For") }, 400},
+				{"invalid final source", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.4, unknown") }, 400},
+				{"source port", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "198.51.100.4:443") }, 400},
+				{"source zone", func(r *http.Request) { r.Header.Set("X-Forwarded-For", "fe80::1%en0") }, 400},
+				{"duplicate source", func(r *http.Request) { r.Header.Add("X-Forwarded-For", "198.51.100.4") }, 400},
 				{"plaintext", func(r *http.Request) { r.Header.Set("X-Forwarded-Proto", "http") }, 400},
 				{"missing protocol", func(r *http.Request) { r.Header.Del("X-Forwarded-Proto") }, 400},
 				{"duplicate protocol", func(r *http.Request) { r.Header.Add("X-Forwarded-Proto", "https") }, 400},
@@ -55,9 +57,8 @@ func TestTrustedHTTPSMetadata(t *testing.T) {
 				t.Run(test.name, func(t *testing.T) {
 					r := httptest.NewRequest("GET", "http://control.example/", nil)
 					r.RemoteAddr = "192.0.2.8:1234"
-					r.Header.Set("X-Forwarded-For", "192.0.2.101")
-					r.Header.Set("Fly-Client-IP", "192.0.2.102")
-					r.Header.Set(header, "198.51.100.4")
+					r.Header.Set("X-Forwarded-For", "198.51.100.4")
+					r.Header.Set("X-Real-IP", "192.0.2.101")
 					r.Header.Set("X-Forwarded-Proto", "https")
 					r.Header.Set("X-Forwarded-Host", "evil.example")
 					r.Header.Set("X-Forwarded-Port", "80")
@@ -114,7 +115,7 @@ func TestLocalHTTPDoesNotRequireOrTrustProxyHeaders(t *testing.T) {
 func TestTrustedProxyAppendsClientIP(t *testing.T) {
 	var observed string
 	handler, err := (Config{Origin: "https://control.example", TrustedPeers: []string{"10.74.0.0/24"},
-		Provider: AWSALB}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Mode: LastXFF}).Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		observed = r.RemoteAddr
 		if len(r.Header.Values("X-Forwarded-For")) != 0 {
 			t.Fatal("unverified forwarding chain reached control")
@@ -132,6 +133,9 @@ func TestTrustedProxyAppendsClientIP(t *testing.T) {
 		{"10.74.0.2:80", "192.0.2.1, 127.0.0.1,\t2001:db8::2", "[2001:db8::2]:0", 204},
 		{"10.74.0.1:80", "198.51.100.1,", "", 400},
 		{"10.74.0.1:80", "198.51.100.1, unknown", "", 400},
+		{"10.74.0.1:80", "198.51.100.1, 192.0.2.1:443", "", 400},
+		{"10.74.0.1:80", "198.51.100.1, [2001:db8::2]:443", "", 400},
+		{"10.74.0.1:80", "198.51.100.1, fe80::1%en0", "", 400},
 		{"192.0.2.1:80", "127.0.0.1, 198.51.100.1", "", 403},
 	} {
 		observed = ""
@@ -144,5 +148,23 @@ func TestTrustedProxyAppendsClientIP(t *testing.T) {
 		if w.Code != tc.status || observed != tc.want {
 			t.Fatalf("peer %q chain %q: got %d, %q", tc.peer, tc.chain, w.Code, observed)
 		}
+	}
+}
+
+func TestSingleXFFRejectsClientChain(t *testing.T) {
+	handler, err := (Config{Origin: "https://control.example", TrustedPeers: []string{"192.0.2.8/32"}, Mode: SingleXFF}).Handler(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Fatal("client chain reached control in single-address mode")
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "http://control.example/", nil)
+	r.RemoteAddr = "192.0.2.8:1234"
+	r.Header.Set("X-Forwarded-For", "198.51.100.4, 192.0.2.8")
+	r.Header.Set("X-Forwarded-Proto", "https")
+	w := httptest.NewRecorder()
+	handler.ServeHTTP(w, r)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d", w.Code)
 	}
 }

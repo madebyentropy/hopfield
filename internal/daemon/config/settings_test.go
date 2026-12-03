@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	controlproxy "github.com/madebyentropy/tnl/internal/control/proxy"
 	"github.com/madebyentropy/tnl/internal/failure"
 )
 
@@ -44,23 +45,44 @@ func TestInspectRedactsSecretsAndExplainsSources(t *testing.T) {
 	}
 }
 
-func TestFlyMachineIdentityUsesExactMachineAndApp(t *testing.T) {
+func TestHostingMetadataDoesNotOverrideExplicitIdentity(t *testing.T) {
 	t.Setenv("FLY_MACHINE_ID", "abc123")
 	t.Setenv("FLY_APP_NAME", "actual-relay-app")
-	c := Config{Role: RoleRelay, FlyMachineIdentity: true, RelayServiceID: "relay-iad-1", RelayIDPrefix: "iad-1", InternalRelayListen: "[::]:9445"}
-	if err := c.resolveFlyIdentity(); err != nil {
+	c := validCertificateConfig(t, RoleRelay)
+	c.RelayID, c.InternalRelayAddress = "relay-process-1", "10.0.0.4:9445"
+	resolved, err := Resolve(c)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if c.RelayID != "iad-1-abc123" || c.InternalRelayAddress != "abc123.vm.actual-relay-app.internal:9445" {
-		t.Fatal("Fly identity did not select the exact Machine", c.RelayID, c.InternalRelayAddress)
+	if resolved.RelayID != c.RelayID || resolved.InternalRelayAddress != c.InternalRelayAddress {
+		t.Fatal("hosting metadata changed explicit process identity or forwarding address")
 	}
-	c.InternalRelayAddress = "app-wide.internal:9445"
-	if err := c.resolveFlyIdentity(); err == nil {
-		t.Fatal("explicit app-wide forwarding overrode Machine identity")
+	ingress := validCertificateConfig(t, RoleIngress)
+	ingress.IngressID = "ingress-process-1"
+	resolved, err = Resolve(ingress)
+	if err != nil || resolved.IngressID != ingress.IngressID {
+		t.Fatal("hosting metadata changed explicit ingress identity", err)
 	}
-	ingress := Config{Role: RoleIngress, FlyMachineIdentity: true}
-	if err := ingress.resolveFlyIdentity(); err != nil || ingress.IngressID != "ingress-abc123" {
-		t.Fatal("ingress identity", ingress.IngressID, err)
+}
+
+func TestProxyModeConfiguration(t *testing.T) {
+	for _, mode := range []string{"single-xff", "last-xff"} {
+		t.Run(mode, func(t *testing.T) {
+			c := validCertificateConfig(t, RoleControl)
+			c.ControlProxyMode = controlproxy.Mode(mode)
+			if err := c.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			values := Inspect(c, nil)
+			if _, ok := values["control_proxy_mode"]; !ok {
+				t.Fatal("inspection omitted the proxy mode")
+			}
+			for _, retired := range []string{"control_proxy_provider", "fly_machine_identity", "relay_id_prefix", "relay_quic_profile"} {
+				if _, ok := values[retired]; ok {
+					t.Fatal("inspection retained removed hosting setting", retired)
+				}
+			}
+		})
 	}
 }
 

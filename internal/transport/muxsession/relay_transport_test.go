@@ -6,12 +6,10 @@ import (
 	"net"
 	"testing"
 	"time"
-
-	quic "github.com/quic-go/quic-go"
 )
 
 func TestRelayTransportRejectsRetiredALPNAndWrongHostname(t *testing.T) {
-	for _, name := range []string{"quic", "quic-basic", "wss"} {
+	for _, name := range []string{"quic", "wss"} {
 		tcp := name == "wss"
 		for _, variant := range []string{"current", "classical only", "tls12", "retired alpn", "unknown alpn", "wrong hostname", "untrusted certificate"} {
 			t.Run(name+"/"+variant, func(t *testing.T) {
@@ -35,12 +33,7 @@ func TestRelayTransportRejectsRetiredALPNAndWrongHostname(t *testing.T) {
 						return AcceptWebSocket(ctx, conn, serverTLS, WebSocketConfig{})
 					}
 				} else {
-					config := QUICConfig{}
-					if name == "quic-basic" {
-						config.UDPNetwork, config.BasicPacketConn = "udp4", true
-						config.Config = &quic.Config{InitialPacketSize: 1200, DisablePathMTUDiscovery: true}
-					}
-					listener, err := ListenQUIC("127.0.0.1:0", serverTLS, config)
+					listener, err := ListenQUIC("127.0.0.1:0", serverTLS, QUICConfig{})
 					if err != nil {
 						t.Fatal(err)
 					}

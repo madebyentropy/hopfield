@@ -55,7 +55,7 @@ func (p *relabeledQUICSocket) WriteTo(buffer []byte, address net.Addr) (int, err
 }
 
 func TestQUICSourcePinRejectsMigratedFramesBeforeDispatch(t *testing.T) {
-	for _, mode := range []string{"basic", "metadata", "fly"} {
+	for _, mode := range []string{"basic", "metadata"} {
 		t.Run(mode, func(t *testing.T) { testQUICSourcePinRejectsMigratedFramesBeforeDispatch(t, mode) })
 	}
 }
@@ -74,7 +74,7 @@ func testQUICSourcePinRejectsMigratedFramesBeforeDispatch(t *testing.T, mode str
 		socket = &relabeledQUICOOBSocket{relabeled}
 	}
 	serverTLS, clientTLS := testTLSConfigs(t)
-	listener, err := ListenQUICPacket(socket, serverTLS, QUICConfig{PinnedRemoteIPLimit: 4, BasicPacketConn: mode == "fly", Config: &quic.Config{EnableDatagrams: true}})
+	listener, err := ListenQUICPacket(socket, serverTLS, QUICConfig{PinnedRemoteIPLimit: 4, Config: &quic.Config{EnableDatagrams: true}})
 	if err != nil {
 		t.Fatal(err)
 	}

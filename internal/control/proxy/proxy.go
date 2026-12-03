@@ -18,38 +18,27 @@ import (
 type Config struct {
 	Origin       string
 	TrustedPeers []string
-	Provider     Provider
+	Mode         Mode
 }
 
-type Provider string
+type Mode string
 
 const (
-	SingleXFF Provider = "single-xff"
-	Fly       Provider = "fly"
-	AWSALB    Provider = "aws-alb"
+	SingleXFF Mode = "single-xff"
+	LastXFF   Mode = "last-xff"
 )
 
-var errProxyProvider = errors.New("select single-xff, fly, or aws-alb for the trusted HTTPS proxy")
+var errProxyMode = errors.New("select single-xff or last-xff for the trusted HTTPS proxy")
 
-type addressPolicy struct {
-	header  string
-	appends bool
-}
-
-var providers = map[Provider]addressPolicy{
-	SingleXFF: {header: "X-Forwarded-For"},
-	Fly:       {header: "Fly-Client-IP"},
-	AWSALB:    {header: "X-Forwarded-For", appends: true},
-}
-
-func (p addressPolicy) clientIP(headers http.Header) netip.Addr {
-	values := headers.Values(p.header)
+func (m Mode) clientIP(headers http.Header) netip.Addr {
+	values := headers.Values("X-Forwarded-For")
 	if len(values) != 1 {
 		return netip.Addr{}
 	}
 	value := values[0]
-	if p.appends {
-		// the ALB appends the socket IP after any client-supplied addresses.
+	if m == LastXFF {
+		// the trusted proxy appends its observed socket IP after any
+		// client-supplied addresses.
 		value = strings.Trim(value[strings.LastIndexByte(value, ',')+1:], " \t")
 	}
 	ip, _ := netip.ParseAddr(value)
@@ -80,9 +69,8 @@ func (c Config) Handler(next http.Handler) (http.Handler, error) {
 	if err != nil || origin.Scheme != "https" || origin.Host == "" || origin.User != nil || origin.Path != "" || origin.RawQuery != "" || origin.Fragment != "" {
 		return nil, errors.New("control proxy requires a canonical external HTTPS origin")
 	}
-	policy, ok := providers[c.Provider]
-	if !ok {
-		return nil, failure.Wrap("select control proxy provider", failure.ServerConfigInvalid, errProxyProvider)
+	if c.Mode != SingleXFF && c.Mode != LastXFF {
+		return nil, failure.Wrap("select control proxy mode", failure.ServerConfigInvalid, errProxyMode)
 	}
 	if len(c.TrustedPeers) == 0 {
 		return nil, errors.New("control proxy requires trusted peer CIDRs")
@@ -107,7 +95,7 @@ func (c Config) Handler(next http.Handler) (http.Handler, error) {
 			serverhttp.WriteProblem(w, http.StatusForbidden, "forbidden", "control backend requires a trusted HTTPS proxy", "")
 			return
 		}
-		source := policy.clientIP(r.Header)
+		source := c.Mode.clientIP(r.Header)
 		proto := r.Header.Values("X-Forwarded-Proto")
 		if !source.IsValid() || source.Zone() != "" || len(proto) != 1 || proto[0] != "https" || r.Host != origin.Host {
 			serverhttp.WriteProblem(w, http.StatusBadRequest, "invalid_request", "control proxy metadata is invalid", "")
@@ -124,7 +112,7 @@ func (c Config) Handler(next http.Handler) (http.Handler, error) {
 func stripForwardingHeaders(header http.Header) {
 	for name := range header {
 		lower := strings.ToLower(name)
-		if lower == "forwarded" || lower == "x-real-ip" || strings.HasPrefix(lower, "x-forwarded-") || strings.HasPrefix(lower, "fly-") {
+		if lower == "forwarded" || lower == "x-real-ip" || strings.HasPrefix(lower, "x-forwarded-") {
 			delete(header, name)
 		}
 	}
