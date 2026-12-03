@@ -175,7 +175,30 @@ func TestSocketICEDispatchUsesUsernameAndTransactionNotRemoteAddress(t *testing.
 func TestSocketICEBoundsQueuesTransactionsRemotesAndSessions(t *testing.T) {
 	m, mux := unitICEMux(t)
 	c := unitICEConn(t, mux, "bounded")
-	remote := netip.MustParseAddrPort("127.0.0.1:9")
+	// receive the capacity sweep instead of flooding an unopened UDP port.
+	receiver, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() {
+		var packet [iceSocketPacketBytes]byte
+		for {
+			if _, _, err := receiver.ReadFrom(packet[:]); err != nil {
+				done <- err
+				return
+			}
+		}
+	}()
+	t.Cleanup(func() {
+		if err := receiver.Close(); err != nil {
+			t.Error(err)
+		}
+		if err := <-done; !errors.Is(err, net.ErrClosed) {
+			t.Error(err)
+		}
+	})
+	remote := receiver.LocalAddr().(*net.UDPAddr).AddrPort()
 	request := stunRequest(t, "bounded:peer")
 	for range iceSocketQueue * 4 {
 		m.dispatch(request.Raw, remote)
