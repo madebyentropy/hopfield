@@ -69,6 +69,7 @@ func TestIntegrationACMEAuthorizationDiscoveryAndReuse(t *testing.T) {
 				if _, err := database.RegisterRelay(t.Context(), controlstate.RelayRegistration{
 					RelayServiceID: name, RelayID: name, RelayRunID: name + "-run", ProtocolVersion: 1,
 					RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+					ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 					InternalRelayAddress: name + ".internal:9445", ConnectionCapacity: 10, StreamCapacity: 10,
 				}, now, time.Hour); err != nil {
 					t.Fatal(err)

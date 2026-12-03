@@ -285,21 +285,22 @@ TLS negotiation are separate concepts.
 
 ## internal security
 
-| Term                            | Definition                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| **ingress control credential**  | Credential for ingress to use the private ingress API on control.                                            |
-| **relay slot credential**       | Credential for one configured relay process to register, renew, and request its own service certificate.     |
-| **forwarding credential**       | Credential for ingress to forward visitor streams to relays.                                                 |
-| **website credential**          | The secret the website sends to control for identity and invitation requests.                                |
-| **webhook credential**          | The separate secret control sends to a mailer for invitation emails.                                         |
-| **storage key**                 | The symmetric key available only to control and standalone for encrypting recoverable secrets in PostgreSQL. |
-| **control session**             | A login session that can be revoked and has an access token and refresh token.                               |
-| **access token**                | A short-lived credential that authorizes control API and authority API requests for a control session.       |
-| **refresh token**               | A longer-lived credential used to rotate a control session's access and refresh tokens.                      |
-| **ingress identity**            | The configured ingress process identity bound to ingress leases and internal-forwarding sessions.            |
-| **relay identity**              | The configured relay process identity bound to relay leases and publisher connection claims.                 |
-| **relay transport certificate** | The exact-hostname WebPKI certificate shared by a relay service and managed by control.                      |
-| **relay transport TLS**         | Server-authenticated TLS on a relay address using the relay transport certificate.                           |
+| Term                              | Definition                                                                                                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **process enrollment credential** | Key restricted to one role, region, and ingress pool or relay service; used only to obtain a process credential. |
+| **ingress process credential**    | Control-issued credential bound to one enrolled ingress process run and its exact registration.                  |
+| **relay process credential**      | Control-issued credential bound to one enrolled relay process run and its exact registration.                    |
+| **forwarding credential**         | Credential for ingress to forward visitor streams to relays.                                                     |
+| **website credential**            | The secret the website sends to control for identity and invitation requests.                                    |
+| **webhook credential**            | The separate secret control sends to a mailer for invitation emails.                                             |
+| **storage key**                   | The symmetric key available only to control and standalone for encrypting recoverable secrets in PostgreSQL.     |
+| **control session**               | A login session that can be revoked and has an access token and refresh token.                                   |
+| **access token**                  | A short-lived credential that authorizes control API and authority API requests for a control session.           |
+| **refresh token**                 | A longer-lived credential used to rotate a control session's access and refresh tokens.                          |
+| **ingress identity**              | The configured ingress process identity bound to ingress leases and internal-forwarding sessions.                |
+| **relay identity**                | The configured relay process identity bound to relay leases and publisher connection claims.                     |
+| **relay transport certificate**   | The exact-hostname WebPKI certificate shared by a relay service and managed by control.                          |
+| **relay transport TLS**           | Server-authenticated TLS on a relay address using the relay transport certificate.                               |
 
 ## teams and domains
 
@@ -356,7 +357,7 @@ TLS negotiation are separate concepts.
 | Recovery episode ID             | `recovery_episode_id`                                |
 | DNS authority reference         | `dns_authority_reference`                            |
 | Transport                       | `transport`                                          |
-| Relay slot credential           | `relay_slot_credential`                              |
+| Process enrollment credential   | `enrollment_credential`                              |
 
 # cli human output
 
@@ -390,7 +391,7 @@ releases contain `tnl` and `tnld`. Put
 operational procedures and current capability limits in
 [self-hosting](https://tnl.dev/docs/self-hosting).
 
-- The six HTTP OpenAPI contracts under `contracts/{control,publisher}` generate one Go package per contract under the matching `pkg/api` serving-owner path. Edit their `paths/` and `schemas/` fragments and generator configuration, then regenerate. The local publisher contract is native app/CLI registration; the browser contract also generates validators in `internal/publisher/browserapi`. Reference control schemas for identical wire shapes. Shared components, if needed, contain only byte-identical referenced schemas and generate no Go package.
+- The HTTP OpenAPI contracts under `contracts/{control,publisher}` generate one Go package per contract under the matching `pkg/api` serving-owner path. Edit their `paths/` and `schemas/` fragments and generator configuration, then regenerate. Private process enrollment references the ingress and relay registration schemas instead of copying them. The local publisher contract is native app/CLI registration; the browser contract also generates validators in `internal/publisher/browserapi`. Reference control schemas for identical wire shapes. Shared components, if needed, contain only byte-identical referenced schemas and generate no Go package.
 - `pkg/protocol/tunnelv1` is handwritten and is the sole tunnel protocol source of truth. Do not add standalone tunnel JSON Schemas or schema-parity tests; use golden JSON and framed-wire fixtures, invalid fixtures, bounds tests, fuzzing, and shared transport behavior tests.
 - PostgreSQL sources are `internal/control/state/{migrations,queries,sqlc.yaml}`; their committed output is `internal/control/state/controlstatedb`. SQLite sources are `internal/client/state/{migrations,queries,sqlc.yaml}`; their output is `internal/client/state/clientstatedb`. Edit sources and generator configuration, not generated Go files. `task generate` is the single ordered entrypoint for committed generation, starting with Go APIs and browser validators; `task format` formats the resulting tree.
 - `tnld migrate` is the server migration path and accepts only `TNLD_DATABASE_DIRECT_URL`. It validates the baseline and leaves a newer, compatible schema and its history unchanged. Serving control and standalone processes accept only pooled `TNLD_DATABASE_URL` and check their required minimum schema version and baseline. Raise the minimum with the embedded migrations. Client state lives in `v1.db`; writable opens apply pending migrations and read-only opens require the supported version. Add upgrade paths in the owning state package; never bypass schema checks.

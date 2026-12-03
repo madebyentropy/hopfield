@@ -39,13 +39,12 @@ services:
       TNLD_PRIVATE_CONTROL_TLS_PRIVATE_KEY_FILE: /etc/tnl/cluster.key
       TNLD_METRICS_LISTEN: 0.0.0.0:9090
       TNLD_ROLE: control
-      TNLD_INGRESS_CONTROL_CREDENTIAL: ${TNL_INGRESS_CONTROL_CREDENTIAL:?set the ingress control credential}
-      TNLD_RELAY_SLOTS_FILE: /etc/tnl/relay-slots.json
+      TNLD_PROCESS_ENROLLMENT_FILE: /etc/tnl/process-enrollment.json
       TNLD_SERVER_DOMAIN: ${TNLD_SERVER_DOMAIN:?set the server domain}
       TNLD_PRIVATE_CONTROL_LISTEN: :9443
       TNLD_ROUTE53_SERVER_ZONE_ID: ${TNL_SERVER_ZONE_ID:?set TNL_SERVER_ZONE_ID}
     volumes:
-      - ${TNL_RELAY_SLOTS_FILE:?set the relay slot inventory}:/etc/tnl/relay-slots.json:ro
+      - ${TNL_PROCESS_ENROLLMENT_FILE:?set the process enrollment file}:/etc/tnl/process-enrollment.json:ro
       - ${TNL_PRIVATE_CONTROL_CERTIFICATE_FILE:?set the internal control certificate}:/etc/tnl/cluster.crt:ro
       - ${TNL_PRIVATE_CONTROL_KEY_FILE:?set the internal control key}:/etc/tnl/cluster.key:ro
     expose:
@@ -61,7 +60,7 @@ services:
     environment:
       TNLD_CONTROL_HOSTNAME: ${TNL_CONTROL_HOSTNAME:?set TNL_CONTROL_HOSTNAME}
       TNLD_PRIVATE_CONTROL_ADDRESS: control:9443
-      TNLD_INGRESS_CONTROL_CREDENTIAL: ${TNL_INGRESS_CONTROL_CREDENTIAL:?set the ingress control credential}
+      TNLD_ENROLLMENT_CREDENTIAL: ${TNL_INGRESS_ENROLLMENT_CREDENTIAL:?set the ingress enrollment credential}
       TNLD_FORWARDING_CREDENTIAL: ${TNL_FORWARDING_CREDENTIAL:?set the forwarding credential}
       TNLD_INGRESS_ID: ingress-a
       TNLD_INGRESS_LISTEN: :443
@@ -84,7 +83,7 @@ services:
     environment:
       TNLD_CONTROL_HOSTNAME: ${TNL_CONTROL_HOSTNAME:?set TNL_CONTROL_HOSTNAME}
       TNLD_PRIVATE_CONTROL_ADDRESS: control:9443
-      TNLD_INGRESS_CONTROL_CREDENTIAL: ${TNL_INGRESS_CONTROL_CREDENTIAL:?set the ingress control credential}
+      TNLD_ENROLLMENT_CREDENTIAL: ${TNL_INGRESS_ENROLLMENT_CREDENTIAL:?set the ingress enrollment credential}
       TNLD_FORWARDING_CREDENTIAL: ${TNL_FORWARDING_CREDENTIAL:?set the forwarding credential}
       TNLD_INGRESS_ID: ingress-b
       TNLD_INGRESS_LISTEN: :443
@@ -109,7 +108,8 @@ services:
     environment:
       TNLD_CONTROL_HOSTNAME: ${TNL_CONTROL_HOSTNAME:?set TNL_CONTROL_HOSTNAME}
       TNLD_PRIVATE_CONTROL_ADDRESS: control:9443
-      TNLD_RELAY_SLOT_CREDENTIAL: ${TNL_RELAY_A_CREDENTIAL:?set slot A's credential}
+      TNLD_ENROLLMENT_CREDENTIAL: ${TNL_RELAY_A_ENROLLMENT_CREDENTIAL:?set relay A's enrollment credential}
+      TNLD_RELAY_CONNECTOR_ADDRESS: ${TNL_RELAY_A_CONNECTOR_ADDRESS:?set relay A's exact process endpoint}
       TNLD_FORWARDING_CREDENTIAL: ${TNL_FORWARDING_CREDENTIAL:?set the forwarding credential}
       TNLD_INTERNAL_RELAY_ADDRESS: relay-a:9445
       TNLD_INTERNAL_RELAY_LISTEN: :9445
@@ -139,7 +139,8 @@ services:
     environment:
       TNLD_CONTROL_HOSTNAME: ${TNL_CONTROL_HOSTNAME:?set TNL_CONTROL_HOSTNAME}
       TNLD_PRIVATE_CONTROL_ADDRESS: control:9443
-      TNLD_RELAY_SLOT_CREDENTIAL: ${TNL_RELAY_B_CREDENTIAL:?set slot B's credential}
+      TNLD_ENROLLMENT_CREDENTIAL: ${TNL_RELAY_B_ENROLLMENT_CREDENTIAL:?set relay B's enrollment credential}
+      TNLD_RELAY_CONNECTOR_ADDRESS: ${TNL_RELAY_B_CONNECTOR_ADDRESS:?set relay B's exact process endpoint}
       TNLD_FORWARDING_CREDENTIAL: ${TNL_FORWARDING_CREDENTIAL:?set the forwarding credential}
       TNLD_INTERNAL_RELAY_ADDRESS: relay-b:9445
       TNLD_INTERNAL_RELAY_LISTEN: :9445

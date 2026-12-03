@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	controlingress "github.com/madebyentropy/tnl/internal/control/api/private/ingress"
+	controlprocess "github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/observability"
-	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 )
 
 type unusedIngressStore struct{ controlingress.Store }
@@ -67,37 +67,37 @@ func TestPublicAPISurfacesFollowRegisteredRoutes(t *testing.T) {
 }
 
 func TestPrivateAPISurfacesFollowTheirRouters(t *testing.T) {
-	secrets, err := serverhttp.NewBearerSecrets("cluster-secret-012345678901234567890123", "")
+	processes, err := controlprocess.Parse(relayservices.Data(t, relayservices.New("relay-a", "local", "a.example.test", "a.example.test:443")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ingress, err := controlingress.NewHandler(controlingress.Config{Store: unusedIngressStore{}, ClusterSecrets: secrets, LeaseDuration: time.Minute})
+	ingress, err := controlingress.NewHandler(controlingress.Config{Store: unusedIngressStore{}, Processes: processes, LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
-	slots, err := controlrelay.ParseSlots(relayslots.Data(t, relayslots.New("slot-a", "relay-a", "a.example.test", "a.example.test:443", "relay-a:9445")), secrets)
+	enrollment, err := controlprocess.NewHandler(processes, unusedIngressStore{}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	relay, err := controlrelay.NewHandler(controlrelay.Config{Store: unusedRelayStore{}, Slots: slots, LeaseDuration: time.Minute})
+	relay, err := controlrelay.NewHandler(controlrelay.Config{Store: unusedRelayStore{}, Processes: processes, LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
 	metrics := observability.New("control")
-	handler := privateControlHandler(ingress, relay, metrics)
+	handler := privateControlHandler(ingress, relay, enrollment, metrics)
 	for _, test := range []struct {
 		method, path, surface string
 		status                int
 	}{
-		{http.MethodPost, "/internal/v1/ingresses/register", "private_ingress", http.StatusBadRequest},
-		{http.MethodPost, "/internal/v1/relays/register", "private_relay", http.StatusBadRequest},
-		{http.MethodGet, "/internal/v1/relays/register", "private_relay", http.StatusNotFound},
+		{http.MethodPost, "/internal/v1/ingresses/register", "private_ingress", http.StatusUnauthorized},
+		{http.MethodPost, "/internal/v1/processes/enroll", "private_process", http.StatusBadRequest},
+		{http.MethodGet, "/internal/v1/relays/register", "private_relay", http.StatusUnauthorized},
 		{http.MethodGet, "/internal/v1/ingresses/unknown", "", http.StatusNotFound},
 	} {
 		request := httptest.NewRequest(test.method, test.path, strings.NewReader(`{`))
 		request.Header.Set("Authorization", "Bearer cluster-secret-012345678901234567890123")
-		if test.surface == "private_relay" {
-			request.Header.Set("Authorization", "Bearer "+relayslots.Token("relay-a"))
+		if test.surface == "private_process" {
+			request.Header.Set("Authorization", "Bearer "+relayservices.Credential("relay-a"))
 		}
 		request.Header.Set("Content-Type", "application/json")
 		response := httptest.NewRecorder()
@@ -114,8 +114,7 @@ func TestPrivateAPISurfacesFollowTheirRouters(t *testing.T) {
 	response := httptest.NewRecorder()
 	metrics.Handler().ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/metrics", nil))
 	for _, test := range []struct{ operation, surface string }{
-		{"POST /internal/v1/ingresses/register", "private_ingress"},
-		{"POST /internal/v1/relays/register", "private_relay"},
+		{"POST /internal/v1/processes/enroll", "private_process"},
 	} {
 		if !strings.Contains(response.Body.String(), `tnl_api_request_duration_seconds_count{http_request_method="POST",http_route="`+strings.TrimPrefix(test.operation, "POST ")+`",tnl_component="`+test.surface+`",tnl_outcome="rejected",tnl_reason="client_error"}`) {
 			t.Fatalf("private %s surface missing from completed request metrics", test.surface)

@@ -64,6 +64,7 @@ func TestIntegrationPrivateMixedProcessClaimCapacity(t *testing.T) {
 				t.Fatal(err)
 			}
 			second, err := d.RegisterRelay(t.Context(), RelayRegistration{RelayServiceID: slot.RelayServiceID, RelayID: "second-process", RelayRunID: processRun,
+				ConnectorAddress: service.RelayAddress, ConnectorTLSServerName: service.TLSServerName,
 				RelayAddress: service.RelayAddress, TLSServerName: service.TLSServerName, InternalRelayAddress: "127.0.0.1:9449", ProtocolVersion: 1, ConnectionCapacity: 1, StreamCapacity: 8}, now, time.Minute)
 			if err != nil {
 				t.Fatal(err)

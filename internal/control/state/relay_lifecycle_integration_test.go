@@ -226,6 +226,7 @@ func relayLifecycleRegistration(name string) RelayRegistration {
 	return RelayRegistration{
 		RelayServiceID: name, RelayID: name + "-1", RelayRunID: name + "-run", ProtocolVersion: 1,
 		RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+		ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 		InternalRelayAddress: name + ".internal:9445", ConnectionCapacity: 1, StreamCapacity: 10,
 	}
 }

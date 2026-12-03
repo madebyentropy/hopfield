@@ -166,11 +166,17 @@ type RelayDrainRequest struct {
 
 // RelayLease defines model for RelayLease.
 type RelayLease struct {
-	ConnectionCapacity   int64      `json:"connection_capacity"`
-	DrainDeadline        *time.Time `json:"drain_deadline,omitempty"`
-	Draining             bool       `json:"draining"`
-	InternalNetworks     []string   `json:"internal_networks"`
-	InternalRelayAddress Identifier `json:"internal_relay_address"`
+	ConnectionCapacity int64 `json:"connection_capacity"`
+
+	// ConnectorAddress Exact process endpoint when advertised at registration.
+	ConnectorAddress string `json:"connector_address"`
+
+	// ConnectorTlsServerName TLS hostname for the exact process endpoint.
+	ConnectorTlsServerName string     `json:"connector_tls_server_name"`
+	DrainDeadline          *time.Time `json:"drain_deadline,omitempty"`
+	Draining               bool       `json:"draining"`
+	InternalNetworks       []string   `json:"internal_networks"`
+	InternalRelayAddress   Identifier `json:"internal_relay_address"`
 
 	// LeaseExpiresAt Control's deadline for process availability and replacement.
 	LeaseExpiresAt  time.Time `json:"lease_expires_at"`
@@ -208,9 +214,15 @@ type RelayLeaseIdentity struct {
 
 // RelayRegistration defines model for RelayRegistration.
 type RelayRegistration struct {
-	ConnectionCapacity   int64      `json:"connection_capacity"`
-	InternalNetworks     []string   `json:"internal_networks"`
-	InternalRelayAddress Identifier `json:"internal_relay_address"`
+	ConnectionCapacity int64 `json:"connection_capacity"`
+
+	// ConnectorAddress Exact process hostname and port for connector access.
+	ConnectorAddress string `json:"connector_address"`
+
+	// ConnectorTlsServerName TLS hostname of connector_address, covered by this relay service's transport certificate.
+	ConnectorTlsServerName string     `json:"connector_tls_server_name"`
+	InternalNetworks       []string   `json:"internal_networks"`
+	InternalRelayAddress   Identifier `json:"internal_relay_address"`
 
 	// PeerSigningPublicKey Optional process-run Ed25519 public key. A missing key cannot authorize connector pair claims; retries must retain the exact key.
 	PeerSigningPublicKey *string `json:"peer_signing_public_key,omitempty"`

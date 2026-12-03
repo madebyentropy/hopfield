@@ -1,0 +1,35 @@
+openapi: 3.1.0
+info:
+  title: tnl process enrollment API
+  version: 1.0.0
+  license:
+    name: BSD-3-Clause
+    identifier: BSD-3-Clause
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+servers:
+  - url: https://process-control.internal
+security:
+  - enrollmentAuth: []
+paths:
+  /internal/v1/processes/enroll:
+    $ref: "./paths/enrollment.yaml#/paths/~1internal~1v1~1processes~1enroll"
+components:
+  securitySchemes:
+    enrollmentAuth:
+      type: http
+      scheme: bearer
+      description: A configured key restricted to one role, region, and ingress pool or relay service. It cannot authenticate serving operations.
+  responses:
+    Problem:
+      $ref: "../../ingress/v1/openapi.yaml#/components/responses/Problem"
+  schemas:
+    Problem:
+      $ref: "../../ingress/v1/openapi.yaml#/components/schemas/Problem"
+    ProcessEnrollmentRequest:
+      $ref: "./schemas/enrollment.yaml#/schemas/ProcessEnrollmentRequest"
+    IngressProcessEnrollment:
+      $ref: "./schemas/enrollment.yaml#/schemas/IngressProcessEnrollment"
+    RelayProcessEnrollment:
+      $ref: "./schemas/enrollment.yaml#/schemas/RelayProcessEnrollment"
+    ProcessEnrollment:
+      $ref: "./schemas/enrollment.yaml#/schemas/ProcessEnrollment"

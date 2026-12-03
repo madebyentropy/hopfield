@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"time"
@@ -98,6 +99,24 @@ func (d *Database) GetRelayTransportCertificate(
 	}
 	if !row.TransportCertificateExpiresAt.Valid || !row.TransportCertificateExpiresAt.Time.After(now) {
 		return RelayTransportCertificate{}, ErrRelayTransportCertificateNotFound
+	}
+	endpoint, endpointErr := queries.ReadRelayProcessEndpoint(ctx, controlstatedb.ReadRelayProcessEndpointParams{
+		RelayID: identity.RelayID, RelayRunID: identity.RelayRunID,
+	})
+	if endpointErr != nil && !errors.Is(endpointErr, pgx.ErrNoRows) {
+		return RelayTransportCertificate{}, endpointErr
+	}
+	if endpointErr == nil {
+		block, _ := pem.Decode([]byte(row.TransportCertificatePem.String))
+		if block == nil {
+			return RelayTransportCertificate{}, ErrRelayTransportCertificateNotFound
+		}
+		leaf, err := x509.ParseCertificate(block.Bytes)
+		if err != nil || leaf.VerifyHostname(endpoint.ConnectorTlsServerName) != nil {
+			// keep the process unready until the service's expanded certificate
+			// is installed; returning the old exact certificate is not readiness.
+			return RelayTransportCertificate{}, ErrRelayTransportCertificateNotFound
+		}
 	}
 	return relayTransportCertificate(ctx, d, queries, row)
 }

@@ -4,13 +4,17 @@ import (
 	"context"
 	"errors"
 
+	"github.com/madebyentropy/tnl/internal/transport/controlauth"
+	processv1 "github.com/madebyentropy/tnl/pkg/api/control/private/process/v1"
+
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	relayv1 "github.com/madebyentropy/tnl/pkg/api/control/private/relay/v1"
 )
 
 // HTTPControlClient adapts the generated private API client to relay control operations.
 type HTTPControlClient struct {
-	client relayv1.ClientWithResponsesInterface
+	client     relayv1.ClientWithResponsesInterface
+	enrollment *controlauth.Client
 }
 
 func NewHTTPControlClient(client relayv1.ClientWithResponsesInterface) (*HTTPControlClient, error) {
@@ -24,6 +28,15 @@ func (c *HTTPControlClient) RegisterRelay(
 	ctx context.Context,
 	body relayv1.RelayRegistration,
 ) (relayv1.RelayLease, error) {
+	if c.enrollment != nil {
+		var request processv1.ProcessEnrollmentRequest
+		if err := request.FromRelayProcessEnrollment(processv1.RelayProcessEnrollment{Role: processv1.Relay, Registration: body}); err != nil {
+			return relayv1.RelayLease{}, err
+		}
+		if _, err := c.enrollment.Enroll(ctx, request); err != nil {
+			return relayv1.RelayLease{}, err
+		}
+	}
 	response, err := c.client.RegisterRelayWithResponse(ctx, body)
 	if err != nil {
 		return relayv1.RelayLease{}, err

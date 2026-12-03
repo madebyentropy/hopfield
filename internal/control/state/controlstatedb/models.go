@@ -935,6 +935,13 @@ type ControlRelayLease struct {
 	ServingUntil         pgtype.Timestamptz
 }
 
+type ControlRelayProcessEndpoint struct {
+	RelayID                string
+	RelayRunID             string
+	ConnectorAddress       string
+	ConnectorTlsServerName string
+}
+
 type ControlRelayRunSigningKey struct {
 	RelayID              string
 	RelayRunID           string
@@ -961,6 +968,11 @@ type ControlRelayService struct {
 type ControlRelayServiceReservation struct {
 	RelayServiceID    string
 	ReservedSlotCount int64
+}
+
+type ControlRelayWildcardCertificate struct {
+	RelayServiceID    string
+	CertificateSerial string
 }
 
 type ControlRunAliasWatchVersion struct {

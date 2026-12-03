@@ -43,7 +43,7 @@ type Querier interface {
 	ClaimInvitationEmail(ctx context.Context, arg ClaimInvitationEmailParams) (ControlTeamInvitationEmailDelivery, error)
 	ClaimPublisherAssertion(ctx context.Context, arg ClaimPublisherAssertionParams) (int64, error)
 	ClaimRelayCertificateOrderWork(ctx context.Context, arg ClaimRelayCertificateOrderWorkParams) (ControlRelayCertificateOrder, error)
-	ClaimRelayServiceForCertificateOrder(ctx context.Context, arg ClaimRelayServiceForCertificateOrderParams) (ControlRelayService, error)
+	ClaimRelayServiceForCertificateOrder(ctx context.Context, arg ClaimRelayServiceForCertificateOrderParams) (ClaimRelayServiceForCertificateOrderRow, error)
 	ClaimServiceConnectionSlot(ctx context.Context, arg ClaimServiceConnectionSlotParams) (ControlServiceConnectionSlot, error)
 	ClaimServiceEndpointDNSWork(ctx context.Context, arg ClaimServiceEndpointDNSWorkParams) (ControlServiceEndpoint, error)
 	CleanupCompanyLoginIntents(ctx context.Context, arg CleanupCompanyLoginIntentsParams) (int64, error)
@@ -512,6 +512,7 @@ type Querier interface {
 	ReadRegisteredKeyWatchVersion(ctx context.Context, serviceID string) (ReadRegisteredKeyWatchVersionRow, error)
 	// a ranking hint only. recheck the selected services and leases under lock.
 	ReadRelayPlacementCandidates(ctx context.Context, now pgtype.Timestamptz) ([]ReadRelayPlacementCandidatesRow, error)
+	ReadRelayProcessEndpoint(ctx context.Context, arg ReadRelayProcessEndpointParams) (ReadRelayProcessEndpointRow, error)
 	ReadServiceHTTPBrowserSession(ctx context.Context, arg ReadServiceHTTPBrowserSessionParams) (ReadServiceHTTPBrowserSessionRow, error)
 	ReadServiceIPKey(ctx context.Context, arg ReadServiceIPKeyParams) (ReadServiceIPKeyRow, error)
 	ReadVisitorPolicyEvents(ctx context.Context, arg ReadVisitorPolicyEventsParams) ([]ReadVisitorPolicyEventsRow, error)
@@ -524,6 +525,7 @@ type Querier interface {
 	ReadyServiceConnectionSlot(ctx context.Context, arg ReadyServiceConnectionSlotParams) (ControlServiceConnectionSlot, error)
 	ReadyServiceRun(ctx context.Context, arg ReadyServiceRunParams) (ControlServiceRun, error)
 	RecentGuestTrialStats(ctx context.Context, since pgtype.Timestamptz) (RecentGuestTrialStatsRow, error)
+	RecordRelayWildcardCertificate(ctx context.Context, arg RecordRelayWildcardCertificateParams) error
 	RedeemPublisherEnrollment(ctx context.Context, arg RedeemPublisherEnrollmentParams) error
 	RedeemServiceHTTPBrowserHandoff(ctx context.Context, arg RedeemServiceHTTPBrowserHandoffParams) (RedeemServiceHTTPBrowserHandoffRow, error)
 	RegisterIngress(ctx context.Context, arg RegisterIngressParams) (ControlIngressLease, error)
@@ -533,6 +535,9 @@ type Querier interface {
 	// SKIP LOCKED certificate preparation and key rotation only take row locks;
 	// they must not wait for this guard while holding a row.
 	RegisterRelay(ctx context.Context, arg RegisterRelayParams) (RegisterRelayRow, error)
+	// registration holds the lease row before the endpoint row. a retry cannot
+	// change endpoint facts for the same run; a new run replaces the old facts.
+	RegisterRelayProcessEndpoint(ctx context.Context, arg RegisterRelayProcessEndpointParams) (int64, error)
 	ReleaseInvitedMemberSlug(ctx context.Context, arg ReleaseInvitedMemberSlugParams) (int64, error)
 	RemoveProjectServiceDeclarations(ctx context.Context, arg RemoveProjectServiceDeclarationsParams) error
 	RemoveTeamMembership(ctx context.Context, arg RemoveTeamMembershipParams) (int64, error)

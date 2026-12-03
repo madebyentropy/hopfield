@@ -21,8 +21,10 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming/tcpport"
 	"github.com/madebyentropy/tnl/internal/observability"
 	"github.com/madebyentropy/tnl/internal/observability/operatorlog"
+	"github.com/madebyentropy/tnl/internal/transport/controlauth"
 	"github.com/madebyentropy/tnl/internal/transport/proxyproto"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
+	processv1 "github.com/madebyentropy/tnl/pkg/api/control/private/process/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
 
@@ -59,7 +61,7 @@ func (d *daemon) publishIngressRuntime(runtime *ingressRuntime) {
 type ingressProcessSettings struct {
 	controlEndpoint      string
 	controlAddress       string
-	clusterSecret        string
+	enrollmentCredential string
 	forwardingCredential string
 	ingressID            string
 	listen               string
@@ -71,7 +73,7 @@ type ingressProcessSettings struct {
 func ingressProcessSettingsFrom(cfg daemonconfig.Config) ingressProcessSettings {
 	result := ingressProcessSettings{
 		controlEndpoint: cfg.PrivateControlEndpoint(), controlAddress: cfg.PrivateControlAddress,
-		clusterSecret:        cfg.IngressControlCredential,
+		enrollmentCredential: cfg.EnrollmentCredential,
 		forwardingCredential: cfg.ForwardingCredential,
 		ingressID:            cfg.IngressID, listen: cfg.IngressListen, runtime: ingressSettingsFrom(cfg),
 	}
@@ -83,15 +85,17 @@ func ingressProcessSettingsFrom(cfg daemonconfig.Config) ingressProcessSettings 
 }
 
 func (d *daemon) startIngress(startup, ctx context.Context, settings ingressProcessSettings, metrics *observability.Metrics) error {
-	privateClient, err := newIngressControlClient(
-		settings.controlEndpoint, settings.clusterSecret, d.serviceHTTP, settings.controlAddress,
-	)
+	startup, cancelStartup := context.WithTimeout(startup, 30*time.Second)
+	defer cancelStartup()
+	runID, err := opaqueid.New(opaqueid.IngressRunPrefix)
 	if err != nil {
 		return err
 	}
-	startup, cancelStartup := context.WithTimeout(startup, 30*time.Second)
-	defer cancelStartup()
-	ports, err := privateClient.ReadIngressPoolPorts(startup, string(settings.runtime.ingressPoolID), settings.runtime.controlRetryInterval)
+	registration := ingressRegistration(settings.runtime, settings.ingressID, runID)
+	registration.ServicePortRanges = []ingressv1.ServicePortRange{}
+	privateClient, ports, err := newIngressControlClient(startup,
+		settings.controlEndpoint, settings.enrollmentCredential, d.serviceHTTP, settings.controlAddress, registration,
+	)
 	if err != nil {
 		return fmt.Errorf("read ingress pool ports: %w", err)
 	}
@@ -107,7 +111,7 @@ func (d *daemon) startIngress(startup, ctx context.Context, settings ingressProc
 		}
 	}
 	if err := d.startIngressRuntime(ctx, settings.runtime, metrics, ingressRuntimeConfig{
-		client: privateClient, ingressID: settings.ingressID, listener: listener, clusterSecret: settings.forwardingCredential,
+		client: privateClient, ingressID: settings.ingressID, runID: runID, listener: listener, clusterSecret: settings.forwardingCredential,
 	}); err != nil {
 		_ = listener.Close()
 		return err
@@ -124,6 +128,7 @@ type ingressRuntimeControl interface {
 type ingressRuntimeConfig struct {
 	client        ingressRuntimeControl
 	ingressID     string
+	runID         string
 	listener      net.Listener
 	clusterSecret string
 	configure     func(*ingress.Config)
@@ -194,19 +199,16 @@ func (d *daemon) startIngressRuntime(
 			}
 		}
 	}()
-	runID, err := opaqueid.New(opaqueid.IngressRunPrefix)
-	if err != nil {
-		return fmt.Errorf("create ingress process run ID: %w", err)
+	runID := runtimeConfig.runID
+	if runID == "" {
+		var err error
+		runID, err = opaqueid.New(opaqueid.IngressRunPrefix)
+		if err != nil {
+			return fmt.Errorf("create ingress process run ID: %w", err)
+		}
 	}
 	runtime.configuredIdentity, runtime.processRunID = runtimeConfig.ingressID, runID
-	registration := ingressv1.IngressRegistration{IngressId: runtimeConfig.ingressID, IngressRunId: runID, ProtocolVersion: tunnelv1.Version, ConnectionCapacity: settings.visitorConnectionLimit, Https: true}
-	registration.Region = settings.region
-	registration.IngressPoolId = string(settings.ingressPoolID)
-	ranges := settings.servicePortRanges.Ranges()
-	registration.ServicePortRanges = make([]ingressv1.ServicePortRange, len(ranges))
-	for index, r := range ranges {
-		registration.ServicePortRanges[index] = ingressv1.ServicePortRange{First: r.First, Last: r.Last}
-	}
+	registration := ingressRegistration(settings, runtimeConfig.ingressID, runID)
 	controller, err := ingress.NewController(ingress.ControllerConfig{
 		Report: func(err error) {
 			logOperationalError(ctx, "renew ingress lease", failure.ServerControlConnectionFailed, err)
@@ -350,18 +352,48 @@ func (d *daemon) startIngressRuntime(
 	return nil
 }
 
-func newIngressControlClient(endpoint, clusterSecret string, base *http.Client, dialAddress string) (*ingressRuntimeClient, error) {
-	client, err := newServiceHTTPClient(base, clusterSecret, dialAddress)
-	if err != nil {
-		return nil, err
+func ingressRegistration(settings ingressSettings, id, run string) ingressv1.IngressRegistration {
+	registration := ingressv1.IngressRegistration{IngressId: id, IngressRunId: run, ProtocolVersion: tunnelv1.Version,
+		ConnectionCapacity: settings.visitorConnectionLimit, Https: true, Region: settings.region,
+		IngressPoolId: string(settings.ingressPoolID), ServicePortRanges: []ingressv1.ServicePortRange{}}
+	for _, port := range settings.servicePortRanges.Ranges() {
+		registration.ServicePortRanges = append(registration.ServicePortRanges, ingressv1.ServicePortRange{First: port.First, Last: port.Last})
 	}
-	generated, err := ingressv1.NewClientWithResponses(endpoint, ingressv1.WithHTTPClient(observability.OwnedHTTPClient(client, "private_ingress")))
+	return registration
+}
+
+func newIngressControlClient(ctx context.Context, endpoint, credential string, base *http.Client, dialAddress string, registration ingressv1.IngressRegistration) (*ingressRuntimeClient, tcpport.Inventory, error) {
+	base, err := newPrivateHTTPClient(base, dialAddress)
 	if err != nil {
-		return nil, err
+		return nil, tcpport.Inventory{}, err
+	}
+	client, err := controlauth.New(endpoint, credential, observability.OwnedHTTPClient(base, "private_ingress"))
+	if err != nil {
+		return nil, tcpport.Inventory{}, err
+	}
+	var request processv1.ProcessEnrollmentRequest
+	if err := request.FromIngressProcessEnrollment(processv1.IngressProcessEnrollment{Role: processv1.Ingress, Registration: registration}); err != nil {
+		return nil, tcpport.Inventory{}, err
+	}
+	enrollment, err := client.Enroll(ctx, request)
+	if err != nil {
+		return nil, tcpport.Inventory{}, err
+	}
+	ranges := make([]tcpport.Range, len(enrollment.ServicePortRanges))
+	for index, port := range enrollment.ServicePortRanges {
+		ranges[index] = tcpport.Range{First: port.First, Last: port.Last}
+	}
+	ports, err := tcpport.NewInventory(ranges)
+	if err != nil {
+		return nil, tcpport.Inventory{}, err
+	}
+	generated, err := ingressv1.NewClientWithResponses(endpoint, ingressv1.WithHTTPClient(client))
+	if err != nil {
+		return nil, tcpport.Inventory{}, err
 	}
 	control, err := ingress.NewHTTPControlClient(generated)
 	if err != nil {
-		return nil, err
+		return nil, tcpport.Inventory{}, err
 	}
-	return &ingressRuntimeClient{HTTPControlClient: control, generated: generated}, nil
+	return &ingressRuntimeClient{HTTPControlClient: control, generated: generated}, ports, nil
 }

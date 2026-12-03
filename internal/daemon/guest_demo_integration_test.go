@@ -200,6 +200,7 @@ func TestIntegrationGuestDemoIssuesAndAuthorizesOneRestrictedService(t *testing.
 		if _, err := state.RegisterRelay(t.Context(), controlstate.RelayRegistration{
 			RelayServiceID: name, RelayID: name + "-process", RelayRunID: name + "-run",
 			ProtocolVersion: 1, RelayAddress: name + ".example.test:443",
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			TLSServerName: name + ".example.test", InternalRelayAddress: name + ".internal:9445",
 			ConnectionCapacity: 4, StreamCapacity: 4,
 		}, time.Now(), time.Minute); err != nil {

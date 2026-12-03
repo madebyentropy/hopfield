@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"io"
 	"net"
 	"net/http"
@@ -17,15 +18,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	"github.com/jackc/pgx/v5"
+	controlprocess "github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/naming"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
-	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	"github.com/madebyentropy/tnl/internal/testutil"
 	"github.com/madebyentropy/tnl/internal/testutil/controltest"
 	"github.com/madebyentropy/tnl/internal/testutil/managedcert"
@@ -129,6 +130,7 @@ func newPrivateClaimFixture(t *testing.T) privateClaimFixture {
 			t.Fatal(err)
 		}
 		lease, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayID: id, RelayServiceID: id, RelayRunID: runID, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test",
+			ConnectorAddress: id + ".example.test:443", ConnectorTLSServerName: id + ".example.test", PeerSigningPublicKey: public,
 			InternalRelayAddress: id + ":9443", ProtocolVersion: 1, ConnectionCapacity: 1, StreamCapacity: 8}, now, time.Minute)
 		if err != nil {
 			t.Fatal(err)
@@ -154,13 +156,13 @@ func TestIntegrationPrivateClaimCommittedResponseLoss(t *testing.T) {
 	fixture := newPrivateClaimFixture(t)
 	d, inspect, now, service, run, leases := fixture.database, fixture.inspect, fixture.now, fixture.service, fixture.run, fixture.leases
 	ctx := t.Context()
-	handler, err := controlrelay.NewHandler(controlrelay.Config{Store: d, Slots: claimTestSlots(t, leases["relay-a"], leases["relay-b"]), LeaseDuration: time.Minute})
+	handler, err := controlrelay.NewHandler(controlrelay.Config{Store: d, Processes: claimTestServices(t, leases["relay-a"], leases["relay-b"]), LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
 	var mu sync.Mutex
 	attempts := map[string][][]byte{}
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	wireServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/claim") {
 			handler.ServeHTTP(w, r)
 			return
@@ -193,6 +195,7 @@ func TestIntegrationPrivateClaimCommittedResponseLoss(t *testing.T) {
 		w.WriteHeader(committed.Code)
 		_, _ = w.Write(committed.Body.Bytes())
 	}))
+	server := enrollClaimServer(t, wireServer, leases["relay-a"], leases["relay-b"])
 	t.Cleanup(server.Close)
 
 	for _, slot := range run.Connections {
@@ -204,6 +207,7 @@ func TestIntegrationPrivateClaimCommittedResponseLoss(t *testing.T) {
 			t.Fatal(err)
 		}
 		other, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: lease.RelayServiceID, RelayID: lease.RelayID + "-other", RelayRunID: otherRun,
+			ConnectorAddress: lease.ConnectorAddress, ConnectorTLSServerName: lease.ConnectorTLSServerName,
 			RelayAddress: lease.RelayAddress, TLSServerName: lease.TLSServerName, InternalRelayAddress: "127.0.0.1:9449", ProtocolVersion: 1, ConnectionCapacity: 1, StreamCapacity: 8}, now, time.Minute)
 		if err != nil {
 			t.Fatal(err)
@@ -313,22 +317,22 @@ func TestIntegrationPrivateClaimCommittedResponseLoss(t *testing.T) {
 	}
 }
 
-func claimTestSlots(t *testing.T, leases ...controlstate.RelayLease) controlrelay.Slots {
+func claimTestServices(t *testing.T, leases ...controlstate.RelayLease) controlprocess.Registry {
 	t.Helper()
-	var slots []relayslots.Slot
+	var services []relayservices.Service
 	for _, l := range leases {
-		slots = append(slots, relayslots.New(l.RelayServiceID, l.RelayID, l.TLSServerName, l.RelayAddress, l.InternalRelayAddress))
+		services = append(services, relayservices.New(l.RelayServiceID, string(l.Region), l.TLSServerName, l.RelayAddress))
 	}
-	parsed, err := controlrelay.ParseSlots(relayslots.Data(t, slots...), serverhttp.BearerSecrets{})
+	parsed, err := controlprocess.Parse(relayservices.Data(t, services...))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return parsed
 }
-func claimWire(t *testing.T, server *httptest.Server, id string) *relayv1.ClientWithResponses {
+func claimWire(t *testing.T, server *claimServer, id string) *relayv1.ClientWithResponses {
 	t.Helper()
 	generated, err := relayv1.NewClientWithResponses(server.URL, relayv1.WithHTTPClient(server.Client()), relayv1.WithRequestEditorFn(func(_ context.Context, r *http.Request) error {
-		r.Header.Set("Authorization", "Bearer "+relayslots.Token(id))
+		r.Header.Set("Authorization", "Bearer "+server.credentials[id])
 		return nil
 	}))
 	if err != nil {
@@ -336,11 +340,34 @@ func claimWire(t *testing.T, server *httptest.Server, id string) *relayv1.Client
 	}
 	return generated
 }
-func claimClient(t *testing.T, server *httptest.Server, id string) *HTTPControlClient {
+func claimClient(t *testing.T, server *claimServer, id string) *HTTPControlClient {
 	t.Helper()
 	client, err := NewHTTPControlClient(claimWire(t, server, id))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return client
+}
+
+type claimServer struct {
+	*httptest.Server
+	credentials map[string]string
+}
+
+func enrollClaimServer(t *testing.T, server *httptest.Server, leases ...controlstate.RelayLease) *claimServer {
+	t.Helper()
+	result := &claimServer{Server: server, credentials: map[string]string{}}
+	registry := claimTestServices(t, leases...)
+	for _, lease := range leases {
+		key := base64.RawURLEncoding.EncodeToString(lease.PeerSigningPublicKey)
+		registration := relayv1.RelayRegistration{
+			Region: string(lease.Region), RelayServiceId: lease.RelayServiceID, RelayId: lease.RelayID, RelayRunId: lease.RelayRunID,
+			PeerSigningPublicKey: &key, RelayAddress: lease.RelayAddress, TlsServerName: lease.TLSServerName,
+			ConnectorAddress: lease.ConnectorAddress, ConnectorTlsServerName: lease.ConnectorTLSServerName,
+			InternalRelayAddress: lease.InternalRelayAddress, InternalNetworks: []string{},
+			ProtocolVersion: int64(lease.ProtocolVersion), ConnectionCapacity: int64(lease.ConnectionCapacity), StreamCapacity: int64(lease.StreamCapacity),
+		}
+		result.credentials[lease.RelayID] = relayservices.Enroll(t, registry, registration)
+	}
+	return result
 }

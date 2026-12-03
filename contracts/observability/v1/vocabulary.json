@@ -420,6 +420,7 @@
         "authority",
         "private_ingress",
         "private_relay",
+        "private_process",
         "ingress",
         "relay",
         "publisher",

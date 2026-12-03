@@ -141,6 +141,7 @@ func TestIntegrationRelayDrainRejectsExpiredRun(t *testing.T) {
 	registration := RelayRegistration{
 		RelayServiceID: "relay_service_a", RelayID: "relay_a", RelayRunID: "run_a", ProtocolVersion: 1,
 		RelayAddress: "relay-a.example:443", TLSServerName: "relay-a.example",
+		ConnectorAddress: "relay-a.example:443", ConnectorTLSServerName: "relay-a.example",
 		InternalRelayAddress: "relay-a.internal:9443", ConnectionCapacity: 10, StreamCapacity: 20,
 	}
 	lease, err := database.RegisterRelay(t.Context(), registration, now, time.Minute)

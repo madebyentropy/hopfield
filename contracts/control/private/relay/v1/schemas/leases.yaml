@@ -11,6 +11,8 @@ schemas:
       - relay_address
       - tls_server_name
       - internal_relay_address
+      - connector_address
+      - connector_tls_server_name
       - internal_networks
       - connection_capacity
       - stream_capacity
@@ -37,6 +39,16 @@ schemas:
         $ref: "../openapi.yaml#/components/schemas/Identifier"
       internal_relay_address:
         $ref: "../openapi.yaml#/components/schemas/Identifier"
+      connector_address:
+        type: string
+        minLength: 1
+        maxLength: 256
+        description: Exact process hostname and port for connector access.
+      connector_tls_server_name:
+        type: string
+        minLength: 1
+        maxLength: 253
+        description: TLS hostname of connector_address, covered by this relay service's transport certificate.
       internal_networks:
         type: array
         maxItems: 64
@@ -106,6 +118,8 @@ schemas:
       - relay_address
       - tls_server_name
       - internal_relay_address
+      - connector_address
+      - connector_tls_server_name
       - internal_networks
       - connection_capacity
       - stream_capacity
@@ -143,6 +157,16 @@ schemas:
         $ref: "../openapi.yaml#/components/schemas/Identifier"
       internal_relay_address:
         $ref: "../openapi.yaml#/components/schemas/Identifier"
+      connector_address:
+        type: string
+        minLength: 1
+        maxLength: 256
+        description: Exact process endpoint when advertised at registration.
+      connector_tls_server_name:
+        type: string
+        minLength: 1
+        maxLength: 253
+        description: TLS hostname for the exact process endpoint.
       observed_address:
         type: string
       internal_networks:

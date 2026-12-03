@@ -58,8 +58,12 @@ func testClaimConnectorPeerPairLeg(t *testing.T, d *Database, ctx context.Contex
 func testConnectorPairRelays(run ServiceRunState, leases map[string]RelayLease) (relays [2]ConnectorPeerPairRelay) {
 	for index, slot := range run.Connections {
 		lease := leases[slot.RelayServiceID]
+		address, name := lease.ConnectorAddress, lease.ConnectorTLSServerName
+		if address == "" {
+			address, name = lease.RelayAddress, lease.TLSServerName
+		}
 		relays[index] = ConnectorPeerPairRelay{PublisherConnectionID: slot.PublisherConnectionID, AssignmentRevision: slot.Revision,
-			RelayLease: lease.RelayLeaseIdentity, RelayAddress: lease.RelayAddress, TLSServerName: lease.TLSServerName}
+			RelayLease: lease.RelayLeaseIdentity, RelayAddress: address, TLSServerName: name}
 	}
 	return
 }

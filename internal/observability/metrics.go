@@ -188,7 +188,7 @@ func (metrics *Metrics) initInstruments(role Role) {
 		for _, stage := range []string{"issued", "allocated", "ready", "expired", "ready_limit"} {
 			metrics.guestTrialStats.With(eventDimension(stage)).Set(0)
 		}
-		for _, surface := range []string{"control", "authority", "private_ingress", "private_relay"} {
+		for _, surface := range []string{"control", "authority", "private_ingress", "private_relay", "private_process"} {
 			metrics.apiInFlight.With(Component.Dimension(surface)).Set(0)
 		}
 	}

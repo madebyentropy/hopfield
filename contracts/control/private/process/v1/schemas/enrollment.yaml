@@ -1,0 +1,45 @@
+schemas:
+  ProcessEnrollmentRequest:
+    oneOf:
+      - $ref: "../openapi.yaml#/components/schemas/IngressProcessEnrollment"
+      - $ref: "../openapi.yaml#/components/schemas/RelayProcessEnrollment"
+    discriminator:
+      propertyName: role
+      mapping:
+        ingress: "#/components/schemas/IngressProcessEnrollment"
+        relay: "#/components/schemas/RelayProcessEnrollment"
+  IngressProcessEnrollment:
+    type: object
+    additionalProperties: false
+    required: [role, registration]
+    properties:
+      role:
+        type: string
+        enum: [ingress]
+      registration:
+        $ref: "../../../ingress/v1/openapi.yaml#/components/schemas/IngressRegistration"
+  RelayProcessEnrollment:
+    type: object
+    additionalProperties: false
+    required: [role, registration]
+    properties:
+      role:
+        type: string
+        enum: [relay]
+      registration:
+        $ref: "../../../relay/v1/openapi.yaml#/components/schemas/RelayRegistration"
+  ProcessEnrollment:
+    type: object
+    additionalProperties: false
+    required: [credential, service_port_ranges]
+    properties:
+      credential:
+        type: string
+        minLength: 32
+        maxLength: 4096
+        description: Role- and run-bound credential. Serving authority is bounded by current leases. This credential has no separate time expiry and remains verifiable only while its enrollment key and scope remain configured.
+      service_port_ranges:
+        type: array
+        description: Current ingress pool inventory; empty for relays.
+        items:
+          $ref: "../../../ingress/v1/openapi.yaml#/components/schemas/ServicePortRange"

@@ -165,7 +165,11 @@ func issueRelayOrderCertificate(t *testing.T, work RelayCertificateOrderWork, no
 	}
 	now = now.Truncate(time.Second)
 	notBefore, notAfter := now.Add(-time.Minute), now.Add(90*24*time.Hour)
-	template := &x509.Certificate{SerialNumber: big.NewInt(43), DNSNames: []string{work.TLSServerName}, NotBefore: notBefore, NotAfter: notAfter,
+	names, err := work.Identifiers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	template := &x509.Certificate{SerialNumber: big.NewInt(43), DNSNames: names, NotBefore: notBefore, NotAfter: notAfter,
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, template, template, &key.PublicKey, key)
 	if err != nil {

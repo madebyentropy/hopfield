@@ -123,7 +123,8 @@ func (d *daemon) startStandalone(
 		runtime, err := d.startRelayRuntime(ctx, settings.relay, relayRuntimeConfig{
 			client: relayClient, relayServiceID: identity.serviceID, relayID: identity.relayID,
 			relayAddress: net.JoinHostPort(settings.relayHostname, "443"), tlsServerName: settings.relayHostname,
-			transportTLS: transportTLS, certificateChanged: certificateChanged, clusterSecrets: d.clusterSecrets,
+			connectorAddress: net.JoinHostPort(settings.relayHostname, "443"),
+			transportTLS:     transportTLS, certificateChanged: certificateChanged, clusterSecrets: d.clusterSecrets,
 			internalAddress: internalListener.Addr().String(), internalListener: internalListener, metrics: metrics,
 		})
 		if err != nil {

@@ -74,6 +74,7 @@ func TestIntegrationRoute53StagingACME(t *testing.T) {
 		if _, err := database.RegisterRelay(ctx, controlstate.RelayRegistration{
 			RelayServiceID: service, RelayID: service + "-ci", RelayRunID: service + "-run", ProtocolVersion: 1,
 			RelayAddress: service + ".tnl.wtf:443", TLSServerName: service + ".tnl.wtf",
+			ConnectorAddress: service + ".tnl.wtf:443", ConnectorTLSServerName: service + ".tnl.wtf",
 			InternalRelayAddress: service + ".internal:9445", ConnectionCapacity: 10, StreamCapacity: 10,
 		}, now, time.Hour); err != nil {
 			t.Fatal(err)

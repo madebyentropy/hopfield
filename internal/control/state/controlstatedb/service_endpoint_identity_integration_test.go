@@ -72,6 +72,7 @@ func TestIntegrationServiceEndpointEditRetainsCapturedConnectorIdentity(t *testi
 		lease, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{
 			RelayServiceID: name, RelayID: name, RelayRunID: newID(opaqueid.RelayRunPrefix),
 			ProtocolVersion: 1, RelayAddress: name + ".example.test:443", TLSServerName: name + ".example.test",
+			ConnectorAddress: name + ".example.test:443", ConnectorTLSServerName: name + ".example.test",
 			InternalRelayAddress: name + ".internal:9445", ConnectionCapacity: 100, StreamCapacity: 100,
 		}, now, time.Hour)
 		if err != nil {

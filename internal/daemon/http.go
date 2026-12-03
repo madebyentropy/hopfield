@@ -93,9 +93,9 @@ func serveTLS(server *http.Server, listener net.Listener) error {
 	return err
 }
 
-func newServiceHTTPClient(base *http.Client, clusterSecret, dialAddress string) (*http.Client, error) {
-	if base == nil || clusterSecret == "" {
-		return nil, errors.New("service HTTP client and cluster secret are required")
+func newPrivateHTTPClient(base *http.Client, dialAddress string) (*http.Client, error) {
+	if base == nil {
+		return nil, errors.New("service HTTP client is required")
 	}
 	baseTransport := base.Transport
 	if baseTransport == nil {
@@ -114,19 +114,7 @@ func newServiceHTTPClient(base *http.Client, clusterSecret, dialAddress string) 
 		baseTransport = transport
 	}
 	client := *base
-	client.Transport = serviceBearerRoundTripper{secret: clusterSecret, base: baseTransport}
+	client.Transport = baseTransport
 	client.Timeout = 30 * time.Second
 	return &client, nil
-}
-
-type serviceBearerRoundTripper struct {
-	secret string
-	base   http.RoundTripper
-}
-
-func (t serviceBearerRoundTripper) RoundTrip(request *http.Request) (*http.Response, error) {
-	copy := request.Clone(request.Context())
-	copy.Header = request.Header.Clone()
-	copy.Header.Set("Authorization", "Bearer "+t.secret)
-	return t.base.RoundTrip(copy)
 }

@@ -1,11 +1,29 @@
 package state
 
 import (
+	"crypto/x509"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/security/certificateidentity"
 )
+
+// Identifiers reads the authorized CSR, including old exact-hostname orders.
+// the only expanded scope is this same relay service's single-label wildcard.
+func (work RelayCertificateOrderWork) Identifiers() ([]string, error) {
+	csr, err := x509.ParseCertificateRequest(work.CSRDER)
+	if err != nil || csr.CheckSignature() != nil || !certificateidentity.DNSNamesOnly(csr.Extensions, csr.DNSNames) {
+		return nil, ErrRelayCertificateWorkInvalid
+	}
+	names := slices.Clone(csr.DNSNames)
+	slices.Sort(names)
+	exact, wildcard := []string{work.TLSServerName}, []string{"*." + work.TLSServerName, work.TLSServerName}
+	if !slices.Equal(names, exact) && !slices.Equal(names, wildcard) {
+		return nil, ErrRelayCertificateWorkInvalid
+	}
+	return names, nil
+}
 
 func (work RelayCertificateOrderWork) Finalization() (ACMEFinalization, error) {
 	if work.State != RelayCertificateReadyToFinalize {
@@ -39,7 +57,11 @@ func (work *RelayCertificateOrderWork) RecordIssuedCertificate(pem []byte, now t
 	if work.State != RelayCertificateFinalizing {
 		return ErrRelayCertificateWorkInvalid
 	}
-	leaf, err := certificateidentity.ValidateIssuedCertificate(pem, work.CSRDER, []string{work.TLSServerName}, now)
+	names, err := work.Identifiers()
+	if err != nil {
+		return err
+	}
+	leaf, err := certificateidentity.ValidateIssuedCertificate(pem, work.CSRDER, names, now)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRelayCertificateWorkInvalid, err)
 	}

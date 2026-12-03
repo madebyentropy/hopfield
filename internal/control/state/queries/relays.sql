@@ -129,7 +129,8 @@ ON CONFLICT (relay_id) DO UPDATE SET
     END
 WHERE ((control.relay_leases.relay_run_id = EXCLUDED.relay_run_id
     AND control.relay_leases.serving_until > EXCLUDED.registered_at
-    AND control.relay_leases.region = EXCLUDED.region
+     AND control.relay_leases.region = EXCLUDED.region
+     AND control.relay_leases.internal_relay_address = EXCLUDED.internal_relay_address
     AND control.relay_leases.peer_signing_public_key IS NOT DISTINCT FROM EXCLUDED.peer_signing_public_key)
     OR (control.relay_leases.relay_run_id <> EXCLUDED.relay_run_id
         AND (control.relay_leases.peer_signing_public_key IS NULL
@@ -173,9 +174,11 @@ WHERE leases.relay_service_id = sqlc.arg(relay_service_id)
   AND leases.draining
   AND NOT EXISTS (SELECT FROM renewed_lease)
 )
-SELECT relay_lease.*, services.relay_address, services.tls_server_name
+SELECT relay_lease.*, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM relay_lease
-JOIN control.relay_services AS services USING (relay_service_id);
+JOIN control.relay_services AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id);
 
 -- name: BeginRelayDrain :one
 WITH drained_lease AS (
@@ -204,9 +207,11 @@ WHERE leases.relay_service_id = sqlc.arg(relay_service_id)
   AND leases.draining
   AND NOT EXISTS (SELECT FROM drained_lease)
 )
-SELECT relay_lease.*, services.relay_address, services.tls_server_name
+SELECT relay_lease.*, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM relay_lease
-JOIN control.relay_services AS services USING (relay_service_id);
+JOIN control.relay_services AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id);
 
 -- claims and readiness share the relay-service guard across processes.
 -- claims take NO KEY UPDATE on the selected lease to serialize capacity with
@@ -224,9 +229,11 @@ WITH service_guard AS MATERIALIZED (
     JOIN service_guard USING (relay_service_id)
     FOR SHARE OF services
 )
-SELECT leases.*, services.relay_address, services.tls_server_name
+SELECT leases.*, services.relay_address, services.tls_server_name,
+    endpoints.connector_address, endpoints.connector_tls_server_name
 FROM control.relay_leases AS leases
 JOIN service AS services USING (relay_service_id)
+LEFT JOIN control.relay_process_endpoints AS endpoints USING (relay_id,relay_run_id)
 WHERE leases.relay_id = sqlc.arg(relay_id)
 FOR NO KEY UPDATE OF leases;
 
@@ -328,6 +335,23 @@ FROM control.relay_service_reservations;
 -- name: ReadPlacementAssignmentTotals :many
 SELECT relay_service_id,reserved_slot_count AS assignment_count FROM control.relay_service_reservations
 WHERE relay_service_id=ANY(sqlc.arg(ids)::text[]);
+
+-- registration holds the lease row before the endpoint row. a retry cannot
+-- change endpoint facts for the same run; a new run replaces the old facts.
+-- name: RegisterRelayProcessEndpoint :execrows
+INSERT INTO control.relay_process_endpoints(relay_id,relay_run_id,connector_address,connector_tls_server_name)
+VALUES (sqlc.arg(relay_id),sqlc.arg(relay_run_id),sqlc.arg(connector_address),sqlc.arg(connector_tls_server_name))
+ON CONFLICT (relay_id) DO UPDATE SET
+    relay_run_id=EXCLUDED.relay_run_id,
+    connector_address=EXCLUDED.connector_address,
+    connector_tls_server_name=EXCLUDED.connector_tls_server_name
+WHERE control.relay_process_endpoints.relay_run_id<>EXCLUDED.relay_run_id
+    OR (control.relay_process_endpoints.connector_address=EXCLUDED.connector_address
+        AND control.relay_process_endpoints.connector_tls_server_name=EXCLUDED.connector_tls_server_name);
+
+-- name: ReadRelayProcessEndpoint :one
+SELECT connector_address,connector_tls_server_name FROM control.relay_process_endpoints
+WHERE relay_id=sqlc.arg(relay_id) AND relay_run_id=sqlc.arg(relay_run_id);
 
 -- name: StoreRelayTransportCertificate :one
 WITH service_guard AS MATERIALIZED (

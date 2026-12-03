@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -178,7 +179,7 @@ func (w *RelayWorker) advance(ctx context.Context, client acmeAPI, work *control
 				return err
 			}
 			if authorization.URL != work.AuthorizationURL || authorization.Identifier.Type != "dns" ||
-				authorization.Identifier.Value != work.TLSServerName || authorization.Wildcard {
+				!relayAuthorizationMatches(authorization, *work) {
 				return terminalf("ACME authorization identity changed")
 			}
 			work.AuthorizationExpiresAt = relayAuthorizationExpiry(authorization.Expires, nil, now)
@@ -189,13 +190,25 @@ func (w *RelayWorker) advance(ctx context.Context, client acmeAPI, work *control
 	}
 	switch work.State {
 	case "pending":
-		order, err := client.NewOrder(ctx, []string{work.TLSServerName}, w.config.Profile)
+		names, err := work.Identifiers()
+		if err != nil {
+			return terminalf("relay CSR identity is invalid")
+		}
+		order, err := client.NewOrder(ctx, names, w.config.Profile)
 		if err != nil {
 			return err
 		}
 		return w.applyOrder(work, order, now)
 	case "authorizing":
 		return w.authorize(ctx, client, work, now)
+	case "authorization_cleaning":
+		if err := w.config.DNSChallenges.Cleanup(ctx, work.ID); err != nil {
+			return err
+		}
+		work.AuthorizationURL, work.ChallengeURL, work.ChallengeToken, work.PresentationReference = "", "", "", ""
+		work.AuthorizationExpiresAt, work.ChallengeDigest = nil, [32]byte{}
+		work.State, work.AvailableAt = "authorizing", now
+		return nil
 	case "presenting":
 		if _, err := work.Challenge(); err != nil {
 			return terminalf("relay challenge payload is incomplete")
@@ -267,17 +280,30 @@ func (w *RelayWorker) authorize(ctx context.Context, client acmeAPI, work *contr
 		work.AvailableAt = pollAt(now, w.config.PollInterval, order.RetryAfter)
 		return nil
 	}
-	if len(order.Authorizations) != 1 {
+	names, err := work.Identifiers()
+	if err != nil || len(order.Authorizations) != len(names) {
 		return terminalf("ACME order has %d authorizations", len(order.Authorizations))
 	}
-	authorization, err := client.GetAuthorization(ctx, order.Authorizations[0])
-	if err != nil {
-		return err
+	var selected *acme.Authorization
+	seen := make(map[bool]bool, len(names))
+	for _, authorizationURL := range order.Authorizations {
+		authorization, err := client.GetAuthorization(ctx, authorizationURL)
+		if err != nil {
+			return err
+		}
+		if authorization.URL != authorizationURL || !relayAuthorizationMatches(authorization, *work) || seen[authorization.Wildcard] {
+			return terminalf("ACME authorization identity does not match the relay service")
+		}
+		seen[authorization.Wildcard] = true
+		if authorization.Status != "valid" && selected == nil {
+			selected = &authorization
+		}
 	}
-	if authorization.URL != order.Authorizations[0] || authorization.Identifier.Type != "dns" ||
-		authorization.Identifier.Value != work.TLSServerName || authorization.Wildcard {
-		return terminalf("ACME authorization identity does not match the relay service")
+	if selected == nil {
+		work.AvailableAt = pollAt(now, w.config.PollInterval, order.RetryAfter)
+		return nil
 	}
+	authorization := *selected
 	expiresAt := relayAuthorizationExpiry(authorization.Expires, order.Expires, now)
 	if !expiresAt.After(now) {
 		return terminalf("relay authorization expired")
@@ -343,7 +369,7 @@ func (w *RelayWorker) validateAuthorization(
 		return err
 	}
 	if authorization.URL != challenge.AuthorizationURL || authorization.Identifier.Type != "dns" ||
-		authorization.Identifier.Value != work.TLSServerName || authorization.Wildcard {
+		!relayAuthorizationMatches(authorization, *work) {
 		return terminalf("ACME authorization identity changed")
 	}
 	switch authorization.Status {
@@ -351,6 +377,9 @@ func (w *RelayWorker) validateAuthorization(
 		work.AvailableAt = pollAt(now, w.config.PollInterval, authorization.RetryAfter)
 	case "valid":
 		work.State = "authorizing"
+		if names, err := work.Identifiers(); err == nil && len(names) == 2 {
+			work.State = controlstate.RelayCertificateAuthorizationCleaning
+		}
 		work.AvailableAt = now
 	case "invalid", "deactivated", "expired", "revoked":
 		return terminalf("ACME authorization became %q", authorization.Status)
@@ -365,7 +394,7 @@ func (w *RelayWorker) finalize(ctx context.Context, client acmeAPI, work *contro
 	if err != nil {
 		return err
 	}
-	if err := validateRelayOrder(order, work.TLSServerName); err != nil {
+	if err := validateRelayOrder(order, *work); err != nil {
 		return err
 	}
 	switch order.Status {
@@ -396,7 +425,7 @@ func (w *RelayWorker) collect(ctx context.Context, client acmeAPI, work *control
 	if err != nil {
 		return err
 	}
-	if err := validateRelayOrder(order, work.TLSServerName); err != nil {
+	if err := validateRelayOrder(order, *work); err != nil {
 		return err
 	}
 	switch order.Status {
@@ -429,7 +458,7 @@ func (w *RelayWorker) collect(ctx context.Context, client acmeAPI, work *control
 }
 
 func (w *RelayWorker) applyOrder(work *controlstate.RelayCertificateOrderWork, order acme.Order, now time.Time) error {
-	if err := validateRelayOrder(order, work.TLSServerName); err != nil {
+	if err := validateRelayOrder(order, *work); err != nil {
 		return err
 	}
 	if work.State != controlstate.RelayCertificatePending && work.State != controlstate.RelayCertificateAuthorizing && work.State != controlstate.RelayCertificateReadyToFinalize {
@@ -465,16 +494,37 @@ func (w *RelayWorker) applyFailure(work *controlstate.RelayCertificateOrderWork,
 	}
 }
 
-func validateRelayOrder(order acme.Order, hostname string) error {
-	if order.URL == "" || order.Status == "" || order.Finalize == "" || len(order.Identifiers) != 1 ||
-		order.Identifiers[0].Type != "dns" || order.Identifiers[0].Value != hostname {
+func validateRelayOrder(order acme.Order, work controlstate.RelayCertificateOrderWork) error {
+	names, err := work.Identifiers()
+	if err != nil || order.URL == "" || order.Status == "" || order.Finalize == "" || len(order.Identifiers) != len(names) {
+		return terminalf("ACME order identity does not match the relay service")
+	}
+	actual := make([]string, 0, len(order.Identifiers))
+	for _, identifier := range order.Identifiers {
+		if identifier.Type != "dns" {
+			return terminalf("ACME order identity does not match the relay service")
+		}
+		actual = append(actual, identifier.Value)
+	}
+	slices.Sort(actual)
+	if !slices.Equal(actual, names) {
 		return terminalf("ACME order identity does not match the relay service")
 	}
 	return nil
 }
 
+func relayAuthorizationMatches(authorization acme.Authorization, work controlstate.RelayCertificateOrderWork) bool {
+	names, err := work.Identifiers()
+	return err == nil && authorization.Identifier.Type == "dns" && authorization.Identifier.Value == work.TLSServerName &&
+		(!authorization.Wildcard || slices.Contains(names, "*."+work.TLSServerName))
+}
+
 func validateRelayCertificate(certificatePEM, csrDER []byte, hostname string, now time.Time) (time.Time, time.Time, error) {
-	leaf, err := certificateidentity.ValidateIssuedCertificate(certificatePEM, csrDER, []string{hostname}, now)
+	names, err := (controlstate.RelayCertificateOrderWork{TLSServerName: hostname, CSRDER: csrDER}).Identifiers()
+	if err != nil {
+		return time.Time{}, time.Time{}, err
+	}
+	leaf, err := certificateidentity.ValidateIssuedCertificate(certificatePEM, csrDER, names, now)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}

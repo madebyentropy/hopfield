@@ -57,17 +57,18 @@ func (state ACMEAuthorizationState) valid() bool {
 type RelayCertificateOrderState string
 
 const (
-	RelayCertificatePending         RelayCertificateOrderState = "pending"
-	RelayCertificateAuthorizing     RelayCertificateOrderState = "authorizing"
-	RelayCertificatePresenting      RelayCertificateOrderState = "presenting"
-	RelayCertificatePresented       RelayCertificateOrderState = "presented"
-	RelayCertificateValidating      RelayCertificateOrderState = "validating"
-	RelayCertificateReadyToFinalize RelayCertificateOrderState = "ready_to_finalize"
-	RelayCertificateFinalizing      RelayCertificateOrderState = "finalizing"
-	RelayCertificateCleaning        RelayCertificateOrderState = "cleaning"
-	RelayCertificateFailedCleaning  RelayCertificateOrderState = "failed_cleaning"
-	RelayCertificateComplete        RelayCertificateOrderState = "complete"
-	RelayCertificateFailed          RelayCertificateOrderState = "failed"
+	RelayCertificatePending               RelayCertificateOrderState = "pending"
+	RelayCertificateAuthorizing           RelayCertificateOrderState = "authorizing"
+	RelayCertificatePresenting            RelayCertificateOrderState = "presenting"
+	RelayCertificatePresented             RelayCertificateOrderState = "presented"
+	RelayCertificateValidating            RelayCertificateOrderState = "validating"
+	RelayCertificateAuthorizationCleaning RelayCertificateOrderState = "authorization_cleaning"
+	RelayCertificateReadyToFinalize       RelayCertificateOrderState = "ready_to_finalize"
+	RelayCertificateFinalizing            RelayCertificateOrderState = "finalizing"
+	RelayCertificateCleaning              RelayCertificateOrderState = "cleaning"
+	RelayCertificateFailedCleaning        RelayCertificateOrderState = "failed_cleaning"
+	RelayCertificateComplete              RelayCertificateOrderState = "complete"
+	RelayCertificateFailed                RelayCertificateOrderState = "failed"
 )
 
 func (state RelayCertificateOrderState) valid() bool {
@@ -76,6 +77,8 @@ func (state RelayCertificateOrderState) valid() bool {
 		RelayCertificatePresented, RelayCertificateValidating, RelayCertificateReadyToFinalize,
 		RelayCertificateFinalizing, RelayCertificateCleaning, RelayCertificateFailedCleaning,
 		RelayCertificateComplete, RelayCertificateFailed:
+		return true
+	case RelayCertificateAuthorizationCleaning:
 		return true
 	default:
 		return false

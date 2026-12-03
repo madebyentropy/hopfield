@@ -18,8 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
-
 	"github.com/jackc/pgx/v5"
 	yamux "github.com/libp2p/go-yamux/v5"
 	controlrelay "github.com/madebyentropy/tnl/internal/control/api/private/relay"
@@ -58,12 +56,13 @@ func testPrivateClaimCompetingTransports(t *testing.T, firstTransport tunnel.Tra
 	second, err := fixture.database.RegisterRelay(ctx, controlstate.RelayRegistration{
 		RelayID: first.RelayID + "-other", RelayServiceID: first.RelayServiceID, RelayRunID: otherRun,
 		RelayAddress: first.RelayAddress, TLSServerName: first.TLSServerName, InternalRelayAddress: "127.0.0.1:9449",
+		ConnectorAddress: first.ConnectorAddress, ConnectorTLSServerName: first.ConnectorTLSServerName, PeerSigningPublicKey: first.PeerSigningPublicKey,
 		ProtocolVersion: 1, ConnectionCapacity: 1, StreamCapacity: 8,
 	}, fixture.now, time.Minute)
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler, err := controlrelay.NewHandler(controlrelay.Config{Store: fixture.database, Slots: claimTestSlots(t, first, second, fixture.leases[fixture.run.Connections[1].RelayServiceID]), LeaseDuration: time.Minute})
+	handler, err := controlrelay.NewHandler(controlrelay.Config{Store: fixture.database, Processes: claimTestServices(t, first, second, fixture.leases[fixture.run.Connections[1].RelayServiceID]), LeaseDuration: time.Minute})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +78,7 @@ func testPrivateClaimCompetingTransports(t *testing.T, firstTransport tunnel.Tra
 	releaseResponse := sync.OnceFunc(func() { close(release) })
 	defer releaseResponse()
 	var claims atomic.Int32
-	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	wireServer := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasSuffix(r.URL.Path, "/claim") {
 			handler.ServeHTTP(w, r)
 			return
@@ -116,6 +115,7 @@ func testPrivateClaimCompetingTransports(t *testing.T, firstTransport tunnel.Tra
 		w.WriteHeader(committed.Code)
 		_, _ = w.Write(committed.Body.Bytes())
 	}))
+	server := enrollClaimServer(t, wireServer, first, second, fixture.leases[fixture.run.Connections[1].RelayServiceID])
 	t.Cleanup(server.Close)
 
 	// lock the actual admission row, not an http callback. both claim
@@ -225,7 +225,7 @@ func testPrivateClaimCompetingTransports(t *testing.T, firstTransport tunnel.Tra
 		t.Fatal(err)
 	}
 	request.Header.Set("Content-Type", "application/json")
-	request.Header.Set("Authorization", "Bearer "+relayslots.Token(winner.lease.RelayID))
+	request.Header.Set("Authorization", "Bearer "+server.credentials[winner.lease.RelayID])
 	replayed, err := server.Client().Do(request)
 	if err != nil {
 		t.Fatal(err)
@@ -278,8 +278,12 @@ func testPrivateClaimCompetingTransports(t *testing.T, firstTransport tunnel.Tra
 		claim := a.claim
 		test.change(&claim)
 		response, err := claimWire(t, server, claim.RelayId).ClaimServicePublisherConnectionWithResponse(ctx, slot.PublisherConnectionID, claim)
-		if err != nil || response.StatusCode() != http.StatusConflict || response.ApplicationproblemJSONDefault == nil ||
-			response.ApplicationproblemJSONDefault.Code != relayv1.StaleConnectionAssignment {
+		status, code := http.StatusConflict, relayv1.StaleConnectionAssignment
+		if test.name == "relay-run" {
+			status, code = http.StatusForbidden, relayv1.Unauthenticated
+		}
+		if err != nil || response.StatusCode() != status || response.ApplicationproblemJSONDefault == nil ||
+			response.ApplicationproblemJSONDefault.Code != code {
 			t.Fatalf("%s did not reject a non-exact replay: %v, %v", test.name, response, err)
 		}
 		fixture.assertClaimUnchanged(t, slot, snapshot)

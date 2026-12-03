@@ -3,6 +3,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	controlproxy "github.com/madebyentropy/tnl/internal/control/proxy"
@@ -19,16 +20,14 @@ import (
 const defaultACMEDirectoryURL = "https://acme-v02.api.letsencrypt.org/directory"
 
 func (c Config) validateCredentials() error {
-	// Each receiver accepts only its own credential. Ingress and relay each
-	// know two credentials; those credentials must not be interchangeable.
+	// each receiver accepts only its own credential.
 	for _, p := range []struct {
 		current, previous string
 		required, rotates bool
 		op                failure.Operation
 	}{
-		{c.IngressControlCredential, c.IngressControlCredentialPrevious, c.Role == RoleControl || c.Role == RoleIngress, c.Role == RoleControl, "configure ingress control credential"},
 		{c.ForwardingCredential, c.ForwardingCredentialPrevious, c.Role == RoleIngress || c.Role == RoleRelay, c.Role == RoleRelay, "configure forwarding credential"},
-		{c.RelaySlotCredential, "", c.Role == RoleRelay, false, "configure relay slot credential"},
+		{c.EnrollmentCredential, "", c.Role == RoleIngress || c.Role == RoleRelay, false, "configure process enrollment credential"},
 	} {
 		if !p.required && p.current != "" || !p.rotates && p.previous != "" {
 			return failure.Wrap(p.op, failure.ServerClusterSecretInvalid, errors.New("credential does not belong to this role"))
@@ -39,11 +38,12 @@ func (c Config) validateCredentials() error {
 			}
 		}
 	}
-	if c.ForwardingCredential != "" && (c.ForwardingCredential == c.IngressControlCredential || c.ForwardingCredential == c.RelaySlotCredential || c.RelaySlotCredential != "" && c.ForwardingCredentialPrevious == c.RelaySlotCredential) {
-		return failure.Wrap("configure split credentials", failure.ServerClusterSecretInvalid, errors.New("control and forwarding credentials must be distinct"))
+	if c.EnrollmentCredential != "" && (c.EnrollmentCredential == c.ForwardingCredential ||
+		c.EnrollmentCredential == c.ForwardingCredentialPrevious) {
+		return failure.Wrap("configure process enrollment credential", failure.ServerClusterSecretInvalid, errors.New("enrollment and forwarding credentials must be distinct"))
 	}
-	if (c.RelaySlotsFile != "") != (c.Role == RoleControl) {
-		return failure.Wrap("configure relay slot inventory", failure.ServerConfigInvalid, errors.New("only split control requires a relay slots file"))
+	if (c.ProcessEnrollmentFile != "") != (c.Role == RoleControl) {
+		return failure.Wrap("configure process enrollment", failure.ServerConfigInvalid, errors.New("only split control requires a process enrollment file"))
 	}
 	return nil
 }
@@ -136,14 +136,12 @@ type Config struct {
 	IngressIPv4Addresses   []string `name:"ingress-ipv4-address" env:"TNLD_INGRESS_IPV4_ADDRESSES" help:"Stable public IPv4 addresses for the primary ingress pool; at most 16 distinct addresses."`
 	IngressIPv6Addresses   []string `name:"ingress-ipv6-address" env:"TNLD_INGRESS_IPV6_ADDRESSES" help:"Stable public IPv6 addresses for the primary ingress pool; at most 16 distinct addresses."`
 
-	IngressControlCredential         string `name:"ingress-control-credential" env:"TNLD_INGRESS_CONTROL_CREDENTIAL" help:"Credential ingress uses for its private control API."`
-	IngressControlCredentialPrevious string `name:"ingress-control-credential-previous" env:"TNLD_INGRESS_CONTROL_CREDENTIAL_PREVIOUS" help:"Previous ingress control credential accepted by control during rotation."`
-	RelaySlotsFile                   string `name:"relay-slots-file" env:"TNLD_RELAY_SLOTS_FILE" type:"path" help:"Control's exact relay registrations and their distinct credentials (JSON)."`
-	RelaySlotCredential              string `name:"relay-slot-credential" env:"TNLD_RELAY_SLOT_CREDENTIAL" help:"Credential for this relay's private control requests."`
-	ForwardingCredential             string `name:"forwarding-credential" env:"TNLD_FORWARDING_CREDENTIAL" help:"Credential for ingress-to-relay visitor forwarding."`
-	ForwardingCredentialPrevious     string `name:"forwarding-credential-previous" env:"TNLD_FORWARDING_CREDENTIAL_PREVIOUS" help:"Previous forwarding credential accepted by relays during rotation."`
-	StorageKey                       string `name:"storage-key" env:"TNLD_STORAGE_KEY" help:"Unpadded base64url AES-256 key used to encrypt recoverable PostgreSQL secrets."`
-	StorageKeyPrevious               string `name:"storage-key-previous" env:"TNLD_STORAGE_KEY_PREVIOUS" help:"Previous storage key retained only during re-encryption."`
+	ProcessEnrollmentFile        string `name:"process-enrollment-file" env:"TNLD_PROCESS_ENROLLMENT_FILE" type:"path" help:"Control's JSON enrollment keys scoped to a role, region, and ingress pool or relay service."`
+	EnrollmentCredential         string `name:"enrollment-credential" env:"TNLD_ENROLLMENT_CREDENTIAL" help:"Scoped key used to enroll this ingress or relay process directly with private control."`
+	ForwardingCredential         string `name:"forwarding-credential" env:"TNLD_FORWARDING_CREDENTIAL" help:"Credential for ingress-to-relay visitor forwarding."`
+	ForwardingCredentialPrevious string `name:"forwarding-credential-previous" env:"TNLD_FORWARDING_CREDENTIAL_PREVIOUS" help:"Previous forwarding credential accepted by relays during rotation."`
+	StorageKey                   string `name:"storage-key" env:"TNLD_STORAGE_KEY" help:"Unpadded base64url AES-256 key used to encrypt recoverable PostgreSQL secrets."`
+	StorageKeyPrevious           string `name:"storage-key-previous" env:"TNLD_STORAGE_KEY_PREVIOUS" help:"Previous storage key retained only during re-encryption."`
 
 	TrafficDefaultConnections        int           `name:"traffic-default-connections" env:"TNLD_TRAFFIC_DEFAULT_CONNECTIONS" default:"1024" help:"Default concurrent visitor connections per service run on each ingress process."`
 	TrafficDefaultRate               int           `name:"traffic-default-rate" env:"TNLD_TRAFFIC_DEFAULT_RATE" default:"1000" help:"Default new visitor connections per traffic rate period."`
@@ -181,14 +179,15 @@ type Config struct {
 	PendingSourceRate                int           `name:"pending-source-rate" env:"TNLD_PENDING_SOURCE_RATE" default:"2000" help:"Pending visitor attempts per source per second."`
 	PendingSourceBurst               int           `name:"pending-source-burst" env:"TNLD_PENDING_SOURCE_BURST" default:"4000" help:"Pending visitor attempt burst per source."`
 
-	IngressID            string         `name:"ingress-id" env:"TNLD_INGRESS_ID" help:"Stable ingress process identity."`
-	Region               region.ID      `name:"region" env:"TNLD_REGION" default:"local" help:"Provider-qualified region, such as fly:sjc or aws:us-west-2; local makes no geographic claim."`
-	IngressPoolID        ingresspool.ID `name:"ingress-pool-id" env:"TNLD_INGRESS_POOL_ID" default:"ingress-a" help:"Ingress pool served by this ingress process."`
-	ServicePortRanges    []string       `name:"service-port-ranges" env:"TNLD_SERVICE_PORT_RANGES" help:"Primary pool allocation ranges on control (default: 20000-20015). Ingress learns them from control; an explicit ingress value asserts equality."`
-	RelayServiceID       string         `name:"relay-service-id" env:"TNLD_RELAY_SERVICE_ID" help:"Stable relay service identity for this relay process."`
-	RelayID              string         `name:"relay-id" env:"TNLD_RELAY_ID" help:"Stable relay process identity."`
-	RelayAddress         string         `name:"relay-address" env:"TNLD_RELAY_ADDRESS" help:"Relay address advertised by this relay service."`
-	InternalRelayAddress string         `name:"internal-relay-address" env:"TNLD_INTERNAL_RELAY_ADDRESS" help:"Internal hostname and port advertised by this relay process."`
+	IngressID             string         `name:"ingress-id" env:"TNLD_INGRESS_ID" help:"Stable ingress process identity."`
+	Region                region.ID      `name:"region" env:"TNLD_REGION" default:"local" help:"Provider-qualified region, such as fly:sjc or aws:us-west-2; local makes no geographic claim."`
+	IngressPoolID         ingresspool.ID `name:"ingress-pool-id" env:"TNLD_INGRESS_POOL_ID" default:"ingress-a" help:"Ingress pool served by this ingress process."`
+	ServicePortRanges     []string       `name:"service-port-ranges" env:"TNLD_SERVICE_PORT_RANGES" help:"Primary pool allocation ranges on control (default: 20000-20015). Ingress learns them from control; an explicit ingress value asserts equality."`
+	RelayServiceID        string         `name:"relay-service-id" env:"TNLD_RELAY_SERVICE_ID" help:"Stable relay service identity for this relay process."`
+	RelayID               string         `name:"relay-id" env:"TNLD_RELAY_ID" help:"Stable relay process identity."`
+	RelayAddress          string         `name:"relay-address" env:"TNLD_RELAY_ADDRESS" help:"Relay address advertised by this relay service."`
+	RelayConnectorAddress string         `name:"relay-connector-address" env:"TNLD_RELAY_CONNECTOR_ADDRESS" help:"Required exact process hostname and port for connector access."`
+	InternalRelayAddress  string         `name:"internal-relay-address" env:"TNLD_INTERNAL_RELAY_ADDRESS" help:"Internal hostname and port advertised by this relay process."`
 
 	ClientHelloConnectionLimit       int           `name:"client-hello-connection-limit" env:"TNLD_CLIENT_HELLO_CONNECTION_LIMIT" default:"-1" help:"Maximum simultaneous public connection metadata and TLS ClientHello inspections (default: automatic)."`
 	StandaloneControlConnectionLimit int           `name:"standalone-control-connection-limit" env:"TNLD_STANDALONE_CONTROL_CONNECTION_LIMIT" default:"-1" help:"Maximum control connections handed off by standalone, held until close (default: automatic)."`
@@ -297,11 +296,21 @@ func (c Config) Validate() (retErr error) {
 		return errors.New("ingress ID is required and must be canonical")
 	}
 	if c.Role == RoleRelay {
+		if c.RelayConnectorAddress == "" {
+			return errors.New("relay enrollment requires an exact process connector endpoint")
+		}
 		if !validProcessID(c.RelayServiceID) || !validProcessID(c.RelayID) {
 			return errors.New("relay service ID and relay ID are required and must be canonical")
 		}
 		if err := validateRelayAddress(c.RelayAddress); err != nil {
 			return err
+		}
+		if c.RelayConnectorAddress != "" {
+			host, _, _ := net.SplitHostPort(c.RelayConnectorAddress)
+			service, _, _ := net.SplitHostPort(c.RelayAddress)
+			if err := naming.ValidateRelayConnectorEndpoint(c.RelayConnectorAddress, host, service); err != nil {
+				return err
+			}
 		}
 		if err := validateListenAddress(c.InternalRelayAddress); err != nil {
 			return fmt.Errorf("internal relay address: %w", err)

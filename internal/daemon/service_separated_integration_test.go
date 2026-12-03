@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	connectorstream "github.com/madebyentropy/tnl/internal/connector/stream"
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
@@ -92,10 +92,19 @@ func startSeparatedPrivateIngressRuntime(t *testing.T, f *privateSeparatedFixtur
 	}
 	d := &daemon{serviceHTTP: f.serviceHTTP, relayClientTLS: f.roots, clusterSecret: serviceRuntimeClusterSecret, clusterSecrets: secrets, cancel: cancel, componentDone: make(chan error, 1), startedAt: time.Now()}
 	f.owner.ownDaemon(daemonconfig.RoleIngress, d)
-	client, err := newIngressControlClient(f.controlConfig.PrivateControlEndpoint(), serviceRuntimeClusterSecret, f.serviceHTTP, f.controlConfig.PrivateControlListen)
+	id := fmt.Sprintf("private-ingress-%d", index)
+	runID, err := opaqueid.New(opaqueid.IngressRunPrefix)
 	if err != nil {
 		t.Fatal(err)
 	}
+	settings := ingressSettingsFrom(f.controlConfig)
+	registration := ingressRegistration(settings, id, runID)
+	registration.ServicePortRanges = []ingressv1.ServicePortRange{}
+	client, ports, err := newIngressControlClient(ctx, f.controlConfig.PrivateControlEndpoint(), relayservices.IngressCredential(settings.region), f.serviceHTTP, f.controlConfig.PrivateControlListen, registration)
+	if err != nil {
+		t.Fatal(err)
+	}
+	settings.servicePortRanges = ports
 	listener := serviceRuntimeListener(t, f.owner)
 	if f.ingressAddresses == nil {
 		f.ingressAddresses = make(map[int]string)
@@ -109,9 +118,8 @@ func startSeparatedPrivateIngressRuntime(t *testing.T, f *privateSeparatedFixtur
 			}
 		})
 	}
-	id := fmt.Sprintf("private-ingress-%d", index)
-	if err := d.startIngressRuntime(ctx, ingressSettingsFrom(f.controlConfig), metrics, ingressRuntimeConfig{
-		client: client, ingressID: id, listener: listener, clusterSecret: relayslots.Forwarding,
+	if err := d.startIngressRuntime(ctx, settings, metrics, ingressRuntimeConfig{
+		client: client, ingressID: id, runID: runID, listener: listener, clusterSecret: relayservices.Forwarding,
 		configure: func(config *ingress.Config) {
 			if !f.defaultTiming {
 				config.RecheckInterval, config.RecheckTimeout, config.HardAuthorizationTTL = 500*time.Millisecond, 500*time.Millisecond, 3*time.Second

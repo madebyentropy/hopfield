@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	serverhttp "github.com/madebyentropy/tnl/internal/serverhttp"
 	ingressv1 "github.com/madebyentropy/tnl/pkg/api/control/private/ingress/v1"
@@ -23,23 +24,23 @@ type Store interface {
 }
 
 type Config struct {
-	Store          Store
-	ClusterSecrets serverhttp.BearerSecrets
-	LeaseDuration  time.Duration
-	Now            func() time.Time
-	Report         func(error)
+	Store         Store
+	Processes     process.Registry
+	LeaseDuration time.Duration
+	Now           func() time.Time
+	Report        func(error)
 }
 
 type handler struct {
-	service        *service
-	clusterSecrets serverhttp.BearerSecrets
-	mux            *http.ServeMux
+	service   *service
+	processes process.Registry
+	mux       *http.ServeMux
 }
 
 // NewHandler constructs the private ingress service.
 func NewHandler(config Config) (*handler, error) {
-	if config.Store == nil || !config.ClusterSecrets.Valid() {
-		return nil, errors.New("ingressapi: store and cluster secrets are required")
+	if config.Store == nil || !config.Processes.Valid() {
+		return nil, errors.New("ingressapi: store and process enrollment keys are required")
 	}
 	if config.LeaseDuration <= 0 {
 		return nil, errors.New("ingressapi: ingress lease duration must be positive")
@@ -52,7 +53,7 @@ func NewHandler(config Config) (*handler, error) {
 		return nil, err
 	}
 	h := &handler{
-		service: service, clusterSecrets: config.ClusterSecrets, mux: http.NewServeMux(),
+		service: service, processes: config.Processes, mux: http.NewServeMux(),
 	}
 	ingressv1.HandlerWithOptions(generatedServer{handler: h}, ingressv1.StdHTTPServerOptions{
 		BaseRouter: h.mux,
@@ -67,10 +68,13 @@ func NewHandler(config Config) (*handler, error) {
 }
 
 func (h *handler) ServeHTTP(response http.ResponseWriter, request *http.Request) {
-	if !serverhttp.AuthenticateClusterRequest(response, request, h.clusterSecrets) {
+	authenticated, ok := h.processes.AuthenticateProcess(request, "ingress")
+	if !ok {
+		response.Header().Set("WWW-Authenticate", "Bearer")
+		serverhttp.WriteProblem(response, http.StatusUnauthorized, "unauthenticated", "an ingress process credential is required", "")
 		return
 	}
-	h.mux.ServeHTTP(response, request)
+	h.mux.ServeHTTP(response, authenticated)
 }
 
 // MatchedPattern is safe to call before authentication; it never returns an ID.

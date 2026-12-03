@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/madebyentropy/tnl/internal/testutil/relayslots"
+	"github.com/madebyentropy/tnl/internal/testutil/relayservices"
 
 	daemonconfig "github.com/madebyentropy/tnl/internal/daemon/config"
 	"github.com/madebyentropy/tnl/internal/naming"
@@ -24,7 +24,6 @@ import (
 )
 
 const testOIDCIssuer = "https://identity.fixture.test"
-const testClusterSecret = "0123456789abcdef0123456789abcdef"
 const testStorageKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
 
 type integrationProcessOptions struct {
@@ -380,10 +379,11 @@ func splitTestRelayConfig(t *testing.T, controlHostname, relayServiceID, relayID
 	listeners := runtimeListeners{metrics: serviceRuntimeListener(t, owner), relayTCP: serviceRuntimeListener(t, owner), relayUDP: integrationPacketListener(t, owner), relayInternal: internal, relayForwarding: forwarding}
 	cfg := splitTestConfig(daemonconfig.RoleRelay, listeners.metrics.Addr().String())
 	cfg.ControlHostname = controlHostname
-	cfg.RelaySlotCredential, cfg.ForwardingCredential = relayslots.Token(relayID), relayslots.Forwarding
+	cfg.EnrollmentCredential, cfg.ForwardingCredential = relayservices.Credential(relayServiceID), relayservices.Forwarding
 	cfg.RelayServiceID = relayServiceID
 	cfg.RelayID = relayID
 	cfg.RelayAddress = relayServiceID + ".127.0.0.1.nip.io:443"
+	cfg.RelayConnectorAddress = cfg.RelayAddress
 	cfg.RelayTLSCertificateFile = certificateFile
 	cfg.RelayTLSPrivateKeyFile = privateKeyFile
 	cfg.RelayTCPListen = listeners.relayTCP.Addr().String()

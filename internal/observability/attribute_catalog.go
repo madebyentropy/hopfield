@@ -35,7 +35,7 @@ func VocabularyAttributes() []AttributeDefinition {
 	for _, k := range []attributeKey{TeamID, ReportedDeploymentID, ReplicaKey, DeploymentID, PublisherIdentityID, ServiceID} {
 		add(k, PolicyScoped, "authenticated stable identity; instrument allowlist required")
 	}
-	add(Component, PolicyBounded, "component performing this work; independent of process role", "control", "authority", "private_ingress", "private_relay", "ingress", "relay", "publisher", "client", "accounts", "collector")
+	add(Component, PolicyBounded, "component performing this work; independent of process role", "control", "authority", "private_ingress", "private_relay", "private_process", "ingress", "relay", "publisher", "client", "accounts", "collector")
 	add(ServiceProtocol, PolicyBounded, "service application protocol", "http", "postgres", "mysql", "tcp", "kubernetes")
 	add(targetProvider, PolicyBounded, "publisher target discovery provider", "aws")
 	add(targetType, PolicyBounded, "publisher target discovery resource type", "eks", "rds")

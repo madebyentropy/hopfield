@@ -10,6 +10,8 @@ import (
 	"net/netip"
 	"time"
 
+	"github.com/madebyentropy/tnl/internal/control/api/private/process"
+
 	controlstate "github.com/madebyentropy/tnl/internal/control/state"
 	"github.com/madebyentropy/tnl/internal/failure"
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
@@ -38,8 +40,8 @@ func connectorLegProof(encoded string) (tunnelv1.ConnectorPairLegProof, bool) {
 }
 
 func (s *service) ClaimConnectorPeerPairLeg(ctx context.Context, pairID string, slot int, body relayv1.ConnectorPeerPairLegClaimRequest) (relayv1.ConnectorPeerPairLegClaim, error) {
-	if !allowedSlot(ctx, body.RelayLease.RelayServiceId, body.RelayLease.RelayId) {
-		return relayv1.ConnectorPeerPairLegClaim{}, slotDenied()
+	if !process.Allowed(ctx, body.RelayLease.RelayId, body.RelayLease.RelayRunId, body.RelayLease.RelayServiceId) {
+		return relayv1.ConnectorPeerPairLegClaim{}, process.Denied()
 	}
 	invalid := func() (relayv1.ConnectorPeerPairLegClaim, error) {
 		return relayv1.ConnectorPeerPairLegClaim{}, serverhttp.NewProblemError(http.StatusBadRequest, "invalid_request", "connector peer pair leg claim is invalid")

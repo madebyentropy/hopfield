@@ -24,6 +24,7 @@ func TestIntegrationRelayLifecycleCleanupCrossesCertificateExpiry(t *testing.T) 
 	lease, err := database.RegisterRelay(t.Context(), controlstate.RelayRegistration{
 		RelayServiceID: "relay-a", RelayID: "relay-a-1", RelayRunID: "relay-a-run", ProtocolVersion: 1,
 		RelayAddress: "relay-a.example.test:443", TLSServerName: "relay-a.example.test",
+		ConnectorAddress: "relay-a.example.test:443", ConnectorTLSServerName: "relay-a.example.test",
 		InternalRelayAddress: "relay-a.internal:9445", ConnectionCapacity: 1, StreamCapacity: 10,
 	}, now, 2*time.Hour)
 	if err != nil {

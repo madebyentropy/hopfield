@@ -96,6 +96,7 @@ func (d *Database) ClaimConnectorPeerPairLeg(ctx context.Context, lease RelayLea
 		slotCurrent = int(slot.ConnectionSlot) == proof.ConnectionSlot && slot.ServiceID == proof.ServiceID && slot.RunNumber == proof.RunNumber &&
 			slot.PublisherConnectionID == proof.PublisherConnectionID && slot.ConnectionAssignmentRevision == proof.AssignmentRevision &&
 			slot.RelayServiceID == lease.RelayServiceID && slot.State == "ready" && slot.SessionOpen &&
+			slot.RelayAddress == current.RelayAddress && slot.TlsServerName == current.TlsServerName &&
 			slot.RelayID.Valid && slot.RelayID.String == lease.RelayID && slot.RelayRunID.Valid && slot.RelayRunID.String == lease.RelayRunID &&
 			slot.RelayLeaseRevision.Valid && slot.RelayLeaseRevision.Int64 == int64(lease.RelayLeaseRevision)
 	}
@@ -173,7 +174,8 @@ func (d *Database) ClaimConnectorPeerPairLeg(ctx context.Context, lease RelayLea
 			return result, ErrConnectorPeerBindingStale
 		}
 	}
-	if !slotCurrent || run.State != "ready" || delivered[proof.ConnectionSlot].RelayAddress != current.RelayAddress || delivered[proof.ConnectionSlot].TLSServerName != current.TlsServerName {
+	address, serverName := current.ConnectorAddress.String, current.ConnectorTlsServerName.String
+	if !slotCurrent || run.State != "ready" || delivered[proof.ConnectionSlot].RelayAddress != address || delivered[proof.ConnectionSlot].TLSServerName != serverName {
 		return result, ErrConnectorPeerBindingStale
 	}
 	sourceCiphertext, err := d.storageKey.Seal(connectorSourceContext(pair.ID, pair.DeliveryGeneration, int16(proof.ConnectionSlot)), observedSource.AsSlice())

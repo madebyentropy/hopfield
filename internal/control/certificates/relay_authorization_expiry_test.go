@@ -27,7 +27,8 @@ func TestRelayWorkerRetiresExpiredAuthorizationWhileWaitingForDNS(t *testing.T) 
 	}
 	dns := &relayDNSChallengesStub{verified: false}
 	worker := &RelayWorker{config: RelayConfig{Profile: "tlsserver", PollInterval: time.Second, DNSChallenges: dns}}
-	work := controlstate.RelayCertificateOrderWork{State: "pending", TLSServerName: hostname}
+	csr, _ := testCertificate(t, hostname, start)
+	work := controlstate.RelayCertificateOrderWork{State: "pending", TLSServerName: hostname, CSRDER: csr}
 	for _, at := range []time.Time{start, start.Add(time.Second), start.Add(2 * time.Second)} {
 		if err := worker.advance(t.Context(), api, &work, at); err != nil {
 			t.Fatal(err)
