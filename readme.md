@@ -94,22 +94,11 @@ The link expires after a week and can be revoked early. Keep your app running wh
 
 Add `feedback: true` to `tnl.config.ts` and restart your app to enable inline feedback. You can also leave notes for your coding agent:
 
-```text
-┌──[ inline feedback ]──┐
-│                       │
-│  open the share link  │
-│           │           │
-│           ↓           │
-│     visit the app     │
-│           │           │
-│           ↓           │
-│    pick an element    │
-│           │           │
-│           ↓           │
-│     leave feedback    │
-│                       │
-└───────────────────────┘
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/feedback-chat-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset=".github/feedback-chat-light.png" />
+  <img src=".github/feedback-chat-light.png" width="1180" alt="A feedback thread pinned to selected code in the chat example, with a comment from Sam and a reply from Alex." />
+</picture>
 
 ```bash
 pnpm exec tnl feedback list
