@@ -192,8 +192,9 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 	}
 	type active struct {
 		evidence
-		run  int64
-		stop func()
+		run     int64
+		command func(string)
+		stop    func()
 	}
 	enrollment := func(service, instance string) string {
 		t.Helper()
@@ -274,7 +275,12 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 				t.Fatal("connector-only publication installed public routing", err, publicCount)
 			}
 		}
-		return active{facts, run, func() {
+		return active{facts, run, func(command string) {
+			t.Helper()
+			if _, err := io.WriteString(stdin, command+"\n"); err != nil {
+				t.Fatal("send native publisher fixture command", err)
+			}
+		}, func() {
 			t.Helper()
 			_ = stdin.Close()
 			select {
@@ -322,6 +328,26 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 			return resp.StatusCode == http.StatusOK && string(body) == want, err
 		})
 	}
+	drain := func(current active) {
+		t.Helper()
+		response, err := visitor.Get(current.ExactURL + "/drain")
+		if err != nil {
+			t.Fatal("open native drain response", err)
+		}
+		defer response.Body.Close()
+		first := make([]byte, len("first\n"))
+		if _, err := io.ReadFull(response.Body, first); err != nil || string(first) != "first\n" {
+			t.Fatal("native response was not streaming before drain", err)
+		}
+		current.command("drain")
+		visit(current.ExactURL, "", "")
+		current.command("release")
+		tail, err := io.ReadAll(io.LimitReader(response.Body, 32))
+		if err != nil || string(tail) != "last\n" {
+			t.Fatal("native drain truncated an accepted response", err, string(tail))
+		}
+		current.stop()
+	}
 	sibling := start("node", "web", "sibling", enrollment("web", "sibling"))
 	defer sibling.stop()
 	for index, sdk := range []string{"node", "bun", "python"} {
@@ -329,7 +355,7 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 		current := start(sdk, "web", instance, enrollment("web", instance))
 		t.Logf("%s: verify initial and reopened traffic on one exact address", sdk)
 		visit(current.ExactURL, instance+":initial", current.CertificateSHA256)
-		current.stop()
+		drain(current)
 		visit(current.ExactURL, "", "")
 		visit(sibling.ExactURL, "sibling:initial", sibling.CertificateSHA256)
 		reopened := start(sdk, "web", instance, "")
@@ -337,7 +363,7 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 			t.Fatal("reopening did not retain identity/address or advance the serving run", reopened.run, current.run)
 		}
 		visit(reopened.ExactURL, instance+":reopened", reopened.CertificateSHA256)
-		reopened.stop()
+		drain(reopened)
 
 		name := sdk + "-private"
 		owner := start(sdk, "internal", name, enrollment("internal", name))

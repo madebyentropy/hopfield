@@ -133,6 +133,24 @@ func (h *publisherFetchHandler) stop() {
 	h.mu.Unlock()
 }
 
+func (h *publisherFetchHandler) bindStop(ctx context.Context) func() {
+	done := make(chan struct{})
+	stop := context.AfterFunc(ctx, func() {
+		defer close(done)
+		// publication cancellation requests drain. the service run owns the
+		// admission fence and request contexts, including work admitted before
+		// its application callback starts. credential expiry is a hard stop.
+		if errors.Is(context.Cause(ctx), context.DeadlineExceeded) {
+			h.stop()
+		}
+	})
+	return sync.OnceFunc(func() {
+		if !stop() {
+			<-done
+		}
+	})
+}
+
 func (h *publisherFetchHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	h.mu.Lock()
 	if h.closed {

@@ -537,6 +537,47 @@ test("publication and deployment close wait for Go's joined closed promise", asy
   expect(f.bridge.close).toHaveBeenCalledOnce();
 });
 
+test("draining keeps admitted callbacks and certificate work under their run-owned signals", async () => {
+  const f = fixture();
+  const remote = deployment();
+  const certificate = { certificatePEM: "chain", privateKeyPEM: "private" };
+  const handler = vi.fn(() => new Response("admitted"));
+  const published = await remote.publish("app", handler, { certificate: () => certificate });
+  const started = f.publications[0];
+  if (started?.host.certificate === undefined) throw new Error("missing publisher fixture");
+  const entered = deferred();
+  const finish = deferred();
+  started.raw.close.mockImplementation(async () => {
+    entered.resolve();
+    await finish.promise;
+    started.closed.resolve();
+  });
+  const stopping = published.close();
+  try {
+    await entered.promise;
+    expect(started.host.signal?.aborted).toBe(true);
+    // the real go owner fenced admission before invoking this callback.
+    // publication cancellation is not this already-admitted request's lifetime.
+    const response = await started.host.fetch(new Request("https://app.example.test/"));
+    expect(await response.text()).toBe("admitted");
+    expect(handler).toHaveBeenCalledOnce();
+    const operation = new AbortController();
+    expect(await started.host.certificate(operation.signal)).toEqual(certificate);
+    operation.abort();
+    await expect(started.host.certificate(operation.signal)).rejects.toMatchObject({
+      name: "AbortError",
+    });
+  } finally {
+    finish.resolve();
+    await stopping;
+    await remote.close();
+  }
+  await expect(started.host.fetch(new Request("https://app.example.test/"))).rejects.toMatchObject({
+    name: "AbortError",
+  });
+  expect(handler).toHaveBeenCalledOnce();
+});
+
 test("closing one publishing deployment never stops a sibling Go runtime", async () => {
   const a = fixture();
   const first = deployment();

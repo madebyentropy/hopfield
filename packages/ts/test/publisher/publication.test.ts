@@ -39,6 +39,70 @@ function snapshot(service: string, target: string, registration = id, routable =
   };
 }
 
+test("owned Fetch keeps its target open for visitors admitted before native drain", async () => {
+  const draining = Promise.withResolvers<void>();
+  const drained = Promise.withResolvers<void>();
+  let service = "";
+  let target = "";
+  const publication = await publishFetch(
+    () => new Response("accepted"),
+    {},
+    {
+      start: async (_directory, _binary, selection) => {
+        service = selection?.invocationID ?? "";
+        return {
+          version: 1,
+          url: "http://127.0.0.1:12345",
+          capability: "b".repeat(64),
+          owner_id: "a".repeat(32),
+          scope: "invocation",
+          invocation_id: invocationIDSchema.parse(service),
+        };
+      },
+      request: async (_endpoint, operation, value) => {
+        if (operation === "publications/register") {
+          const body = invocationSchema.parse(value);
+          target = body.target;
+          return { version: 1, registration_id: id, owner: body.owner, target };
+        }
+        if (operation === "status") return snapshot(service, target);
+        if (operation === "unregister") {
+          draining.resolve();
+          await drained.promise;
+        }
+        return undefined;
+      },
+      pause: async (_milliseconds, signal) =>
+        new Promise<void>((resolve) => {
+          signal?.addEventListener("abort", () => resolve(), { once: true });
+        }),
+    },
+  );
+  const stopping = publication.close();
+  void stopping.catch(() => {});
+  try {
+    await draining.promise;
+    // native admission is already fenced, but an accepted visitor may only
+    // now dial its application target. the SDK must not close it first.
+    const response = await new Promise<string>((resolve, reject) => {
+      const request = httpRequest(target, { headers: { Host: "app.example.test" } }, (response) => {
+        let body = "";
+        response.on("data", (chunk: Buffer) => {
+          body += chunk.toString();
+        });
+        response.on("error", reject);
+        response.on("end", () => resolve(body));
+      });
+      request.on("error", reject);
+      request.end();
+    });
+    expect(response).toBe("accepted");
+  } finally {
+    drained.resolve();
+    await stopping;
+  }
+});
+
 test("status fences scope, registration, target, and publish run without public GET probes", () => {
   const value = snapshot("invocation", "http://127.0.0.1:1234");
   expect(parseStatus(value, "invocation", id, "http://127.0.0.1:1234")?.routable).toBe(true);

@@ -670,10 +670,23 @@ async function closeOwnedPublication(
   cleanup: () => Promise<void>,
   budget: PublicationShutdown,
 ): Promise<void> {
-  // detach native monitoring before stopping the owned listener. both phases
-  // start now and share the same deadline; arbitrary Fetch handlers are not joined.
+  // accepted visitors may still be dialing the owned listener. keep it open
+  // until native drain joins, or force I/O at the original shutdown deadline.
   const native = cleanup();
-  const results = await Promise.allSettled([native, closeServer(server, budget.signal)]);
+  const listener = (async () => {
+    const drained = Promise.withResolvers<void>();
+    const stop = () => drained.resolve();
+    budget.signal.addEventListener("abort", stop, { once: true });
+    void native.then(stop, stop);
+    if (budget.signal.aborted) stop();
+    try {
+      await drained.promise;
+      await closeServer(server, budget.signal);
+    } finally {
+      budget.signal.removeEventListener("abort", stop);
+    }
+  })();
+  const results = await Promise.allSettled([native, listener]);
   const { joinFetchServer } = await import("./fetch.js");
   await joinFetchServer(server);
   const failures = results.flatMap((result) =>

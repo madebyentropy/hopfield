@@ -392,7 +392,38 @@ async function workerdSmoke(configuration: PublisherFixture) {
         after.orders === before.orders,
       "restart did not reuse its persisted service certificate",
     );
-    await worker.call("/stop");
+    const drain = fixtureCall(configuration, "/drain", restored.url, apiFetch);
+    void drain.catch(() => {});
+    let stopping: Promise<unknown> | undefined;
+    try {
+      const deadline = AbortSignal.timeout(5_000);
+      while (
+        !z
+          .object({ streaming: z.boolean() })
+          .parse(await (await worker.request("/stream-state")).json()).streaming
+      )
+        deadline.throwIfAborted();
+      let joined = false;
+      stopping = worker.call("/stop").then(() => {
+        joined = true;
+      });
+      void stopping.catch(() => {});
+      let unavailable;
+      do {
+        deadline.throwIfAborted();
+        unavailable = await fixtureCall(configuration, "/unavailable", restored.url, apiFetch);
+      } while (unavailable.status === 200);
+      check(!joined, "durable stop returned before its accepted public response completed");
+      await worker.request("/release-stream");
+      check(
+        (await drain).body === "first\nlast\n",
+        "durable stop truncated its accepted public response",
+      );
+      await stopping;
+    } finally {
+      await worker.request("/release-stream");
+      await Promise.allSettled([drain, stopping]);
+    }
     const stopped = await fixtureCall(configuration, "/state", restored.url, apiFetch);
     check(
       stopped.active_runs === 0 && !stopped.deleted,
@@ -454,6 +485,7 @@ async function workerdSmoke(configuration: PublisherFixture) {
       identityReused: true,
       certificateReused: true,
       stopPersisted: true,
+      plannedDrain: true,
       connectorOnlyPublication: true,
       sdkManagedEnrollmentAndPublication: true,
     };

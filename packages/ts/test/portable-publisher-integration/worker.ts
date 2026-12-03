@@ -50,6 +50,7 @@ export class Publisher {
   readonly #url: string | undefined;
   readonly #exitKey: string;
   readonly #control: ControlObservation[] = [];
+  readonly #handler = publisherHandler(this.#runtime);
   #identityImports = 0;
 
   constructor(state: DurableObjectPublisherState, environment: Environment, service = "web") {
@@ -65,7 +66,7 @@ export class Publisher {
         this.#identityImports++;
         return new TextEncoder().encode(fixture.token);
       },
-      handler: () => publisherHandler(this.#runtime).handle,
+      handler: () => this.#handler.handle,
     });
   }
 
@@ -74,6 +75,12 @@ export class Publisher {
     try {
       await this.#owner.ready;
       const operation = new URL(request.url).pathname;
+      if (operation === "/stream-state")
+        return Response.json({ streaming: this.#handler.streaming });
+      if (operation === "/release-stream") {
+        this.#handler.releaseStream();
+        return new Response(null, { status: 204 });
+      }
       if (operation === "/start") {
         phase = "start";
         const publication = await this.#owner.start();

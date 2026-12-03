@@ -184,6 +184,7 @@ export async function publishPortable(options: {
   const lifetime = new AbortController();
   const signal = AbortSignal.any([options.signal, lifetime.signal]);
   const certificateSource = options.certificate;
+  let joined = false;
   if (signal.aborted) throw new DOMException("publication canceled", "AbortError");
   if (typeof options.bridge.publish !== "function") throw new TnlError("sdk.wasm_invalid");
   let raw: unknown;
@@ -195,14 +196,20 @@ export async function publishPortable(options: {
       ...(certificateSource === undefined
         ? {}
         : {
-            certificate: async (signal: AbortSignal) =>
-              resolveServiceCertificate(
-                certificateSource,
-                AbortSignal.any([signal, lifetime.signal, options.signal]),
-              ),
+            certificate: async (signal: AbortSignal) => {
+              if (joined) throw new DOMException("publication canceled", "AbortError");
+              // the run owns this operation's deadline, including any
+              // admitted work still draining after publication cancellation.
+              const material = await resolveServiceCertificate(certificateSource, signal);
+              if (joined) throw new DOMException("publication canceled", "AbortError");
+              return material;
+            },
           }),
       async fetch(request) {
-        if (signal.aborted) throw new DOMException("publication canceled", "AbortError");
+        // go fences admission. a request admitted before drain can reach its
+        // callback afterward; only its request authority or joined run stops it.
+        if (joined || (request instanceof Request && request.signal.aborted))
+          throw new DOMException("publication canceled", "AbortError");
         try {
           if (!(request instanceof Request)) throw new TnlError("sdk.wasm_invalid");
           const result = await options.handler(preserveRequestHeaders(request));
@@ -238,7 +245,6 @@ export async function publishPortable(options: {
     }
     throw invalid;
   }
-  let joined = false;
   let stopped = false;
   let closing: Promise<void> | undefined;
   const completion = Promise.resolve(raw.closed).then(
@@ -260,8 +266,8 @@ export async function publishPortable(options: {
   let publisherURL: `https://${string}` | undefined;
   function close(): Promise<void> {
     signal.removeEventListener("abort", aborted);
-    // fence the application callback before asking go to stop. a saved host
-    // function cannot start another handler after this publication is closed.
+    // request bounded drain from go. its request contexts retain authority for
+    // already admitted handlers; completion fences any late host invocation.
     lifetime.abort();
     if (closing !== undefined) return closing;
     closing = (async () => {
