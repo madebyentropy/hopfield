@@ -755,7 +755,10 @@ func TestInstalledRealPublisherPreservesIndependentCloseFailure(t *testing.T) {
 			}
 		}
 	}()
-	restoredPublisherStatusUntil(t, statuses, func(e restoredPublisherStatus) bool { return e.status.State == JobReady })
+	ready := restoredPublisherReadyStatus(t, statuses)
+	if ready.status.State != JobReady {
+		t.Fatal("publisher did not become ready before cancellation", ready)
+	}
 	cancel()
 	select {
 	case err := <-done:
