@@ -123,6 +123,7 @@ func (a *ProjectRuntime) ServiceConfiguration(ctx context.Context, service publi
 		framework = ""
 	}
 	base := publisherservice.RunConfig{Telemetry: a.Telemetry, Framework: framework, Control: native, State: profile, Access: native.Access,
+		Discovery:           &auth.Discovery,
 		PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
 		ServiceID: saved.Id, Target: plan.Target, Metadata: publisheridentity.ServiceMetadata(saved), InspectionMode: policy.Mode,
 		ProjectRoot: project.Root, ProjectService: service.Name, PreferredRegions: slices.Clone(project.Config.PreferredRegions)}

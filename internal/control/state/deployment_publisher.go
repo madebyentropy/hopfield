@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,11 +58,12 @@ type DeploymentPublisherVerification struct {
 	DeploymentNames []string                    `json:"deployment_names"`
 }
 type DeploymentPublisherServiceAssignment struct {
-	Service       string                      `json:"service"`
-	ServiceID     string                      `json:"service_id"`
-	GrantID       string                      `json:"grant_id"`
-	TrustRevision int64                       `json:"trust_revision,string"`
-	Configuration ProjectServiceConfiguration `json:"configuration"`
+	PreferredRegions []string                    `json:"preferred_regions,omitempty"`
+	Service          string                      `json:"service"`
+	ServiceID        string                      `json:"service_id"`
+	GrantID          string                      `json:"grant_id"`
+	TrustRevision    int64                       `json:"trust_revision,string"`
+	Configuration    ProjectServiceConfiguration `json:"configuration"`
 }
 type DeploymentPublisherAssignments struct {
 	Member                DeploymentPublisherIdentity            `json:"member"`
@@ -408,7 +410,7 @@ func (d *Database) deploymentPublisherAssignments(ctx context.Context, token str
 		}
 		// validated endpoint changes do not replace the serving worker.
 		configuration = appliedPublicationConfiguration(configuration)
-		a := DeploymentPublisherServiceAssignment{Service: s.Service, ServiceID: s.ServiceID.String, GrantID: grant, Configuration: configuration}
+		a := DeploymentPublisherServiceAssignment{Service: s.Service, ServiceID: s.ServiceID.String, GrantID: grant, Configuration: configuration, PreferredRegions: slices.Clone(c.Settings.PreferredRegions)}
 		if err = tx.QueryRow(ctx, `SELECT s.trust_revision,LEAST($4::timestamptz,p.expires_at)
 			FROM control.services s CROSS JOIN control.publisher_service_permission($2,$3,$1,$5) p
 			WHERE s.id=$1`, a.ServiceID, m.PublisherIdentityID, grant, until, clock.current()).Scan(&a.TrustRevision, &until); err != nil {

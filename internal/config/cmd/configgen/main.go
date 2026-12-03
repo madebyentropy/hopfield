@@ -19,6 +19,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming"
 	ingresspool "github.com/madebyentropy/tnl/internal/naming/ingresspool"
 	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 func main() {
@@ -164,6 +165,11 @@ func schemaForType(valueType reflect.Type) *jsonschema.Schema {
 		properties := jsonschema.NewProperties()
 		properties.Set("description", &jsonschema.Schema{Type: "string", MaxLength: integerPointer(1024)})
 		properties.Set("domain", &jsonschema.Schema{Type: "string", MinLength: integerPointer(1), MaxLength: integerPointer(253)})
+		properties.Set("preferred_regions", &jsonschema.Schema{
+			Type: "array", MaxItems: integerPointer(region.MaxPreferences), UniqueItems: true,
+			Items:       &jsonschema.Schema{Type: "string"},
+			Description: "Explicit relay region ordering for this saved deployment; overrides automatic publisher measurements.",
+		})
 		properties.Set("public", jsonschema.FalseSchema)
 		properties.Set("targets", schemaForType(reflect.TypeOf(map[string]config.DeploymentBinding{})))
 		// preserve rejection through TypeScript's structural assignment of inferred objects.

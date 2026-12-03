@@ -183,6 +183,7 @@ type Querier interface {
 	GetDNSAuthorityLocalScope(ctx context.Context, authorityReference pgtype.Text) ([]GetDNSAuthorityLocalScopeRow, error)
 	GetDNSChallengeChange(ctx context.Context, arg GetDNSChallengeChangeParams) (GetDNSChallengeChangeRow, error)
 	GetDNSChallengeSubject(ctx context.Context, arg GetDNSChallengeSubjectParams) (GetDNSChallengeSubjectRow, error)
+	GetDeploymentForService(ctx context.Context, serviceID pgtype.Text) (ControlDeployment, error)
 	GetDeploymentManagementGrant(ctx context.Context, grantID string) (ControlDeploymentManagementGrant, error)
 	GetDeploymentPublisherStatus(ctx context.Context, arg GetDeploymentPublisherStatusParams) (GetDeploymentPublisherStatusRow, error)
 	GetDeploymentServiceConfiguration(ctx context.Context, serviceID pgtype.Text) (GetDeploymentServiceConfigurationRow, error)

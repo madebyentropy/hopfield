@@ -964,6 +964,12 @@ export interface TnlConfig {
               | undefined;
           };
           aws?: never;
+          /**
+           * Explicit relay region ordering for this saved deployment; overrides automatic publisher measurements.
+           *
+           * @maxItems 512
+           */
+          preferredRegions?: string[];
         }
       | undefined;
   };
@@ -1523,20 +1529,11 @@ export interface TnlConfig {
       | undefined;
   };
   /**
-   * Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction.
+   * Ordered relay provider:region preferences for local project publications, including SDK previews. Explicit preferences override automatic latency measurements. Nearby capacity is a fallback, not a provider restriction.
    *
-   * @maxItems 8
+   * @maxItems 512
    */
-  preferredRegions?:
-    | []
-    | [string]
-    | [string, string]
-    | [string, string, string]
-    | [string, string, string, string]
-    | [string, string, string, string, string]
-    | [string, string, string, string, string, string]
-    | [string, string, string, string, string, string, string]
-    | [string, string, string, string, string, string, string, string];
+  preferredRegions?: string[];
 }
 export interface Inspection {
   mode?: "none" | "summary";

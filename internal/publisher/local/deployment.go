@@ -88,7 +88,7 @@ func (a *appRuntime) prepareDeploymentInvocation(ctx context.Context, r publishe
 		}
 		result.config = publisherservice.RunConfig{Control: native, Access: native.Access, State: result.profile,
 			PublisherIdentityID: native.PublisherIdentityID(), PublisherGrantID: native.PublisherGrantID(), PublisherKeyID: native.PublisherKeyID(),
-			ServiceID: service.Id, Target: target.Host, Metadata: publisheridentity.ServiceMetadata(*service), BrowserLoginAvailable: &browserLoginAvailable}
+			ServiceID: service.Id, Target: target.Host, Metadata: publisheridentity.ServiceMetadata(*service), BrowserLoginAvailable: &browserLoginAvailable, Discovery: &discovery}
 		// named publication borrows a retained service; it never owns deletion.
 		result.cleanup = invocationCleanup(nil, result.expiresAt, options.ShutdownDeadline)
 		return result, nil
@@ -106,6 +106,7 @@ func (a *appRuntime) prepareDeploymentInvocation(ctx context.Context, r publishe
 	if err == nil {
 		result.native, result.service, result.config = prepared.Publisher(), prepared.Service, prepared.Config
 		result.config.BrowserLoginAvailable = &browserLoginAvailable
+		result.config.Discovery = &discovery
 	}
 	return result, err
 }

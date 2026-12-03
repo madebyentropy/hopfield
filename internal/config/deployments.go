@@ -16,7 +16,7 @@ type Project struct {
 	Name             *string                       `json:"name,omitempty" yaml:"name,omitempty"`
 	Server           *string                       `json:"server,omitempty" yaml:"server,omitempty"`
 	Team             *string                       `json:"team,omitempty" yaml:"team,omitempty"`
-	PreferredRegions []string                      `json:"preferred_regions,omitempty" yaml:"preferred_regions,omitempty" jsonschema:"maxItems=8,uniqueItems=true" jsonschema_description:"Ordered relay provider:region preferences for local project publications, including SDK previews. Nearby capacity is a fallback, not a provider restriction."`
+	PreferredRegions []string                      `json:"preferred_regions,omitempty" yaml:"preferred_regions,omitempty" jsonschema:"maxItems=512,uniqueItems=true" jsonschema_description:"Ordered relay provider:region preferences for local project publications, including SDK previews. Explicit preferences override automatic latency measurements. Nearby capacity is a fallback, not a provider restriction."`
 	Naming           string                        `json:"naming,omitempty" yaml:"naming,omitempty" jsonschema:"enum=opaque" jsonschema_description:"Use opaque hosted addresses for new public HTTP development services."`
 	Feedback         *bool                         `json:"feedback,omitempty" yaml:"feedback,omitempty"`
 	OAuth            bool                          `json:"oauth,omitempty" yaml:"oauth,omitempty"`
@@ -33,9 +33,10 @@ type ServiceDeclaration struct {
 }
 
 type Deployment struct {
-	Description *string                      `json:"description,omitempty" yaml:"description,omitempty"`
-	Domain      *string                      `json:"domain,omitempty" yaml:"domain,omitempty"`
-	Targets     map[string]DeploymentBinding `json:"targets,omitempty" yaml:"targets,omitempty"`
+	PreferredRegions []string                     `json:"preferred_regions,omitempty" yaml:"preferred_regions,omitempty" jsonschema:"maxItems=512,uniqueItems=true" jsonschema_description:"Explicit relay region ordering for this saved deployment; overrides automatic publisher measurements."`
+	Description      *string                      `json:"description,omitempty" yaml:"description,omitempty"`
+	Domain           *string                      `json:"domain,omitempty" yaml:"domain,omitempty"`
+	Targets          map[string]DeploymentBinding `json:"targets,omitempty" yaml:"targets,omitempty"`
 }
 
 // DeploymentBinding reuses the target mechanics without repeating a protocol.
@@ -130,7 +131,11 @@ func resolveProjectDeployment(project Project, name string) (TNL, error) {
 	deployment := project.Deployments[name]
 	resolved := TNL{Name: project.Name, Server: project.Server, Team: project.Team, Services: Services{}, Deployment: name, Workloads: map[string]Workload{}}
 	if name == "local" {
-		preferences, err := region.Preferences(project.PreferredRegions)
+		selected := project.PreferredRegions
+		if len(deployment.PreferredRegions) != 0 {
+			selected = deployment.PreferredRegions
+		}
+		preferences, err := region.Preferences(selected)
 		if err != nil {
 			return TNL{}, fmt.Errorf("preferred_regions: %w", err)
 		}
@@ -142,7 +147,12 @@ func resolveProjectDeployment(project Project, name string) (TNL, error) {
 		resolved.Naming = project.Naming
 		resolved.Webhooks, resolved.Aliases = project.Webhooks, project.Aliases
 	} else {
-		resolved.DeploymentSettings = DeploymentSettings{Description: deployment.Description, Domain: deployment.Domain}
+		preferences, err := region.Preferences(deployment.PreferredRegions)
+		if err != nil {
+			return TNL{}, fmt.Errorf("deployments.%s.preferred_regions: %w", name, err)
+		}
+		resolved.DeploymentSettings = DeploymentSettings{Description: deployment.Description, Domain: deployment.Domain, PreferredRegions: preferences}
+		resolved.PreferredRegions = slices.Clone(preferences)
 	}
 	for service, binding := range deployment.Targets {
 		declaration, found := project.Services[service]

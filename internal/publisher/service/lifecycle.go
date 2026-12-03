@@ -67,8 +67,11 @@ type RunConfig struct {
 	// framework is optional; unknown generated enum values are omitted.
 	Framework        telemetryv1.PublicationReadyFramework
 	PreferredRegions []string
-	Control          RunControl
-	State            LocalState
+	// discovery captures a successful observation made by the composing owner.
+	// automatic placement reuses it rather than issuing another control request.
+	Discovery *controlv1.ControlDiscovery
+	Control   RunControl
+	State     LocalState
 	// certificate storage is explicit for host publishers. when supplied, no
 	// certificate operation consults State or opens a native private directory.
 	CertificateStore CertificateStore
@@ -337,6 +340,18 @@ func Publish(ctx context.Context, config RunConfig) (result error) {
 		return err
 	}
 	declaration := controlv1.ServiceRunDeclaration{Protocol: config.Metadata.Protocol, TargetTls: config.Metadata.TargetTls, TrustRevision: approved.TrustRevision}
+	if len(config.PreferredRegions) == 0 {
+		config.PreferredRegions, err = measuredPublicationRegions(ctx, &config, connectOptions)
+		if err != nil {
+			return err
+		}
+		if ctx.Err() != nil {
+			return context.Cause(ctx)
+		}
+	}
+	if config.Discovery != nil && config.BrowserLoginAvailable == nil {
+		config.BrowserLoginAvailable = new(config.Discovery.BrowserLoginAvailable != nil && *config.Discovery.BrowserLoginAvailable)
+	}
 	if len(config.PreferredRegions) != 0 {
 		declaration.PreferredRegions = &config.PreferredRegions
 	}

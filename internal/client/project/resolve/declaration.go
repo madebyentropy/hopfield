@@ -27,6 +27,10 @@ func Declaration(ctx context.Context, project clientproject.Project, current tea
 	if deployment != "local" {
 		settings := project.Config.DeploymentSettings
 		entry := controlv1.DeploymentSettings{Description: settings.Description}
+		if len(settings.PreferredRegions) != 0 {
+			preferences := slices.Clone(settings.PreferredRegions)
+			entry.PreferredRegions = &preferences
+		}
 		if settings.Domain != nil {
 			domain, err := current.ReadyDomain(*settings.Domain)
 			if err != nil {

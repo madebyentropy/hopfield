@@ -145,6 +145,22 @@ func (d *Database) prepareServiceRun(ctx context.Context, serviceID string, p Pu
 	service, err := q.SelectServiceForPublisher(ctx, controlstatedb.SelectServiceForPublisherParams{
 		ServiceID: serviceID, PublisherIdentityID: p.ID, PublisherGrantID: p.GrantID, Now: timestamptz(clock.current()),
 	})
+	if err == nil {
+		// saved deployment preferences are operator intent, not a publisher's
+		// measured hint. read them only after authorizing this exact service.
+		deployment, lookupErr := q.GetDeploymentForService(ctx, text(serviceID))
+		if lookupErr == nil {
+			snapshot, openErr := d.openDeploymentConfiguration(deployment)
+			if openErr != nil {
+				return result, openErr
+			}
+			if len(snapshot.Settings.PreferredRegions) != 0 {
+				preferred = slices.Clone(snapshot.Settings.PreferredRegions)
+			}
+		} else if !errors.Is(lookupErr, pgx.ErrNoRows) {
+			return result, lookupErr
+		}
+	}
 	if errors.Is(err, pgx.ErrNoRows) {
 		return result, ErrServiceAccess
 	}

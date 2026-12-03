@@ -5,8 +5,30 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 )
+
+func TestDeploymentRegionsRemainSeparateFromLocalDefaults(t *testing.T) {
+	project := deploymentProjectFixture()
+	project.PreferredRegions = []string{"aws:us-west-1"}
+	production := project.Deployments["production"]
+	production.PreferredRegions = []string{"aws:us-east-1"}
+	project.Deployments["production"] = production
+	local, err := ResolveDeployment(project, "local")
+	if err != nil || !slices.Equal(local.PreferredRegions, project.PreferredRegions) {
+		t.Fatal("local preferences changed", local.PreferredRegions, err)
+	}
+	saved, err := ResolveDeployment(project, "production")
+	if err != nil || !slices.Equal(saved.PreferredRegions, production.PreferredRegions) ||
+		!slices.Equal(saved.DeploymentSettings.PreferredRegions, production.PreferredRegions) {
+		t.Fatal("saved deployment lost its explicit preferences", saved.PreferredRegions, err)
+	}
+	saved.PreferredRegions[0] = "changed"
+	if production.PreferredRegions[0] != "aws:us-east-1" {
+		t.Fatal("deployment selection mutated source preferences")
+	}
+}
 
 func TestProjectConfigurationAcceptsLargeCollections(t *testing.T) {
 	project := Project{

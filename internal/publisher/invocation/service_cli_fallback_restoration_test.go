@@ -46,6 +46,9 @@ type cliFallbackObservationControl struct {
 }
 
 func (*cliFallbackObservationControl) ControlURL() string { return "https://control.example.test" }
+func (*cliFallbackObservationControl) Discovery(context.Context) (controlv1.ControlDiscovery, error) {
+	return controlv1.ControlDiscovery{}, nil
+}
 func (c *cliFallbackObservationControl) GetPublisherService(context.Context, string, string) (controlv1.Service, error) {
 	return c.saved, nil
 }

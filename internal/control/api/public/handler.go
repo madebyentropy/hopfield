@@ -7,6 +7,8 @@ import (
 	"errors"
 	"net"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	clientauthority "github.com/madebyentropy/tnl/internal/client/authority"
@@ -47,6 +49,7 @@ type Config struct {
 	WebhookCatalog                    *webhooks.Catalog
 	DNSAutomation                     bool
 	GuestDemoEnabled                  bool
+	RegionalRelays                    map[string]string
 	Metrics                           *observability.Metrics
 	PublisherWatch                    *PublisherWatch
 	Route53CredentialsReadiness       func(context.Context) error
@@ -281,6 +284,17 @@ func controlDiscovery(cfg Config) controlv1.ControlDiscovery {
 		GuestDemo:                         cfg.GuestDemoEnabled,
 		BrowserLoginAvailable:             new(cfg.OIDCClientID != ""),
 		Authentication:                    controlv1.AuthenticationFacts{Methods: []controlv1.AuthenticationFactsMethods{}},
+	}
+	if len(cfg.RegionalRelays) != 0 {
+		relays := make([]controlv1.RegionalRelay, 0, len(cfg.RegionalRelays))
+		for id, address := range cfg.RegionalRelays {
+			host, _, _ := net.SplitHostPort(address)
+			relays = append(relays, controlv1.RegionalRelay{Region: id, RelayAddress: address, TlsServerName: host})
+		}
+		slices.SortFunc(relays, func(a, b controlv1.RegionalRelay) int {
+			return strings.Compare(a.Region, b.Region)
+		})
+		result.RegionalRelays = &relays
 	}
 	if cfg.OIDCIssuer != "" {
 		result.Authentication.Methods = append(result.Authentication.Methods, controlv1.Oidc)

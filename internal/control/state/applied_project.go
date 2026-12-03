@@ -21,6 +21,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability/serviceaudit"
 	"github.com/madebyentropy/tnl/internal/policy/trafficlimits"
+	"github.com/madebyentropy/tnl/internal/region"
 )
 
 var (
@@ -31,8 +32,9 @@ var (
 )
 
 type DeploymentSettings struct {
-	Description string `json:"description,omitempty"`
-	DomainID    string `json:"domain_id,omitempty"`
+	PreferredRegions []string `json:"preferred_regions,omitempty"`
+	Description      string   `json:"description,omitempty"`
+	DomainID         string   `json:"domain_id,omitempty"`
 }
 type ProjectHTTPApplicationLimits struct {
 	Total       *int                    `json:"total,omitempty"`
@@ -157,6 +159,15 @@ func NormalizeProjectConfiguration(input ProjectConfiguration) (ProjectConfigura
 		c.Services = map[string]ProjectServiceConfiguration{}
 	}
 	if c.Settings != nil {
+		preferences, err := region.Preferences(c.Settings.PreferredRegions)
+		if err != nil {
+			return c, "", ErrProjectConfigurationInvalid
+		}
+		if len(preferences) != 0 {
+			c.Settings.PreferredRegions = preferences
+		} else {
+			c.Settings.PreferredRegions = nil
+		}
 		if len(c.Settings.Description) > 1024 || strings.ContainsAny(c.Settings.Description, "\x00\r") {
 			return c, "", ErrProjectConfigurationInvalid
 		}
@@ -488,7 +499,7 @@ func (d *Database) applyProjectConfigurationAttempt(ctx context.Context, r Apply
 		if err = d.ensureDeploymentNamespace(ctx, tx, r, id, name, *c.Settings, name); err != nil {
 			return result, err
 		}
-		if old.Settings == nil || *old.Settings != *c.Settings {
+		if old.Settings == nil || !reflect.DeepEqual(*old.Settings, *c.Settings) {
 			changedDeployments[id] = true
 		}
 	}

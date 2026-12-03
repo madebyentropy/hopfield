@@ -216,7 +216,11 @@ reconcile:
 					if service.Service == "" || service.ServiceId == "" || service.GrantId == "" || definitions[service.Service] != "" {
 						return ErrAssignment
 					}
-					data, err := json.Marshal(service)
+					// placement preferences affect the next run, not the lifetime
+					// of a worker with established publisher connections.
+					definition := service
+					definition.PreferredRegions = nil
+					data, err := json.Marshal(definition)
 					if err != nil {
 						return err
 					}

@@ -226,6 +226,58 @@ func TestSelectorRenameDoesNotRestartPublication(t *testing.T) {
 	}
 }
 
+func TestRegionPreferenceChangeDoesNotRestartPublication(t *testing.T) {
+	control, key := deploymentFixture(t)
+	member := control.assignment.Member
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	events := make(chan string, 4)
+	done := make(chan error, 1)
+	go func() {
+		done <- (Runtime{Control: control, Member: member, Private: key, PollInterval: time.Millisecond,
+			Publish: func(ctx context.Context, _ controlv1.DeploymentPublisherServiceAssignment, health func(bool), _ func() time.Time) error {
+				events <- "start"
+				health(true)
+				<-ctx.Done()
+				events <- "stop"
+				return ctx.Err()
+			},
+		}).Serve(ctx)
+	}()
+	defer func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	}()
+	if receive(t, events) != "start" {
+		t.Fatal("missing publication")
+	}
+	control.mu.Lock()
+	control.assignment.Services = append([]controlv1.DeploymentPublisherServiceAssignment(nil), control.assignment.Services...)
+	control.assignment.Services[0].PreferredRegions = new([]string{"aws:us-west-1"})
+	control.assignment.Revision++
+	control.assignment.ConfigurationHash = strings.Repeat("b", 64)
+	control.mu.Unlock()
+	deadline := time.NewTimer(3 * time.Second)
+	defer deadline.Stop()
+	for {
+		select {
+		case ack := <-control.acks:
+			if ack.Revision == 2 && ack.Healthy {
+				select {
+				case event := <-events:
+					t.Fatal("placement preference restarted publication", event)
+				default:
+					return
+				}
+			}
+		case <-deadline.C:
+			t.Fatal("new preferences not acknowledged")
+		}
+	}
+}
+
 func TestRevokedServiceGrantRefreshesAssignmentsWithoutLosingDeployment(t *testing.T) {
 	control, key := deploymentFixture(t)
 	member := control.assignment.Member

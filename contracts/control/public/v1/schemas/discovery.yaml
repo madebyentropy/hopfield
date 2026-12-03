@@ -114,6 +114,25 @@ schemas:
         pattern: "^https://"
       authentication:
         $ref: "../openapi.yaml#/components/schemas/AuthenticationFacts"
+      regional_relays:
+        type: array
+        maxItems: 512
+        description: Deployed regional relay entry endpoints for bounded publisher latency probes. These are placement hints, not connection assignments.
+        items:
+          $ref: "../openapi.yaml#/components/schemas/RegionalRelay"
+  RegionalRelay:
+    type: object
+    additionalProperties: false
+    required: [region, relay_address, tls_server_name]
+    properties:
+      region:
+        $ref: "./common.yaml#/schemas/RegionID"
+      relay_address:
+        type: string
+        minLength: 1
+        maxLength: 256
+      tls_server_name:
+        $ref: "../openapi.yaml#/components/schemas/CanonicalHostname"
   AuthenticationFacts:
     type: object
     additionalProperties: false

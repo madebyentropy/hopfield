@@ -179,15 +179,16 @@ type Config struct {
 	PendingSourceRate                int           `name:"pending-source-rate" env:"TNLD_PENDING_SOURCE_RATE" default:"2000" help:"Pending visitor attempts per source per second."`
 	PendingSourceBurst               int           `name:"pending-source-burst" env:"TNLD_PENDING_SOURCE_BURST" default:"4000" help:"Pending visitor attempt burst per source."`
 
-	IngressID             string         `name:"ingress-id" env:"TNLD_INGRESS_ID" help:"Stable ingress process identity."`
-	Region                region.ID      `name:"region" env:"TNLD_REGION" default:"local" help:"Provider-qualified region, such as fly:sjc or aws:us-west-2; local makes no geographic claim."`
-	IngressPoolID         ingresspool.ID `name:"ingress-pool-id" env:"TNLD_INGRESS_POOL_ID" default:"ingress-a" help:"Ingress pool served by this ingress process."`
-	ServicePortRanges     []string       `name:"service-port-ranges" env:"TNLD_SERVICE_PORT_RANGES" help:"Primary pool allocation ranges on control (default: 20000-20015). Ingress learns them from control; an explicit ingress value asserts equality."`
-	RelayServiceID        string         `name:"relay-service-id" env:"TNLD_RELAY_SERVICE_ID" help:"Stable relay service identity for this relay process."`
-	RelayID               string         `name:"relay-id" env:"TNLD_RELAY_ID" help:"Stable relay process identity."`
-	RelayAddress          string         `name:"relay-address" env:"TNLD_RELAY_ADDRESS" help:"Relay address advertised by this relay service."`
-	RelayConnectorAddress string         `name:"relay-connector-address" env:"TNLD_RELAY_CONNECTOR_ADDRESS" help:"Required exact process hostname and port for connector access."`
-	InternalRelayAddress  string         `name:"internal-relay-address" env:"TNLD_INTERNAL_RELAY_ADDRESS" help:"Internal hostname and port advertised by this relay process."`
+	IngressID             string            `name:"ingress-id" env:"TNLD_INGRESS_ID" help:"Stable ingress process identity."`
+	Region                region.ID         `name:"region" env:"TNLD_REGION" default:"local" help:"Provider-qualified region, such as fly:sjc or aws:us-west-2; local makes no geographic claim."`
+	RegionalRelays        map[string]string `name:"regional-relay" env:"TNLD_REGIONAL_RELAYS" help:"Deployed provider:region=hostname:port relay entry endpoints advertised for automatic publisher latency probes."`
+	IngressPoolID         ingresspool.ID    `name:"ingress-pool-id" env:"TNLD_INGRESS_POOL_ID" default:"ingress-a" help:"Ingress pool served by this ingress process."`
+	ServicePortRanges     []string          `name:"service-port-ranges" env:"TNLD_SERVICE_PORT_RANGES" help:"Primary pool allocation ranges on control (default: 20000-20015). Ingress learns them from control; an explicit ingress value asserts equality."`
+	RelayServiceID        string            `name:"relay-service-id" env:"TNLD_RELAY_SERVICE_ID" help:"Stable relay service identity for this relay process."`
+	RelayID               string            `name:"relay-id" env:"TNLD_RELAY_ID" help:"Stable relay process identity."`
+	RelayAddress          string            `name:"relay-address" env:"TNLD_RELAY_ADDRESS" help:"Relay address advertised by this relay service."`
+	RelayConnectorAddress string            `name:"relay-connector-address" env:"TNLD_RELAY_CONNECTOR_ADDRESS" help:"Required exact process hostname and port for connector access."`
+	InternalRelayAddress  string            `name:"internal-relay-address" env:"TNLD_INTERNAL_RELAY_ADDRESS" help:"Internal hostname and port advertised by this relay process."`
 
 	ClientHelloConnectionLimit       int           `name:"client-hello-connection-limit" env:"TNLD_CLIENT_HELLO_CONNECTION_LIMIT" default:"-1" help:"Maximum simultaneous public connection metadata and TLS ClientHello inspections (default: automatic)."`
 	StandaloneControlConnectionLimit int           `name:"standalone-control-connection-limit" env:"TNLD_STANDALONE_CONTROL_CONNECTION_LIMIT" default:"-1" help:"Maximum control connections handed off by standalone, held until close (default: automatic)."`
@@ -214,6 +215,17 @@ func (c Config) Validate() (retErr error) {
 			}
 		}
 	}()
+	if len(c.RegionalRelays) > region.MaxPreferences {
+		return errors.New("too many regional relay probe endpoints")
+	}
+	for id, address := range c.RegionalRelays {
+		if !region.ID(id).Valid() {
+			return errors.New("regional relay probe needs a canonical provider:region ID")
+		}
+		if err := validateRelayAddress(address); err != nil {
+			return err
+		}
+	}
 	if !c.Role.RunsControl() && !c.Role.RunsIngress() && !c.Role.RunsRelay() {
 		return failure.Wrap("validate server role", failure.InvalidRole, errors.New("role must be standalone, control, ingress, or relay"))
 	}

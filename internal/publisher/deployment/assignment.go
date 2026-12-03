@@ -5,6 +5,7 @@ package deployment
 import (
 	"context"
 	"crypto/ed25519"
+	"slices"
 	"time"
 
 	clientstate "github.com/madebyentropy/tnl/internal/client/state"
@@ -49,6 +50,7 @@ func (p AssignmentPublisher) Publish(ctx context.Context, assignment controlv1.D
 		return ErrAssignment
 	}
 	var browserLogin *bool
+	var discovery *controlv1.ControlDiscovery
 	if *assignment.Configuration.Protocol == controlv1.ServiceProtocolHTTP && assignment.Configuration.Public != nil && *assignment.Configuration.Public {
 		if p.ServerDiscovery == nil {
 			return ErrAssignment
@@ -58,6 +60,7 @@ func (p AssignmentPublisher) Publish(ctx context.Context, assignment controlv1.D
 			return err
 		}
 		browserLogin = new(server.BrowserLoginAvailable != nil && *server.BrowserLoginAvailable)
+		discovery = &server
 	}
 	identity := authorityv1.PublisherEnrollmentResult{ClientId: p.Member.PublisherIdentityId, KeyId: p.Member.KeyId, TeamId: p.Member.TeamId, GrantId: assignment.GrantId, Kind: authorityv1.Service, ServiceId: &assignment.ServiceId}
 	native, err := publisheridentity.NewNative(p.Control, p.Authority, identity, p.Private)
@@ -91,6 +94,10 @@ func (p AssignmentPublisher) Publish(ctx context.Context, assignment controlv1.D
 			health(status.Ready)
 		}
 	}}
+	run.Discovery = discovery
+	if assignment.PreferredRegions != nil {
+		run.PreferredRegions = slices.Clone(*assignment.PreferredRegions)
+	}
 	if assignment.Configuration.TargetDiscovery != nil {
 		// service carries approved protocol/trust revision, not a second
 		// selector. the exact authenticated assignment owns the cloud descriptor.
