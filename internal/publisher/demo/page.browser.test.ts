@@ -163,6 +163,7 @@ test("updates compact hop labels and clears unavailable observations", async () 
     });
     await page.goto("http://demo.test/");
     const path = page.locator("#network-diagram");
+    expect(await path.textContent()).toContain("your browser");
     await expect.poll(() => path.textContent()).toContain("aws:us-west-1");
     expect(await path.textContent()).not.toContain("<->");
     expect(await path.textContent()).not.toContain("publisher computer");
