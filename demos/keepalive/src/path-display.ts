@@ -20,10 +20,10 @@ export function pathDiagram(path?: PathObservation, edge?: string | null, name?:
   const timing = (v: number | null | undefined) => (v == null ? "unknown" : `${v.toFixed(1)} ms`);
   return [
     "you",
-    " | HTTPS",
+    " | https",
     " v",
     `edge (${edge == null ? "unknown" : `cloudflare:${edge.toLowerCase()}`})`,
-    " | HTTPS to a browser host",
+    " | https",
     " v",
     `ingress (${value(path?.ingressRegion)})`,
     ` | ${value(path?.ingressRelayTransport)} · RTT ${timing(path?.ingressRelayRTTMs)}`,

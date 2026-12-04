@@ -23,6 +23,10 @@ test("path observations report separate transports and unknown unavailable RTTs"
   expect(path.ingressRelayRTTMs).toBeNull();
   expect(path.publisherRTTMs).toBe(12.25);
   const diagram = pathDiagram(path, "SJC", "quiet-pine");
+  expect(diagram.split("\n").filter((line) => line.includes("https"))).toEqual([
+    " | https",
+    " | https",
+  ]);
   expect(diagram).toContain("edge (cloudflare:sjc)");
   expect(diagram).toContain("ingress (aws:us-east-1)");
   expect(diagram).toContain("relay (aws:us-west-1)");
