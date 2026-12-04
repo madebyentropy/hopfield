@@ -1,6 +1,10 @@
 package state
 
-import "reflect"
+import (
+	"reflect"
+
+	"github.com/madebyentropy/tnl/internal/config"
+)
 
 // only an explicit service binding can enable public endpoint access.
 func projectServicePublic(service ProjectServiceConfiguration) bool {
@@ -19,6 +23,8 @@ func appliedPublicationConfiguration(service ProjectServiceConfiguration) Projec
 
 // only changes to the serving definition replace existing publication authority.
 func sameAppliedPublication(previous, current ProjectServiceConfiguration) bool {
+	previous.RequirePostQuantum = new(config.VisitorPostQuantumRequired(previous.RequirePostQuantum))
+	current.RequirePostQuantum = new(config.VisitorPostQuantumRequired(current.RequirePostQuantum))
 	// changing the wildcard grant fences old publisher runs; endpoint-only
 	// edits leave the run's captured grant and certificate authority unchanged.
 	return previous.CertificateScope == current.CertificateScope &&

@@ -315,7 +315,8 @@ schemas:
         description: Authorize a managed wildcard for a public HTTP deployment binding. Must be a dedicated subtree of the selected custom domain, match publisher_alias_parent, and directly contain hostname. The deployment retains the scope until it is retired.
       require_post_quantum:
         type: boolean
-        description: Require hybrid post-quantum key agreement for visitor TLS, independently of target TLS.
+        default: true
+        description: Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
       traffic: { $ref: "../openapi.yaml#/components/schemas/TrafficSelection" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ProjectTargetTLS" }
       access: { $ref: "../openapi.yaml#/components/schemas/ProjectServiceAccess" }

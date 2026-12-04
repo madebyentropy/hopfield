@@ -75,7 +75,7 @@ func TestAppliedPublicationProjectionSeparatesEndpoints(t *testing.T) {
 			case "ephemeral":
 				next.Ephemeral = true
 			case "visitor tls":
-				next.RequirePostQuantum = new(true)
+				next.RequirePostQuantum = new(false)
 			case "certificate grant":
 				next.CertificateScope = "publishers.example.test"
 				if appliedPublicationConfiguration(next).CertificateScope != "" {
@@ -93,5 +93,10 @@ func TestAppliedPublicationProjectionSeparatesEndpoints(t *testing.T) {
 	}
 	if string(before) != string(after) {
 		t.Fatal("projection or comparison mutated the original declaration")
+	}
+	explicit := original
+	explicit.RequirePostQuantum = new(true)
+	if !sameAppliedPublication(original, explicit) || !sameAppliedPublication(explicit, original) {
+		t.Fatal("making the strict default explicit changed the serving definition")
 	}
 }

@@ -22,7 +22,7 @@ schemas:
         minLength: 1
         maxLength: 256
         description: Actual bound HTTP loopback listener origin with an explicit port. No credentials, path other than /, query, fragment, or remote host.
-      require_post_quantum: { type: boolean, default: false }
+      require_post_quantum: { type: boolean, default: true }
   EnrollGuestPublisherRequest:
     type: object
     additionalProperties: false

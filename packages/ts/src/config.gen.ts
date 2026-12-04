@@ -171,7 +171,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -308,7 +308,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -445,7 +445,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -582,7 +582,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -707,7 +707,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -832,7 +832,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }
@@ -957,7 +957,7 @@ export interface TnlConfig {
                    */
                   publisherAliasParent?: string;
                   /**
-                   * Require hybrid post-quantum key agreement for visitor TLS.
+                   * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
                 }

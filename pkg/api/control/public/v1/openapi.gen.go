@@ -3303,7 +3303,7 @@ type ProjectServiceConfiguration struct {
 	// PublisherAliasParent Give each publisher a stable HTTP hostname for this service beneath this authorized DNS parent. Empty disables aliases without changing target trust or stopping connector sessions.
 	PublisherAliasParent *string `json:"publisher_alias_parent,omitempty"`
 
-	// RequirePostQuantum Require hybrid post-quantum key agreement for visitor TLS, independently of target TLS.
+	// RequirePostQuantum Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
 	RequirePostQuantum *bool `json:"require_post_quantum,omitempty"`
 
 	// Target Saved service and remote deployment targets normalize to host:port with separate target_tls trust. Local project bindings use app for every protocol and keep listener and container selection local. Remote app descriptors defer HTTP listeners to their application owners. integration:oauth and integration:webhooks explicitly select a non-ephemeral, in-process HTTP handler and require explicit anonymous HTTP access; they are not app listeners or separate resources. Control does not discover local targets.
