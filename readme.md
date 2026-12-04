@@ -4,7 +4,7 @@
 <p align="center">
   tunnels for local apps and private services.
   <br/>
-  by <a href="https://github.com/0xcadams">@0xcadams</a>
+  made by <a href="https://madebyentropy.com">entropy</a>
   <br/><br/>
   <i>hosted <code>tnl</code> is in private beta. email <a href="mailto:chase@tnl.dev?subject=tnl.dev%20beta%20access&amp;body=I'd%20like%20to%20try%20https%3A%2F%2Ftnl.dev.%20My%20email%20is%3A">chase@tnl.dev</a> for access,
   or feel free to <a href="https://tnl.dev/docs/self-hosting">self-host</a>.</i>
