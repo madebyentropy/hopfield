@@ -1,5 +1,8 @@
 :host {
   all: initial;
+  position: relative;
+  z-index: 2147483647;
+  isolation: isolate;
   color-scheme: inherit;
   --paper: light-dark(#ffffff, #161b22);
   --ink: light-dark(#242b32, #f0f6fc);

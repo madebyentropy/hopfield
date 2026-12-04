@@ -69,9 +69,18 @@ func ValidateLabel(value string) error {
 func New(options Options) *Server {
 	label := options.Label
 	if label == "" {
-		label = "your computer"
+		label = machineLabel(os.Hostname)
 	}
 	return &Server{inline: true, state: State{PublisherLabel: label}}
+}
+
+func machineLabel(hostname func() (string, error)) string {
+	name, err := hostname()
+	if err != nil || name == "" || ValidateLabel(name) != nil {
+		// portable runtimes may not expose a machine hostname.
+		return "your computer"
+	}
+	return name
 }
 
 func (d *Server) SetConnections(ready [2]bool, observed, validUntil time.Time) {

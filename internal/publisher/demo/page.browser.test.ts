@@ -76,6 +76,15 @@ test.each([320, 390, 1440])(
       expect(
         await page.locator("header svg").evaluate((node) => node.getBoundingClientRect().width),
       ).toBe(16);
+      const headerCenters = await page.locator("header").evaluate((header) =>
+        ["h1", "a span", "a svg"].map((selector) => {
+          const node = header.querySelector(selector);
+          if (!node) throw new Error(`missing header element: ${selector}`);
+          const bounds = node.getBoundingClientRect();
+          return bounds.top + bounds.height / 2;
+        }),
+      );
+      expect(Math.max(...headerCenters) - Math.min(...headerCenters)).toBeLessThan(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
@@ -138,7 +147,7 @@ test("updates compact hop labels and clears unavailable observations", async () 
           public_url: "https://demo.example.test",
           request_count: count,
           generated_at: "2026-12-01T12:00:00Z",
-          publisher_label: "aws:us-east-1",
+          publisher_label: "chase-mac.local",
           ...(count === 2
             ? {}
             : {
@@ -163,20 +172,35 @@ test("updates compact hop labels and clears unavailable observations", async () 
     });
     await page.goto("http://demo.test/");
     const path = page.locator("#network-diagram");
-    await expect.poll(() => path.textContent()).toContain("aws:us-west-1");
+    expect(await path.textContent()).toContain("your browser");
+    await expect.poll(() => path.textContent()).toContain("relay (aws:us-west-1)");
+    expect(await path.textContent()).toContain("ingress (aws:us-east-1)");
+    expect(await path.textContent()).toContain("publisher (chase-mac.local)");
+    expect(await path.textContent()).not.toContain("<->");
+    expect(await path.textContent()).not.toContain("publisher computer");
+    expect(await path.textContent()).not.toContain("tnl -> local demo");
+    expect(await page.locator("#feedback-guide").count()).toBe(0);
     expect(await path.textContent()).not.toContain("vc-0");
-    expect(await page.locator("#publisher-label").textContent()).toBe("aws:us-east-1");
+    expect(await page.locator("#publisher-label").textContent()).toBe("chase-mac.local");
+    expect(
+      await page.locator(".computer-label").evaluate((node) => getComputedStyle(node).color),
+    ).toBe(
+      await page.locator(".diagram figcaption").evaluate((node) => getComputedStyle(node).color),
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     await page.getByRole("button", { name: "ping", exact: true }).click();
     await expect.poll(() => page.locator("#relay-region").textContent()).toBe("aws:us-east-1");
+    expect(await path.textContent()).toContain("relay (aws:us-east-1)");
     expect(await path.textContent()).toContain("wss · RTT 12.3 ms · slot 1");
     expect(await path.textContent()).toContain("quic · RTT -- ms");
     await page.getByRole("button", { name: "ping", exact: true }).click();
     await expect
       .poll(() => page.locator("#relay-publisher").textContent())
       .toBe("-- · RTT -- ms · slot --");
+    expect(await path.textContent()).toContain("ingress (--)");
+    expect(await path.textContent()).toContain("relay (--)");
   } finally {
     await page.close();
   }
