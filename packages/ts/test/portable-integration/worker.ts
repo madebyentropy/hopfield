@@ -23,8 +23,7 @@ interface Fetcher {
 }
 interface Environment {
   CONTROL: Fetcher;
-  RELAY0: Fetcher;
-  RELAY1: Fetcher;
+  [name: `RELAY${number}`]: Fetcher;
 }
 const nativeFetch = globalThis.fetch.bind(globalThis);
 const hostRequests: string[] = [];
@@ -58,10 +57,13 @@ export default {
         const target = new URL(outgoing.url);
         try {
           const index = fixture.relays.findIndex((relay) => relay.address === target.host);
+          const relay = environment[`RELAY${index}`];
+          if (index !== -1 && relay === undefined)
+            throw new Error("fixture relay binding is missing");
           const response = await (target.origin === fixture.control_url
             ? environment.CONTROL.fetch(outgoing)
-            : index !== -1
-              ? (index === 0 ? environment.RELAY0 : environment.RELAY1).fetch(outgoing)
+            : relay !== undefined
+              ? relay.fetch(outgoing)
               : nativeFetch(outgoing));
           hostRequests.push(`${outgoing.method} ${target.pathname}: ${response.status}`);
           if (hostRequests.length > 64) hostRequests.shift();

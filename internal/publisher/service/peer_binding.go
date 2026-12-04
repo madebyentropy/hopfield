@@ -125,10 +125,12 @@ func (b *Bound) peerIdentityCurrentLocked(identity peerIdentity) bool {
 }
 
 // assignment checks apply only to delivery; they do not define owner lifetime.
+// connector endpoints name the owning process, while publisher assignments name
+// the relay service. match the claimed connection, not those distinct addresses.
 func (b *Bound) peerRelaysCurrentLocked(binding PeerBinding) bool {
 	for slot, relay := range binding.relays {
 		current := b.connections[slot]
-		if current.PublisherConnectionId != relay.PublisherConnectionId || current.ConnectionAssignmentRevision != relay.AssignmentRevision || current.RelayServiceId != relay.RelayLease.RelayServiceId || current.RelayAddress != relay.RelayAddress || current.TlsServerName != relay.TlsServerName {
+		if current.PublisherConnectionId != relay.PublisherConnectionId || current.ConnectionAssignmentRevision != relay.AssignmentRevision || current.RelayServiceId != relay.RelayLease.RelayServiceId {
 			return false
 		}
 	}

@@ -243,8 +243,13 @@ func waitForIntegrationProcess(t *testing.T, process *integrationProcess) {
 
 func waitForProcessReady(t *testing.T, process *integrationProcess) {
 	t.Helper()
+	waitForProcessReadyWithin(t, process, 10*time.Second)
+}
+
+func waitForProcessReadyWithin(t *testing.T, process *integrationProcess, timeout time.Duration) {
+	t.Helper()
 	client := &http.Client{Timeout: time.Second}
-	waitForIntegrationCondition(t, 10*time.Second, func(ctx context.Context) (bool, error) {
+	waitForIntegrationCondition(t, timeout, func(ctx context.Context) (bool, error) {
 		select {
 		case <-process.done:
 			t.Fatalf("tnld %s process exited before readiness: %v", process.name, process.result())
@@ -383,7 +388,7 @@ func splitTestRelayConfig(t *testing.T, controlHostname, relayServiceID, relayID
 	cfg.RelayServiceID = relayServiceID
 	cfg.RelayID = relayID
 	cfg.RelayAddress = relayServiceID + ".127.0.0.1.nip.io:443"
-	cfg.RelayConnectorAddress = cfg.RelayAddress
+	cfg.RelayConnectorAddress = relayID + "." + cfg.RelayAddress
 	cfg.RelayTLSCertificateFile = certificateFile
 	cfg.RelayTLSPrivateKeyFile = privateKeyFile
 	cfg.RelayTCPListen = listeners.relayTCP.Addr().String()

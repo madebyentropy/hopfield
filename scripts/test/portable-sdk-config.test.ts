@@ -24,6 +24,16 @@ const fixture = fixtureSchema.parse({
   relays: [
     { address: "localhost:10002", dial_address: "127.0.0.1:10002", tls_server_name: "localhost" },
     { address: "localhost:10003", dial_address: "127.0.0.1:10003", tls_server_name: "localhost" },
+    {
+      address: "process.a.test:443",
+      dial_address: "127.0.0.1:10002",
+      tls_server_name: "process.a.test",
+    },
+    {
+      address: "process.b.test:443",
+      dial_address: "127.0.0.1:10003",
+      tls_server_name: "process.b.test",
+    },
   ],
   spki_pins: Array.from({ length: 3 }, () => "A".repeat(43) + "="),
   api_url: "http://127.0.0.1:10004",
@@ -35,10 +45,10 @@ const fixture = fixtureSchema.parse({
   source_fingerprint: "a".repeat(64),
 });
 
-test("Chrome maps only the fixture control endpoint and pins disposable leaf keys", () => {
+test("Chrome maps exact control and relay endpoints and pins disposable leaf keys", () => {
   const arguments_ = chromeArguments(fixture);
   expect(arguments_).toContain(
-    "--host-resolver-rules=MAP control.fixture.test:443 127.0.0.1:10001, MAP localhost 127.0.0.1",
+    "--host-resolver-rules=MAP control.fixture.test:443 127.0.0.1:10001, MAP localhost:10002 127.0.0.1:10002, MAP localhost:10003 127.0.0.1:10003, MAP process.a.test:443 127.0.0.1:10002, MAP process.b.test:443 127.0.0.1:10003, MAP localhost 127.0.0.1",
   );
   expect(arguments_[0]).toBe(
     `--ignore-certificate-errors-spki-list=${fixture.spki_pins.join(",")}`,
@@ -51,6 +61,10 @@ test("workerd preserves TLS names while mapping exact loopback addresses", () =>
   expect(config).toContain('certificateHost = "control.fixture.test"');
   expect(config).toContain('address = "127.0.0.1:10001"');
   expect(config.match(/certificateHost = "localhost"/g)).toHaveLength(2);
+  expect(config).toContain('certificateHost = "process.a.test"');
+  expect(config).toContain('certificateHost = "process.b.test"');
+  expect(config).toContain('(name = "RELAY2", service = "relay2")');
+  expect(config).toContain('(name = "RELAY3", service = "relay3")');
   expect(config).toContain('allow = ["127.0.0.0/8", "::1/128"]');
   expect(config).toContain("trustBrowserCas = false");
   expect(config).toContain('(name = "connector.wasm", wasm = embed "../tnl-fixture.wasm")');

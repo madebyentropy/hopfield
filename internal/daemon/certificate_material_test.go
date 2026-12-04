@@ -57,7 +57,7 @@ func newTestCertificateAuthority(t *testing.T) *testCertificateAuthority {
 	}
 }
 
-func (c *testCertificateAuthority) issue(t *testing.T, hostname string) testCertificateMaterial {
+func (c *testCertificateAuthority) issue(t *testing.T, hostname string, aliases ...string) testCertificateMaterial {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -69,7 +69,7 @@ func (c *testCertificateAuthority) issue(t *testing.T, hostname string) testCert
 	c.mu.Unlock()
 	now := time.Now()
 	template := &x509.Certificate{
-		SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: hostname}, DNSNames: []string{hostname},
+		SerialNumber: big.NewInt(serial), Subject: pkix.Name{CommonName: hostname}, DNSNames: append([]string{hostname}, aliases...),
 		NotBefore: now.Add(-time.Minute), NotAfter: now.Add(12 * time.Hour),
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 	}

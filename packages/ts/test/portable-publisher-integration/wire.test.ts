@@ -32,6 +32,16 @@ const fixture = fixtureSchema.parse({
   relays: [
     { address: "localhost:1235", dial_address: "127.0.0.1:1235", tls_server_name: "localhost" },
     { address: "localhost:1236", dial_address: "127.0.0.1:1236", tls_server_name: "localhost" },
+    {
+      address: "process.a.test:443",
+      dial_address: "127.0.0.1:1235",
+      tls_server_name: "process.a.test",
+    },
+    {
+      address: "process.b.test:443",
+      dial_address: "127.0.0.1:1236",
+      tls_server_name: "process.b.test",
+    },
   ],
   spki_pins: ["a".repeat(43) + "=", "b".repeat(43) + "=", "c".repeat(43) + "="],
   api_url: "https://localhost:1237",

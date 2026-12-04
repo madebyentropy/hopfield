@@ -26,11 +26,13 @@ func newConnectorDirectFixture(t *testing.T) *privateSeparatedFixture {
 	f := newServiceRuntimeFixture(t, false, nil)
 	hosts := make(map[string]bool)
 	for _, settings := range f.plannedRelays {
-		host, _, err := net.SplitHostPort(settings.relayAddress)
-		if err != nil {
-			t.Fatal(err)
+		for _, address := range []string{settings.relayAddress, settings.connectorAddress} {
+			host, _, err := net.SplitHostPort(address)
+			if err != nil {
+				t.Fatal(err)
+			}
+			hosts[dns.Fqdn(host)] = true
 		}
-		hosts[dns.Fqdn(host)] = true
 	}
 	packet, err := net.ListenPacket("udp4", "127.0.0.1:0")
 	if err != nil {

@@ -322,6 +322,13 @@ func TestSeparatedComposeMatchesPlan(t *testing.T) {
 			if !slices.Contains(fixture.Services[relay].Networks["default"].Aliases, service+".split.integration.test") {
 				t.Fatal("relay service alias differs from its assignment", relay, service)
 			}
+			endpoint := id + "." + service + ".split.integration.test"
+			for other, component := range fixture.Services {
+				hasEndpoint := slices.Contains(component.Networks["default"].Aliases, endpoint)
+				if hasEndpoint != (other == relay) {
+					t.Fatal("connector endpoint must resolve only to its owning relay", endpoint, other)
+				}
+			}
 		}
 	}
 	for name := range fixture.Services {

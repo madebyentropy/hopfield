@@ -249,7 +249,7 @@ services:
       SEPARATED_COMPONENT: relay-a
     networks:
       default:
-        aliases: [relay-a.split.integration.test]
+        aliases: [relay-a.split.integration.test, relay-a-1.relay-a.split.integration.test]
 
   relay-b:
     <<: *runtime
@@ -262,7 +262,7 @@ services:
       SEPARATED_COMPONENT: relay-b
     networks:
       default:
-        aliases: [relay-b.split.integration.test]
+        aliases: [relay-b.split.integration.test, relay-b-1.relay-b.split.integration.test]
 
   relay-a-2:
     <<: *runtime
@@ -275,7 +275,7 @@ services:
       SEPARATED_COMPONENT: relay-a-2
     networks:
       default:
-        aliases: [relay-a.split.integration.test]
+        aliases: [relay-a.split.integration.test, relay-a-2.relay-a.split.integration.test]
 
   relay-b-2:
     <<: *runtime
@@ -288,7 +288,7 @@ services:
       SEPARATED_COMPONENT: relay-b-2
     networks:
       default:
-        aliases: [relay-b.split.integration.test]
+        aliases: [relay-b.split.integration.test, relay-b-2.relay-b.split.integration.test]
 
   publishers:
     <<: *runtime

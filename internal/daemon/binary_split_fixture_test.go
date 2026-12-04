@@ -52,8 +52,8 @@ func startIntegrationBinarySplit(t *testing.T) *integrationBinarySplit {
 	controlCertificate := root.issueServer(t, controlHost, dependencies)
 	oidcIssuer := binaryOIDCProvider(t, root.issueServer(t, "localhost", dependencies), "https://"+controlHost)
 	relayAHost, relayBHost := "relay-a."+serverDomain, "relay-b."+serverDomain
-	relayACertificate := root.issueServer(t, relayAHost, dependencies)
-	relayBCertificate := root.issueServer(t, relayBHost, dependencies)
+	relayACertificate := root.issueServer(t, relayAHost, dependencies, "relay-a-binary."+relayAHost)
+	relayBCertificate := root.issueServer(t, relayBHost, dependencies, "relay-b-binary."+relayBHost)
 	dns := newIntegrationRoute53(t, "binary", "routes.127.0.0.1.nip.io", dependencies)
 	pebble := startIntegrationPebble(t, 443, dns.address, dependencies)
 	trustFile := filepath.Join(dependencies.tempDir(t), "integration-roots.pem")
@@ -164,7 +164,7 @@ func startIntegrationBinaryRelay(
 	environment := integrationBinaryEnvironment(map[string]string{
 		"SSL_CERT_FILE":              trustFile,
 		"TNLD_ENROLLMENT_CREDENTIAL": relayservices.Credential(serviceID), "TNLD_FORWARDING_CREDENTIAL": relayservices.Forwarding,
-		"TNLD_RELAY_CONNECTOR_ADDRESS":    net.JoinHostPort(relayHost, relayPort),
+		"TNLD_RELAY_CONNECTOR_ADDRESS":    net.JoinHostPort(relayID+"."+relayHost, relayPort),
 		"TNLD_CONTROL_HOSTNAME":           controlHost,
 		"TNLD_CONTROL_RETRY_INTERVAL":     "50ms",
 		"TNLD_DRAIN_TIMEOUT":              "3s",

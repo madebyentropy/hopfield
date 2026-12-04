@@ -28,7 +28,7 @@ export const fixtureSchema = z.strictObject({
         tls_server_name: z.string().min(1),
       }),
     )
-    .length(2),
+    .length(4),
   spki_pins: z.array(z.string().regex(/^[A-Za-z0-9+/]{43}=$/)).min(3),
   api_url: z.url().refine((value) => new URL(value).hostname === "localhost"),
   api_token: z.string().min(1),

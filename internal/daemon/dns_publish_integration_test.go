@@ -21,6 +21,7 @@ import (
 	publisheridentity "github.com/madebyentropy/tnl/internal/publisher/identity"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
 	"github.com/madebyentropy/tnl/internal/testutil"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/miekg/dns"
 )
@@ -225,6 +226,17 @@ func TestDNSIntegrationSplitAutomaticRelayCertificates(t *testing.T) {
 		if orders != 1 || !installed {
 			t.Errorf("relay service %s certificate orders = %d, installed = %t; want one installed order", relay.config.RelayServiceID, orders, installed)
 		}
+		processName, _, err := net.SplitHostPort(relay.config.RelayConnectorAddress)
+		if err != nil || processName == hostname {
+			t.Fatal("automatic certificate fixture must use a distinct process endpoint", err)
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		session, err := quic.Connect(ctx, muxsession.Endpoint{Address: relay.config.RelayConnectorAddress, ServerName: processName})
+		cancel()
+		if err != nil {
+			t.Fatal("automatic wildcard certificate did not authenticate the process endpoint", err)
+		}
+		_ = session.Close()
 	}
 }
 

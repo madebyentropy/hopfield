@@ -36,9 +36,9 @@ func newIntegrationTestCA(t *testing.T) *testCertificateAuthority {
 	return newTestCertificateAuthority(t)
 }
 
-func (c *testCertificateAuthority) issueServer(t *testing.T, hostname string, owner *runtimeTopology) integrationCertificate {
+func (c *testCertificateAuthority) issueServer(t *testing.T, hostname string, owner *runtimeTopology, aliases ...string) integrationCertificate {
 	t.Helper()
-	material := c.issue(t, hostname)
+	material := c.issue(t, hostname, aliases...)
 	directory := owner.tempDir(t)
 	certificate := integrationCertificate{filepath.Join(directory, "certificate.pem"), filepath.Join(directory, "private-key.pem")}
 	if err := errors.Join(
