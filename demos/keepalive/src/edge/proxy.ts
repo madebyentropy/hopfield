@@ -51,6 +51,7 @@ const TRACE_BURST = 8;
 type Retain = (work: Promise<void>) => void;
 type Candidate = {
   runID: string;
+  name: string | undefined;
   run: bigint;
   sequence: number;
   seenAt: number;
@@ -143,6 +144,7 @@ export function createProxy(
       if (known.size < MAX_KNOWN_HOSTS || current !== undefined)
         known.set(host.origin, {
           runID: host.runID,
+          name: host.name,
           run,
           sequence: host.seq,
           seenAt: Math.max(
@@ -566,7 +568,13 @@ export function createProxy(
               );
               headers.set(
                 "Server-Timing",
-                pagePathTiming(path, request.headers.get("CF-Ray")?.split("-").at(-1) ?? null),
+                pagePathTiming(
+                  path,
+                  request.headers.get("CF-Ray")?.split("-").at(-1) ?? null,
+                  response.headers.get("Tnl-Service-Run-Id") === selected.runID
+                    ? selected.name
+                    : undefined,
+                ),
               );
             }
             return new Response(bytes, { headers });

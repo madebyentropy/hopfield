@@ -31,10 +31,11 @@ async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
     assets,
   });
   const fetchHost = vi.fn<typeof fetch>();
-  const report = (origins = aliases, forwardedAge = 0) => {
+  const report = (origins = aliases, forwardedAge = 0, names: readonly string[] = []) => {
     const now = Date.now();
     const [from, ...changes] = origins.map((origin, index) => ({
       origin,
+      name: names[index],
       publisherID: `pub_${String(index).repeat(22)}`,
       runID: `srun_${String(index).repeat(22)}`,
       runNumber: String(index + 1),
@@ -91,7 +92,7 @@ it("rejects replayed or wrong-run path observations and invalid queries", async 
 
 it("carries the selected HTML response's path in navigation timing without changing pinned bytes", async () => {
   const { proxy, fetchHost, report } = await setup();
-  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1), 0, ["quiet-pine"]));
   fetchHost.mockResolvedValueOnce(
     new Response("<h1>keepalive</h1>", {
       headers: {
@@ -108,8 +109,9 @@ it("carries the selected HTML response's path in navigation timing without chang
   expect(await response.text()).toBe("<h1>keepalive</h1>");
   const timing = response.headers.get("Server-Timing") ?? "";
   const diagram = navigationPath([{ name: "keepalive", description: timing.split('"')[1] ?? "" }]);
-  expect(diagram).toContain("Cloudflare SJC");
-  expect(diagram).toContain("relay aws:us-west-1");
+  expect(diagram).toContain("Cloudflare (SJC)");
+  expect(diagram).toContain("relay (aws:us-west-1)");
+  expect(diagram).toContain("hosting browser (quiet-pine)");
   expect(diagram).toContain("wss");
   expect(timing).not.toContain("forged");
   expect(response.headers.has("Tnl-Service-Run-Id")).toBe(false);
@@ -120,7 +122,7 @@ it.each(["missing", "malformed", "old run"])(
   "does not publish %s HTML path metadata",
   async (kind) => {
     const { proxy, fetchHost, report } = await setup();
-    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1), 0, ["quiet-pine"]));
     fetchHost.mockResolvedValueOnce(
       new Response("<h1>keepalive</h1>", {
         headers:
@@ -136,10 +138,39 @@ it.each(["missing", "malformed", "old run"])(
     const response = await proxy.file(request("/"));
     expect(response.status).toBe(200);
     expect(decodeURIComponent(response.headers.get("Server-Timing") ?? "")).toContain(
-      "ingress unknown",
+      "ingress (unknown)",
     );
+    if (kind !== "malformed")
+      expect(decodeURIComponent(response.headers.get("Server-Timing") ?? "")).toContain(
+        "hosting browser (unknown)",
+      );
   },
 );
+
+it("shows the name of the browser that served the HTML after another browser fails", async () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const { proxy, fetchHost, report } = await setup();
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2), 0, ["quiet-pine", "silver-stone"]));
+    fetchHost.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    fetchHost.mockResolvedValueOnce(
+      new Response("<h1>keepalive</h1>", {
+        headers: {
+          "Tnl-Service-Run-Id": `srun_${"1".repeat(22)}`,
+          "Tnl-Visitor-Connection-Id": "vc-fixture",
+        },
+      }),
+    );
+    const response = await proxy.file(request("/"));
+    expect(response.status).toBe(200);
+    const diagram = decodeURIComponent(response.headers.get("Server-Timing") ?? "");
+    expect(diagram).toContain("hosting browser (silver-stone)");
+    expect(diagram).not.toContain("quiet-pine");
+    expect(fetchHost.mock.calls.at(-1)?.[0]).toEqual(new URL("/index.html", aliases[1]));
+  } finally {
+    random.mockRestore();
+  }
+});
 
 it("does not contact a host for the old font URL", async () => {
   const { proxy, fetchHost } = await setup();

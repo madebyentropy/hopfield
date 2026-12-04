@@ -1,7 +1,7 @@
 import type { PathObservation } from "./path.ts";
 
-export function pagePathTiming(path: PathObservation, edge: string | null) {
-  return `keepalive;desc="${encodeURIComponent(pathDiagram(path, edge !== null && /^[A-Z]{3}$/.test(edge) ? edge : null))}"`;
+export function pagePathTiming(path: PathObservation, edge: string | null, name?: string) {
+  return `keepalive;desc="${encodeURIComponent(pathDiagram(path, edge !== null && /^[A-Z]{3}$/.test(edge) ? edge : null, name))}"`;
 }
 
 export function navigationPath(timings: readonly { name: string; description: string }[]) {
@@ -15,22 +15,22 @@ export function navigationPath(timings: readonly { name: string; description: st
   }
 }
 
-export function pathDiagram(path?: PathObservation, edge?: string | null) {
+export function pathDiagram(path?: PathObservation, edge?: string | null, name?: string) {
   const value = (v: string | number | null | undefined) => v ?? "unknown";
   const timing = (v: number | null | undefined) => (v == null ? "unknown" : `${v.toFixed(1)} ms`);
   return [
     "you",
     " | HTTPS",
     " v",
-    `Cloudflare ${value(edge)}`,
+    `Cloudflare (${value(edge)})`,
     " | HTTPS to a browser host",
     " v",
-    `ingress ${value(path?.ingressRegion)}`,
+    `ingress (${value(path?.ingressRegion)})`,
     ` | ${value(path?.ingressRelayTransport)} · RTT ${timing(path?.ingressRelayRTTMs)}`,
     " v",
-    `relay ${value(path?.relayRegion)}`,
+    `relay (${value(path?.relayRegion)})`,
     ` | ${value(path?.publisherTransport)} · RTT ${timing(path?.publisherRTTMs)} · slot ${value(path?.slot)}`,
     " v",
-    "hosting browser",
+    `hosting browser (${value(name)})`,
   ].join("\n");
 }

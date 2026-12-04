@@ -2,7 +2,7 @@ import { navigationPath } from "../path-display.ts";
 import { createSignal, onCleanup, onMount } from "solid-js";
 
 const unknownPath =
-  "you\n | HTTPS\n v\nCloudflare unknown\n | HTTPS to a browser host\n v\ningress unknown\n | unknown\n v\nrelay unknown\n | unknown\n v\nhosting browser";
+  "you\n | HTTPS\n v\nCloudflare (unknown)\n | HTTPS to a browser host\n v\ningress (unknown)\n | unknown\n v\nrelay (unknown)\n | unknown\n v\nhosting browser (unknown)";
 
 export default function PathView() {
   const [path, setPath] = createSignal(unknownPath);

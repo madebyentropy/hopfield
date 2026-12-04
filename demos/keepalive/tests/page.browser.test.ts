@@ -136,6 +136,7 @@ async function fixture(
             "00000000-0000-4000-8000-000000000001",
           ),
           "SJC",
+          "quiet-pine",
         );
       response.writeHead(200, headers);
       response.end(body);
@@ -359,7 +360,10 @@ test("the page always shows its own navigation path without checks or extra copy
     expect(f.state.pathReads).toBe(0);
     const diagram = f.page.getByLabel("network path", { exact: true });
     await expect.poll(() => diagram.textContent()).toContain("aws:us-west-1");
-    expect(await diagram.textContent()).toContain("Cloudflare SJC");
+    expect(await diagram.textContent()).toContain("Cloudflare (SJC)");
+    expect(await diagram.textContent()).toContain("ingress (aws:us-east-1)");
+    expect(await diagram.textContent()).toContain("relay (aws:us-west-1)");
+    expect(await diagram.textContent()).toContain("hosting browser (quiet-pine)");
     expect(await diagram.textContent()).toContain("wss · RTT 12.0 ms · slot 1");
     expect(await f.page.locator("section[aria-label=keepalive] > pre").count()).toBe(1);
     expect(await f.page.getByRole("button", { name: /check path/ }).count()).toBe(0);
@@ -373,7 +377,8 @@ test("the page always shows its own navigation path without checks or extra copy
     await f.open();
     await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
     expect(await diagram.textContent()).not.toContain("aws:us-west-1");
-    expect(await diagram.textContent()).toContain("ingress unknown");
+    expect(await diagram.textContent()).toContain("ingress (unknown)");
+    expect(await diagram.textContent()).toContain("hosting browser (unknown)");
     expect(f.state.pathReads).toBe(0);
     expect(f.errors).toEqual([]);
   } finally {
