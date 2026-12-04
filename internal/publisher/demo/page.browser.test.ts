@@ -76,6 +76,15 @@ test.each([320, 390, 1440])(
       expect(
         await page.locator("header svg").evaluate((node) => node.getBoundingClientRect().width),
       ).toBe(16);
+      const headerCenters = await page.locator("header").evaluate((header) =>
+        ["h1", "a span", "a svg"].map((selector) => {
+          const node = header.querySelector(selector);
+          if (!node) throw new Error(`missing header element: ${selector}`);
+          const bounds = node.getBoundingClientRect();
+          return bounds.top + bounds.height / 2;
+        }),
+      );
+      expect(Math.max(...headerCenters) - Math.min(...headerCenters)).toBeLessThan(1);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
         true,
       );
