@@ -90,6 +90,13 @@ func newSplitPublishFixtureWithOptions(t *testing.T, hostnameLabel string, optio
 		dnsAddress = localDNS.address
 	}
 	pebble := startIntegrationPebble(t, integrationPort(t, publicIngressAddress), dnsAddress, owner)
+	if options.dns != nil {
+		defer func() {
+			if t.Failed() {
+				t.Log(integrationPublisherDiagnostics(inspect, pebble.logPath))
+			}
+		}()
+	}
 	for _, configure := range configureACME {
 		configure(pebble.httpClient)
 	}
@@ -203,7 +210,12 @@ func newSplitPublishFixtureWithOptions(t *testing.T, hostnameLabel string, optio
 		observeOperationalReport: options.observeOperationalReport,
 	})
 	for _, process := range []*integrationProcess{f.relayA.process, f.relayB.process, f.ingress} {
-		waitForProcessReady(t, process)
+		if options.dns != nil {
+			// exact and wildcard ACME authorizations each include a polling delay.
+			waitForProcessReadyWithin(t, process, 30*time.Second)
+		} else {
+			waitForProcessReady(t, process)
+		}
 	}
 	assertSplitLeases(t, inspect, 1, 2, 0, 0)
 	controlHTTP, _ := newIntegrationHTTPSClient(t, certificateAuthority.roots, controlAddress, false, owner)
