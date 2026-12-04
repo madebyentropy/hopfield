@@ -182,6 +182,10 @@
         overflow: hidden;
         font-size: 12px;
       }
+      #network-path {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
       @media (max-width: 480px) {
         .site {
           padding: 24px 16px;
@@ -259,6 +263,14 @@
             </dl>
           </div>
         </figure>
+        <details open>
+          <summary>network path for this response</summary>
+          <pre id="network-path">unknown</pre>
+          <p class="muted">
+            each connection can take a different path. regions and transport are shown only when
+            known.
+          </p>
+        </details>
         <button id="ping" type="button" disabled aria-busy="true">connecting...</button>
         <p id="sign-in" class="muted" hidden>
           to publish your own app, run <code>tnl auth login</code> in your terminal.
@@ -283,6 +295,24 @@
         url.href = state.public_url;
         document.getElementById("request-count").textContent = state.request_count;
         document.getElementById("sign-in").hidden = !state.guest;
+        const path = state.network_path;
+        document.getElementById("network-path").textContent = path
+          ? [
+              `ingress ${path.ingress_region || "unknown region"} (${path.ingress_id})`,
+              "  |",
+              "  v",
+              `relay ${path.relay_region || "unknown region"} (${path.relay_id})`,
+              `  | ${path.publisher_transport || "unknown transport"}`,
+              "  v",
+              `publisher slot ${path.connection_slot} (${path.publisher_connection_id})`,
+              "",
+              `ingress run: ${path.ingress_run_id}`,
+              `relay run: ${path.relay_run_id}`,
+              `service run: ${path.service_run_id}`,
+              `visitor: ${path.visitor_connection_id}`,
+              `traceparent: ${path.traceparent || "unknown"}`,
+            ].join("\n")
+          : "unknown";
       }
       async function request(path, options) {
         const response = await fetch(path, options);

@@ -17,6 +17,7 @@ import (
 	"github.com/madebyentropy/tnl/internal/policy/applicationlimits"
 	"github.com/madebyentropy/tnl/internal/publisher/adhoc"
 	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 	"github.com/madebyentropy/tnl/internal/transport/tunnel"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
@@ -104,7 +105,8 @@ func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, 
 	if err != nil {
 		return nil, errors.Join(err, listener.Close(), state.Close())
 	}
-	local := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+	bridge := httpstream.NewNetworkPathBridge()
+	local := &http.Server{Handler: bridge.Handler(handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
 	runCtx, cancel := context.WithCancel(ctx)
 	tunnel := &Tunnel{cancel: cancel, done: make(chan struct{}), certificate: new(publisherservice.CertificateExport)}
 	serveDone := make(chan error, 1)
@@ -128,7 +130,7 @@ func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, 
 				Resources:           options.Resources,
 				ControlURL:          serverURL, HTTPClient: options.HTTPClient, State: profile,
 				Publisher: native, InvocationID: invocationID, ExpiresAt: options.ExpiresAt, Public: &public,
-				Target: "http://" + listener.Addr().String(), AccessMode: options.AccessMode, IP: slices.Clone(options.IP), Limits: limits,
+				Target: "http://" + listener.Addr().String(), AdmitRequest: bridge.PrepareRequest, AccessMode: options.AccessMode, IP: slices.Clone(options.IP), Limits: limits,
 				OnAllocated: func(service controlv1.Service) error {
 					tunnel.mu.Lock()
 					tunnel.service = cloneService(service)

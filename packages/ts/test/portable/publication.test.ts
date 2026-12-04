@@ -2,7 +2,7 @@ import { inspect } from "node:util";
 import { afterEach, expect, test, vi } from "vitest";
 import { createClient } from "../helpers/portable-client.js";
 import { connect, deployment as browserDeployment, publish } from "../../src/browser.js";
-import { response } from "../../src/index.js";
+import { response, networkPath } from "../../src/index.js";
 import type { WasmPublisherHost } from "../../src/internal/connector/wasm_abi.js";
 import type { PublisherStorage } from "../../src/internal/portable/storage.js";
 import {
@@ -130,6 +130,64 @@ function createDurableObjectPublisher(
 afterEach(() => {
   mocks.load.mockReset();
   mocks.browserStorage.mockReset();
+});
+
+test("network paths stay with their request and clones, tolerate extensions, and ignore headers", async () => {
+  const f = fixture();
+  const remote = deployment();
+  const published = await remote.publish("app", async (request) => {
+    const path = networkPath(request);
+    expect(networkPath(request.clone())).toBe(path);
+    expect(networkPath(new Request(request))).toBeUndefined();
+    if (path !== undefined) expect(Object.isFrozen(path)).toBe(true);
+    return Response.json(path ?? null);
+  });
+  const host = f.publications[0]?.host;
+  if (host === undefined) throw new Error("missing publication fixture");
+  const requests = [
+    {
+      ingress_region: "aws:us-east-1",
+      relay_region: "aws:us-west-1",
+      connection_slot: 1,
+      publisher_connection_id: "current-one",
+      publisher_transport: "wss",
+      future: { extra: true },
+    },
+    {
+      ingress_region: "new-provider:any-region",
+      relay_region: null,
+      publisher_transport: "future-transport",
+      publisher_connection_id: "current-two",
+      version: 99,
+    },
+    undefined,
+  ];
+  const replies = await Promise.all(
+    requests.map(async (path) => {
+      const request = new Request("https://app.example.test/", {
+        headers: { "Tnl-Network-Path": "forged" },
+      });
+      return (await host.fetch(request, path)).json();
+    }),
+  );
+  expect(replies).toEqual([
+    {
+      ingressRegion: "aws:us-east-1",
+      relayRegion: "aws:us-west-1",
+      connectionSlot: 1,
+      publisherConnectionId: "current-one",
+      publisherTransport: "wss",
+    },
+    {
+      ingressRegion: "new-provider:any-region",
+      publisherTransport: "future-transport",
+      publisherConnectionId: "current-two",
+      version: 99,
+    },
+    null,
+  ]);
+  await published.close();
+  await remote.close();
 });
 
 test("exports only the bridge's current certificate and fences closure", async () => {

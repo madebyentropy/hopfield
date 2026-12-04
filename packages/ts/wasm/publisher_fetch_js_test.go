@@ -13,6 +13,8 @@ import (
 	"sync"
 	"syscall/js"
 	"testing"
+
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 func publisherFunction(t *testing.T, source string) js.Value {
@@ -58,6 +60,30 @@ func TestPublisherFetchRequestAndResponse(t *testing.T) {
 	}
 	if cookies := response.Header().Values("Set-Cookie"); len(cookies) != 2 || cookies[0] != "a=1; Expires=Wed, 21 Oct 2037 07:28:00 GMT" || cookies[1] != "b=2" {
 		t.Fatal("Fetch collapsed cookies", cookies)
+	}
+}
+
+func TestPublisherFetchNetworkPathUsesContextNotRequestHeaders(t *testing.T) {
+	handler := publisherTestHandler(t, `async (request, path) => {
+		if (request.headers.get("tnl-network-path") !== "forged") throw Error("changed app header");
+		return new Response(JSON.stringify(path ?? null));
+	}`)
+	for _, known := range []bool{false, true} {
+		request := httptest.NewRequest(http.MethodGet, "https://preview.example.test/", nil)
+		request.Header.Set("Tnl-Network-Path", "forged")
+		if known {
+			request = request.WithContext(observability.WithNetworkPath(request.Context(), observability.NetworkPath{
+				Version: 1, IngressRegion: "aws:us-east-1", RelayRegion: "aws:us-west-1", ConnectionSlot: 1,
+				PublisherConnectionID: "pc-current", VisitorConnectionID: "vc-current", PublisherTransport: "wss",
+			}))
+		}
+		response := httptest.NewRecorder()
+		handler.ServeHTTP(response, request)
+		if response.Code != 200 || !known && response.Body.String() != "null" ||
+			known && (!strings.Contains(response.Body.String(), `"relay_region":"aws:us-west-1"`) ||
+				!strings.Contains(response.Body.String(), `"publisher_transport":"wss"`)) {
+			t.Fatal("host request lost its context-bound network path", response.Code, response.Body.String())
+		}
 	}
 }
 

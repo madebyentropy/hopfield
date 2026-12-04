@@ -39,6 +39,7 @@ type Options struct {
 	ExpiresAt           *time.Time
 	Public              *bool
 	Target              string
+	AdmitRequest        func(*http.Request) error
 	TargetTLS           *controlv1.ProjectTargetTLS
 	AccessMode          controlv1.VisitorAccessMode
 	IP                  []string

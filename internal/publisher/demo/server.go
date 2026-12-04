@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/browserpage"
+	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 //go:embed page.html
@@ -22,10 +23,11 @@ var pageTemplate []byte
 var page = bytes.Replace(pageTemplate, []byte("<!-- favicon -->"), []byte(browserpage.FaviconLink()), 1)
 
 type State struct {
-	PublicURL    string `json:"public_url"`
-	RequestCount uint64 `json:"request_count"`
-	GeneratedAt  string `json:"generated_at,omitempty"`
-	Guest        bool   `json:"guest,omitempty"`
+	NetworkPath  *observability.NetworkPath `json:"network_path,omitempty"`
+	PublicURL    string                     `json:"public_url"`
+	RequestCount uint64                     `json:"request_count"`
+	GeneratedAt  string                     `json:"generated_at,omitempty"`
+	Guest        bool                       `json:"guest,omitempty"`
 }
 
 type Server struct {

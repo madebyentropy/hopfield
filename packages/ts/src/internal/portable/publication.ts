@@ -3,6 +3,7 @@ import { TnlError, type TnlErrorCode } from "../../errors.js";
 import type { TnlRatePeriod } from "../../config.gen.js";
 import type { WasmBridge, WasmPublication } from "../connector/wasm_abi.js";
 import type { FetchHandler } from "../publisher/fetch_types.js";
+import { attachNetworkPath } from "./network_path.js";
 import type {
   Publication,
   PublicationRun,
@@ -205,13 +206,14 @@ export async function publishPortable(options: {
               return material;
             },
           }),
-      async fetch(request) {
+      async fetch(request, path) {
         // go fences admission. a request admitted before drain can reach its
         // callback afterward; only its request authority or joined run stops it.
         if (joined || (request instanceof Request && request.signal.aborted))
           throw new DOMException("publication canceled", "AbortError");
         try {
           if (!(request instanceof Request)) throw new TnlError("sdk.wasm_invalid");
+          attachNetworkPath(request, path);
           const result = await options.handler(preserveRequestHeaders(request));
           if (!(result instanceof Response)) throw new TnlError("sdk.publication_failed");
           // keep the actual Response, including headers attached by response().
