@@ -1,7 +1,9 @@
 package demo
 
 import (
+	"errors"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -48,7 +50,41 @@ func TestDemoLabelIsBoundedSingleLinePlainText(t *testing.T) {
 			t.Fatal("accepted", value)
 		}
 	}
-	if New(Options{}).state.PublisherLabel != "your computer" {
-		t.Fatal("wrong default label")
+}
+
+func TestDemoLabelDefaultsToPublisherHostname(t *testing.T) {
+	host, err := os.Hostname()
+	want := "your computer"
+	if err == nil && host != "" && ValidateLabel(host) == nil {
+		want = host
+	}
+	if got := New(Options{}).state.PublisherLabel; got != want {
+		t.Fatal("demo did not use the publisher hostname", got, want)
+	}
+	for _, label := range []string{"aws:us-east-1", "Chase's Mac"} {
+		if got := New(Options{Label: label}).state.PublisherLabel; got != label {
+			t.Fatal("machine hostname replaced the explicit label", got, label)
+		}
+	}
+}
+
+func TestDemoMachineLabelHandlesUnavailableOrUnsafeHostnames(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{name: "chase-mac.local", want: "chase-mac.local"},
+		{name: "browser-publisher", want: "browser-publisher"},
+		{want: "your computer"},
+		{err: errors.New("hostname unavailable"), want: "your computer"},
+		{name: "bad\nname", want: "your computer"},
+		{name: "bad\u202ename", want: "your computer"},
+		{name: strings.Repeat("a", 65), want: "your computer"},
+	} {
+		got := machineLabel(func() (string, error) { return test.name, test.err })
+		if got != test.want {
+			t.Fatal("unexpected machine label", got, test.want)
+		}
 	}
 }

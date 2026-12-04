@@ -169,6 +169,11 @@ test("updates compact hop labels and clears unavailable observations", async () 
     expect(await page.locator("#feedback-guide").count()).toBe(0);
     expect(await path.textContent()).not.toContain("vc-0");
     expect(await page.locator("#publisher-label").textContent()).toBe("aws:us-east-1");
+    expect(
+      await page.locator(".computer-label").evaluate((node) => getComputedStyle(node).color),
+    ).toBe(
+      await page.locator(".diagram figcaption").evaluate((node) => getComputedStyle(node).color),
+    );
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
