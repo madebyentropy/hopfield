@@ -58,7 +58,8 @@ Check first-run setup against real Vite and Next.js development servers with
 `task js:keepalive:test:browser` checks Keepalive's built page in Chrome with
 protocol fixtures; it does not need a deployed server.
 `task go:test:integration:post-quantum` checks hybrid Node TLS, Go/Node ML-DSA-65
-signatures, and Go/WASM signing with the pinned tools.
+signatures and publisher proofs, and Go/WASM signing in Node and Chrome with the
+pinned tools. `task go:test:fuzz:publisherproof` fuzzes the publisher proof parsers.
 `task go:test:integration:websocket` checks portable relay traffic and rejects
 platforms that cannot negotiate hybrid TLS.
 The `connector-wasm` and `publisher-wasm` integration tasks also probe workerd's
