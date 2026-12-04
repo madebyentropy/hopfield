@@ -70,3 +70,30 @@ test.each([
     stderr: expect.stringContaining("explicitly approve the production lifecycle check"),
   });
 });
+
+test.each([
+  {
+    task: "js:keepalive:load:readers",
+    args: [
+      "SITE=https://keepthisalive.com",
+      "MANIFEST=/nonexistent/manifest.json",
+      `RELEASE=${release}`,
+      "REPORT=/nonexistent/report.ndjson",
+      "ALLOW_PRODUCTION_LOAD=0",
+    ],
+    message: "only loopback or the explicitly approved production origin is allowed",
+  },
+  {
+    task: "js:keepalive:handoff",
+    args: [
+      "SITE=https://keepthisalive.com",
+      "START=https://start.keepthisalive.com",
+      "APPROVE_PRODUCTION_LIFECYCLE=0",
+    ],
+    message: "explicitly approve the production lifecycle check",
+  },
+])("does not treat a zero approval variable as consent: $task", async ({ task, args, message }) => {
+  await expect(execute("task", [task, ...args], { cwd, timeout: 5_000 })).rejects.toMatchObject({
+    stderr: expect.stringContaining(message),
+  });
+});

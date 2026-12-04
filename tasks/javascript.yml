@@ -119,7 +119,7 @@ tasks:
     requires:
       vars: [SITE, START]
     cmds:
-      - node demos/keepalive/tests/handoff.ts --site "{{.SITE}}" --start "{{.START}}" {{if .PEER_PROXY}}--peer-proxy "{{.PEER_PROXY}}"{{end}} {{if .REPORT}}--report "{{.REPORT}}"{{end}} {{if .METRICS}}--metrics "{{.METRICS}}"{{end}} {{if .VISITOR_INTERVAL_MS}}--visitor-interval-ms "{{.VISITOR_INTERVAL_MS}}"{{end}} {{if .APPROVE_PRODUCTION_LIFECYCLE}}--approve-production-lifecycle{{end}}
+      - node demos/keepalive/tests/handoff.ts --site "{{.SITE}}" --start "{{.START}}" {{if .PEER_PROXY}}--peer-proxy "{{.PEER_PROXY}}"{{end}} {{if .REPORT}}--report "{{.REPORT}}"{{end}} {{if .METRICS}}--metrics "{{.METRICS}}"{{end}} {{if .VISITOR_INTERVAL_MS}}--visitor-interval-ms "{{.VISITOR_INTERVAL_MS}}"{{end}} {{if eq .APPROVE_PRODUCTION_LIFECYCLE "1"}}--approve-production-lifecycle{{end}}
 
   keepalive:measurement-check:
     desc: Check the Keepalive observers with Chrome and a loopback fixture
@@ -157,7 +157,7 @@ tasks:
       CONNECTIONS: '{{default "fresh" .CONNECTIONS}}'
       WORKLOAD: '{{default "page" .WORKLOAD}}'
     cmds:
-      - node demos/keepalive/scripts/check-reader-load.ts --site "{{.SITE}}" --manifest "{{.MANIFEST}}" --release "{{.RELEASE}}" --report "{{.REPORT}}" --rates "{{.RATES}}" --seconds "{{.SECONDS}}" --concurrency "{{.CONCURRENCY}}" --connections "{{.CONNECTIONS}}" --workload "{{.WORKLOAD}}" {{if .ALLOW_PRODUCTION_LOAD}}--allow-production-load{{end}} {{if .TARGET}}--target "{{.TARGET}}" --run "{{.RUN}}"{{end}} {{if .METRICS}}--metrics "{{.METRICS}}"{{end}}
+      - node demos/keepalive/scripts/check-reader-load.ts --site "{{.SITE}}" --manifest "{{.MANIFEST}}" --release "{{.RELEASE}}" --report "{{.REPORT}}" --rates "{{.RATES}}" --seconds "{{.SECONDS}}" --concurrency "{{.CONCURRENCY}}" --connections "{{.CONNECTIONS}}" --workload "{{.WORKLOAD}}" {{if eq .ALLOW_PRODUCTION_LOAD "1"}}--allow-production-load{{end}} {{if .TARGET}}--target "{{.TARGET}}" --run "{{.RUN}}"{{end}} {{if .METRICS}}--metrics "{{.METRICS}}"{{end}}
 
   keepalive:load:check:
     desc: Check the reader load task against a loopback compressed fixture
