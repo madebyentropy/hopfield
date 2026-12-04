@@ -319,6 +319,7 @@ schemas:
         description: Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
       traffic: { $ref: "../openapi.yaml#/components/schemas/TrafficSelection" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ProjectTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       access: { $ref: "../openapi.yaml#/components/schemas/ProjectServiceAccess" }
       http: { $ref: "../openapi.yaml#/components/schemas/ProjectServiceHTTP" }
   ProjectServiceHTTP:

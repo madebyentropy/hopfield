@@ -53,7 +53,7 @@ func (target HTTPTarget) NewHTTPProxy(ctx context.Context, hostname string, hook
 		return nil, ErrEndpoint
 	}
 	scheme := "http"
-	options := proxy.TargetOptions{}
+	options := proxy.TargetOptions{Security: target.Transport.Security}
 	if target.Transport.TLS != nil {
 		scheme = "https"
 		options.RootCAs, options.ServerName = target.Transport.TLS.RootCAs, target.Transport.TLS.ServerName
@@ -67,6 +67,7 @@ func (target HTTPTarget) NewHTTPProxy(ctx context.Context, hostname string, hook
 		Transport: func(location *url.URL, options proxy.TargetOptions, base bool) (proxy.Transport, error) {
 			selected := target
 			selected.Address = location.Host
+			selected.Transport.Security = options.Security
 			if base {
 				if (location.Scheme == "https") != (target.Transport.TLS != nil) {
 					return nil, ErrEndpoint

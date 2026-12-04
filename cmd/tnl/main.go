@@ -74,21 +74,23 @@ type openOptions struct {
 }
 
 type tunnelFlags struct {
-	teamSelectionFlags `embed:""`
-	Domain             string                `name:"domain" env:"TNL_DOMAIN" help:"Ready team domain for the public URL. Defaults to the team's default domain."`
-	Name               string                `name:"name" env:"TNL_NAME" help:"One label beneath the selected domain or member namespace. Defaults to a service-and-worktree name."`
-	PublicURL          string                `name:"hostname" env:"TNL_HOSTNAME" help:"Exact public hostname to publish. Also accepts an HTTPS origin."`
-	Anonymous          bool                  `name:"anonymous" help:"Do not require a tnl visitor credential; the local service still owns its own authentication."`
-	RequirePostQuantum *bool                 `name:"require-post-quantum" help:"Require hybrid visitor TLS (default); false explicitly permits classical visitor TLS."`
-	IP                 []string              `name:"ip" help:"Restrict visitor source addresses; repeat for each address, CIDR or 'current'."`
-	Ephemeral          bool                  `name:"ephemeral" env:"TNL_EPHEMERAL" help:"Remove the public URL when this tunnel stops."`
-	Requests           *int                  `name:"requests" env:"TNL_REQUESTS" help:"Total application requests admitted before the tunnel drains."`
-	RateRequests       *int                  `name:"rate-requests" env:"TNL_RATE_REQUESTS" help:"Number of requests admitted per rate period. Requires --rate-per."`
-	RatePer            string                `name:"rate-per" env:"TNL_RATE_PER" help:"Rate period, such as 1m. Requires --rate-requests."`
-	RateBurst          *int                  `name:"rate-burst" help:"Maximum burst of application work admitted by the rate limit."`
-	Concurrency        *int                  `name:"concurrency" env:"TNL_CONCURRENCY" help:"Maximum simultaneous HTTP work or TCP connections."`
-	TargetCAFile       string                `name:"target-ca-file" env:"TNL_TARGET_CA_FILE" type:"path" help:"Additional PEM certificate authorities for an HTTPS target."`
-	InspectionMode     config.InspectionMode `name:"inspection-mode" enum:"none,summary" default:"summary" help:"Local HTTP inspection: summary (default) or none."`
+	teamSelectionFlags      `embed:""`
+	Domain                  string                `name:"domain" env:"TNL_DOMAIN" help:"Ready team domain for the public URL. Defaults to the team's default domain."`
+	Name                    string                `name:"name" env:"TNL_NAME" help:"One label beneath the selected domain or member namespace. Defaults to a service-and-worktree name."`
+	PublicURL               string                `name:"hostname" env:"TNL_HOSTNAME" help:"Exact public hostname to publish. Also accepts an HTTPS origin."`
+	Anonymous               bool                  `name:"anonymous" help:"Do not require a tnl visitor credential; the local service still owns its own authentication."`
+	RequirePostQuantum      *bool                 `name:"require-post-quantum" help:"Require hybrid visitor TLS (default); false explicitly permits classical visitor TLS."`
+	AllowPlaintextTarget    *bool                 `name:"allow-plaintext-target" help:"Explicitly permit plaintext to a non-loopback target. Does not weaken visitor TLS."`
+	AllowClassicalTargetTLS *bool                 `name:"allow-classical-target-tls" help:"Explicitly permit classical target TLS with certificate and hostname verification."`
+	IP                      []string              `name:"ip" help:"Restrict visitor source addresses; repeat for each address, CIDR or 'current'."`
+	Ephemeral               bool                  `name:"ephemeral" env:"TNL_EPHEMERAL" help:"Remove the public URL when this tunnel stops."`
+	Requests                *int                  `name:"requests" env:"TNL_REQUESTS" help:"Total application requests admitted before the tunnel drains."`
+	RateRequests            *int                  `name:"rate-requests" env:"TNL_RATE_REQUESTS" help:"Number of requests admitted per rate period. Requires --rate-per."`
+	RatePer                 string                `name:"rate-per" env:"TNL_RATE_PER" help:"Rate period, such as 1m. Requires --rate-requests."`
+	RateBurst               *int                  `name:"rate-burst" help:"Maximum burst of application work admitted by the rate limit."`
+	Concurrency             *int                  `name:"concurrency" env:"TNL_CONCURRENCY" help:"Maximum simultaneous HTTP work or TCP connections."`
+	TargetCAFile            string                `name:"target-ca-file" env:"TNL_TARGET_CA_FILE" type:"path" help:"Additional PEM certificate authorities for an HTTPS target."`
+	InspectionMode          config.InspectionMode `name:"inspection-mode" enum:"none,summary" default:"summary" help:"Local HTTP inspection: summary (default) or none."`
 
 	ephemeralFromCLI         bool
 	domainFromCLI            bool

@@ -75,6 +75,7 @@ export type DeploymentTarget = {
    */
   address: string;
   tls?: DeploymentTargetTls;
+  target_security?: TargetSecurity;
 };
 
 export type DeploymentTargets = {
@@ -91,6 +92,7 @@ export type DeploymentTargetStatus = {
   app?: true;
   address?: string;
   tls?: DeploymentTargetTls;
+  target_security?: TargetSecurity;
   discovery?: ProjectTargetDiscovery;
 };
 
@@ -197,6 +199,20 @@ export type PublisherRuntimeStatus = {
 };
 
 export type ServiceProtocol = "http" | "tcp" | "mysql" | "postgres" | "kubernetes";
+
+/**
+ * Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+ */
+export type TargetSecurity = {
+  /**
+   * Allow plaintext to a non-loopback target. Does not permit classical TLS or weaken visitor TLS.
+   */
+  allow_plaintext?: boolean;
+  /**
+   * Allow classical target TLS with certificate and hostname verification. Does not permit plaintext or weaken visitor TLS.
+   */
+  allow_classical_tls?: boolean;
+};
 
 /**
  * Control-owned service TLS identity. HTTP uses shared port 443 without an exclusive ingress reservation, including when public access is disabled. Other protocols use zero when no public ingress port is reserved; an allocated port remains reserved during temporary disablement. Only public enables ingress access. This port is never a machine-local connector port. Target trust is a separate publisher-side boundary.

@@ -2522,6 +2522,9 @@ type CreateServiceRequest struct {
 	// Reserve Create or recover one exact standalone service at the explicit domain and hostname, without reading team inventory. Requires a service-owned declaration and no worktree placement. Current members may reserve HTTP in their own namespace; shared names require current team administration. Recovery returns current intent without replacing it. This request flag does not select durable ownership, visitor permission, or publisher capability.
 	Reserve *bool `json:"reserve,omitempty"`
 
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
+
 	// TargetTls Approved publisher-to-target trust. This never selects or disables visitor TLS.
 	TargetTls *ServiceTargetTLS `json:"target_tls,omitempty"`
 	TeamId    TeamID            `json:"team_id"`
@@ -2743,6 +2746,9 @@ type DeploymentTarget struct {
 	// Address Explicit host:port, or an HTTP origin for a declared HTTP service. Does not evaluate local configuration or discover cloud resources.
 	Address string `json:"address"`
 
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
+
 	// Tls Verified publisher-to-target TLS. CA is system (the default), aws-rds, or PEM-encoded CA certificates; never a path or URL. aws-rds selects only the supplied endpoint's regional roots offline and requires its hostname for verification. Reads return captured CA material, not a discovery credential.
 	Tls *DeploymentTargetTLS `json:"tls,omitempty"`
 }
@@ -2756,6 +2762,9 @@ type DeploymentTargetStatus struct {
 
 	// Discovery Exact provider selector resolved by the assigned publisher with its own AWS credentials. Control does not discover targets or credentials. EKS requires kubernetes; RDS requires postgres or mysql, verified against provider metadata.
 	Discovery *ProjectTargetDiscovery `json:"discovery,omitempty"`
+
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
 
 	// Tls Verified publisher-to-target TLS. CA is system (the default), aws-rds, or PEM-encoded CA certificates; never a path or URL. aws-rds selects only the supplied endpoint's regional roots offline and requires its hostname for verification. Reads return captured CA material, not a discovery credential.
 	Tls *DeploymentTargetTLS `json:"tls,omitempty"`
@@ -3311,6 +3320,9 @@ type ProjectServiceConfiguration struct {
 
 	// TargetDiscovery Exact provider selector resolved by the assigned publisher with its own AWS credentials. Control does not discover targets or credentials. EKS requires kubernetes; RDS requires postgres or mysql, verified against provider metadata.
 	TargetDiscovery *ProjectTargetDiscovery `json:"target_discovery,omitempty"`
+
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
 
 	// TargetTls Publisher-to-target TLS trust, separate from visitor TLS. ca_pem adds CA certificates to the publisher's system roots. Control computes digest from the exact hostname and CA bytes. Omit it when changing trust settings; a supplied digest must match.
 	TargetTls *ProjectTargetTLS `json:"target_tls,omitempty"`
@@ -3905,6 +3917,9 @@ type Service struct {
 	ServiceRunId *ServiceRunID       `json:"service_run_id,omitempty"`
 	Source       *LocalServiceSource `json:"source,omitempty"`
 
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
+
 	// TargetTls Approved publisher-to-target trust. This never selects or disables visitor TLS.
 	TargetTls     *ServiceTargetTLS `json:"target_tls,omitempty"`
 	TeamId        TeamID            `json:"team_id,omitempty"`
@@ -4078,6 +4093,9 @@ type ServiceMetadata struct {
 	Protocol      ServiceProtocol  `json:"protocol"`
 	PublisherPool bool             `json:"publisher_pool"`
 
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
+
 	// TargetTls Approved publisher-to-target trust. This never selects or disables visitor TLS.
 	TargetTls     *ServiceTargetTLS `json:"target_tls,omitempty"`
 	TrustRevision int64             `json:"trust_revision,string"`
@@ -4150,6 +4168,9 @@ type ServiceRunDeclaration struct {
 	// PreferredRegions Ordered provider-qualified preferences, not hard placement constraints. Control uses nearby eligible capacity when preferred regions are unavailable. Publishers measure deployed regions by default; explicit preferences override their measured order. Omission uses available capacity.
 	PreferredRegions *[]string       `json:"preferred_regions,omitempty"`
 	Protocol         ServiceProtocol `json:"protocol"`
+
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
 
 	// TargetTls Approved publisher-to-target trust. This never selects or disables visitor TLS.
 	TargetTls *ServiceTargetTLS `json:"target_tls,omitempty"`
@@ -4444,6 +4465,15 @@ type SuppliedServiceCertificateInstalledRequest struct {
 	RunNumber                 int64  `json:"run_number,string"`
 }
 
+// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+type TargetSecurity struct {
+	// AllowClassicalTls Allow classical target TLS with certificate and hostname verification. Does not permit plaintext or weaken visitor TLS.
+	AllowClassicalTls bool `json:"allow_classical_tls,omitempty"`
+
+	// AllowPlaintext Allow plaintext to a non-loopback target. Does not permit classical TLS or weaken visitor TLS.
+	AllowPlaintext bool `json:"allow_plaintext,omitempty"`
+}
+
 // TeamID defines model for TeamID.
 type TeamID = ResourceID
 
@@ -4496,6 +4526,9 @@ type UpdateServiceRequest struct {
 	ExpectedTrustRevision int64           `json:"expected_trust_revision,string"`
 	Protocol              ServiceProtocol `json:"protocol"`
 	PublisherPool         bool            `json:"publisher_pool"`
+
+	// TargetSecurity Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+	TargetSecurity *TargetSecurity `json:"target_security,omitempty"`
 
 	// TargetTls Approved publisher-to-target trust. This never selects or disables visitor TLS.
 	TargetTls *ServiceTargetTLS `json:"target_tls,omitempty"`

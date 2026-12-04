@@ -25,36 +25,6 @@ class CreateDeploymentPublisherEnrollmentRequest(BaseModel):
     expires_in: Annotated[int, Field(ge=60, le=86400)] | None = 600
 
 
-class DeploymentTarget(BaseModel):
-    """An explicit address and optional publisher-to-target TLS. Declared Kubernetes services require tls; an empty tls object uses verified system roots and the address hostname."""
-
-    model_config = ConfigDict(extra="forbid")
-    address: Annotated[str, Field(min_length=1, max_length=8192)] = Field(
-        ...,
-        description="Explicit host:port, or an HTTP origin for a declared HTTP service. Does not evaluate local configuration or discover cloud resources.",
-    )
-    tls: DeploymentTargetTls | None = None
-
-
-class DeploymentTargets(RootModel[dict[str, DeploymentTarget]]):
-    root: dict[str, DeploymentTarget]
-
-
-class CreateDeploymentRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    name: Annotated[str, Field(pattern=r"^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$")] = Field(
-        ..., description="Project-unique name; local is reserved for client-side selection."
-    )
-    targets: DeploymentTargets
-
-
-class UpdateDeploymentRequest(BaseModel):
-    """Update addresses and TLS for selected existing bindings. Omitted services, visitor policy, hostname ownership, service names/protocols, and publisher authority remain unchanged. Does not add or remove bindings."""
-
-    model_config = ConfigDict(extra="forbid")
-    targets: DeploymentTargets
-
-
 class ProjectTargetDiscoveryType(StrEnum):
     EKS = "eks"
     RDS = "rds"
@@ -74,25 +44,6 @@ class ProjectTargetDiscovery(BaseModel):
     cluster: Annotated[str, Field(max_length=100)] | None = None
     instance: Annotated[str, Field(max_length=100)] | None = None
     endpoint: ProjectTargetDiscoveryEndpoint | None = None
-
-
-class DeploymentTargetStatusApp(Enum):
-    """The application supplies its bound HTTP listener at publication time."""
-
-    TRUE = True
-
-
-class DeploymentTargetStatus(BaseModel):
-    """One saved explicit address/TLS binding or a publisher-side discovery declaration saved by manager apply. Runtime mutations accept explicit addresses only and never evaluate these discovery declarations on control."""
-
-    model_config = ConfigDict(extra="forbid")
-    app: DeploymentTargetStatusApp | None = Field(
-        default=None,
-        description="The application supplies its bound HTTP listener at publication time.",
-    )
-    address: Annotated[str, Field(min_length=1, max_length=8192)] | None = None
-    tls: DeploymentTargetTls | None = None
-    discovery: ProjectTargetDiscovery | None = None
 
 
 class PublisherDeploymentReportProvider(StrEnum):
@@ -215,6 +166,71 @@ class DeploymentPublisherPage(BaseModel):
     model_config = ConfigDict(extra="forbid")
     publishers: Annotated[list[DeploymentPublisher], Field(max_length=100)]
     next_cursor: str | None = None
+
+
+class TargetSecurity(BaseModel):
+    """Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification."""
+
+    model_config = ConfigDict(extra="forbid")
+    allow_plaintext: bool | None = Field(
+        default=False,
+        description="Allow plaintext to a non-loopback target. Does not permit classical TLS or weaken visitor TLS.",
+    )
+    allow_classical_tls: bool | None = Field(
+        default=False,
+        description="Allow classical target TLS with certificate and hostname verification. Does not permit plaintext or weaken visitor TLS.",
+    )
+
+
+class DeploymentTarget(BaseModel):
+    """An explicit address and optional publisher-to-target TLS. Declared Kubernetes services require tls; an empty tls object uses verified system roots and the address hostname."""
+
+    model_config = ConfigDict(extra="forbid")
+    address: Annotated[str, Field(min_length=1, max_length=8192)] = Field(
+        ...,
+        description="Explicit host:port, or an HTTP origin for a declared HTTP service. Does not evaluate local configuration or discover cloud resources.",
+    )
+    tls: DeploymentTargetTls | None = None
+    target_security: TargetSecurity | None = None
+
+
+class DeploymentTargets(RootModel[dict[str, DeploymentTarget]]):
+    root: dict[str, DeploymentTarget]
+
+
+class DeploymentTargetStatusApp(Enum):
+    """The application supplies its bound HTTP listener at publication time."""
+
+    TRUE = True
+
+
+class DeploymentTargetStatus(BaseModel):
+    """One saved explicit address/TLS binding or a publisher-side discovery declaration saved by manager apply. Runtime mutations accept explicit addresses only and never evaluate these discovery declarations on control."""
+
+    model_config = ConfigDict(extra="forbid")
+    app: DeploymentTargetStatusApp | None = Field(
+        default=None,
+        description="The application supplies its bound HTTP listener at publication time.",
+    )
+    address: Annotated[str, Field(min_length=1, max_length=8192)] | None = None
+    tls: DeploymentTargetTls | None = None
+    target_security: TargetSecurity | None = None
+    discovery: ProjectTargetDiscovery | None = None
+
+
+class CreateDeploymentRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: Annotated[str, Field(pattern=r"^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$")] = Field(
+        ..., description="Project-unique name; local is reserved for client-side selection."
+    )
+    targets: DeploymentTargets
+
+
+class UpdateDeploymentRequest(BaseModel):
+    """Update addresses and TLS for selected existing bindings. Omitted services, visitor policy, hostname ownership, service names/protocols, and publisher authority remain unchanged. Does not add or remove bindings."""
+
+    model_config = ConfigDict(extra="forbid")
+    targets: DeploymentTargets
 
 
 class ServiceEndpoint(BaseModel):

@@ -251,6 +251,7 @@ func deploymentBindingSchema() *jsonschema.Schema {
 	properties.Set("ephemeral", &jsonschema.Schema{Type: "boolean", Description: "Remove the service after its publication stops."})
 	properties.Set("require_post_quantum", &jsonschema.Schema{Type: "boolean", Default: config.VisitorPostQuantumRequired(nil), Description: "Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS."})
 	properties.Set("traffic", trafficLimitsSchema())
+	properties.Set("target_security", (&jsonschema.Reflector{Anonymous: true, ExpandedStruct: true}).Reflect(config.TargetSecurity{}))
 	httpProperties := jsonschema.NewProperties()
 	httpProperties.Set("request_body_idle_timeout", &jsonschema.Schema{Type: "string", Pattern: config.DurationPattern,
 		Default:     applicationlimits.DefaultRequestBodyIdleTimeout.String(),

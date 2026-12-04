@@ -18,35 +18,37 @@ import (
 
 // PublicOptions contains selected publication inputs, independent of CLI flags.
 type PublicOptions struct {
-	Telemetry          *clienttelemetry.Collector
-	TelemetryDisabled  bool
-	PreferredRegions   []string
-	RequirePostQuantum *bool
-	Target             string
-	TargetCAFile       string
-	TargetTLSName      string
-	ProjectRoot        string
-	Project            clientproject.Project
-	Service            string
-	StateDir           string
-	ServerURL          string
-	AccessToken        string
-	PublicURL          string
-	Name               string
-	FallbackName       string
-	Domain             string
-	Team               string
-	SelectedTeam       string
-	Ephemeral          bool
-	Demo               bool
-	Anonymous          bool
-	IP                 []string
-	Access             *config.Access
-	Limits             applicationlimits.Limits
-	InspectionMode     config.InspectionMode
-	Inspection         *config.Inspection
-	Resolver           target.TargetResolver
-	Authenticate       func(context.Context, *clientstate.Database, string, string) (*auth.Client, error)
+	Telemetry               *clienttelemetry.Collector
+	TelemetryDisabled       bool
+	PreferredRegions        []string
+	RequirePostQuantum      *bool
+	AllowPlaintextTarget    *bool
+	AllowClassicalTargetTLS *bool
+	Target                  string
+	TargetCAFile            string
+	TargetTLSName           string
+	ProjectRoot             string
+	Project                 clientproject.Project
+	Service                 string
+	StateDir                string
+	ServerURL               string
+	AccessToken             string
+	PublicURL               string
+	Name                    string
+	FallbackName            string
+	Domain                  string
+	Team                    string
+	SelectedTeam            string
+	Ephemeral               bool
+	Demo                    bool
+	Anonymous               bool
+	IP                      []string
+	Access                  *config.Access
+	Limits                  applicationlimits.Limits
+	InspectionMode          config.InspectionMode
+	Inspection              *config.Inspection
+	Resolver                target.TargetResolver
+	Authenticate            func(context.Context, *clientstate.Database, string, string) (*auth.Client, error)
 }
 
 type ServiceOptions struct {
