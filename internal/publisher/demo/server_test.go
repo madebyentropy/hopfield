@@ -68,12 +68,15 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 		"outline: 2px solid var(--primary)",
 		"cursor: progress",
 		`busy(true, "pinging...")`,
+		`ingress (<span id="ingress-region" class="path-label">--</span>)`,
+		`relay (<span id="relay-region" class="path-label">--</span>)`,
+		`publisher (<span id="publisher-label">your computer</span>)`,
 	} {
 		if !strings.Contains(html, want) {
 			t.Errorf("demo page missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"browser pong", "↓", `id="feedback-guide"`, "open the feedback toolbar and sign in", "demo activity resets at midnight Pacific time."} {
+	for _, unwanted := range []string{"browser pong", "↓", `id="feedback-guide"`, "open the feedback toolbar and sign in", "demo activity resets at midnight Pacific time.", "tnl -> local demo"} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}
