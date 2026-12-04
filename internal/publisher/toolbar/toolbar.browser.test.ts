@@ -15,7 +15,7 @@ test("page code headers cannot cover feedback or intercept its controls", async 
   await feedback.openList();
   const dialog = page.getByRole("dialog");
   const bounds = await dialog.boundingBox();
-  expect(bounds).not.toBeNull();
+  if (!bounds) throw new Error("feedback dialog has no bounds");
   await page.evaluate((top) => {
     const style = document.createElement("style");
     style.nonce = "toolbar-test";
@@ -33,15 +33,15 @@ test("page code headers cannot cover feedback or intercept its controls", async 
     });
     document.head.append(style);
     document.body.append(header);
-  }, bounds!.y);
+  }, bounds.y);
   const close = page.getByRole("button", { name: "Close feedback" });
   const control = await close.boundingBox();
-  expect(control).not.toBeNull();
+  if (!control) throw new Error("feedback close button has no bounds");
   await expect
     .poll(() =>
       page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.matches("[data-tnl-feedback]"), {
-        x: control!.x + control!.width / 2,
-        y: control!.y + control!.height / 2,
+        x: control.x + control.width / 2,
+        y: control.y + control.height / 2,
       }),
     )
     .toBe(true);
