@@ -121,7 +121,7 @@ test.each(["failure", "not ready"])("can retry after startup is %s", async (kind
   }
 });
 
-test("shows each response's path, renders IDs as text, and clears unavailable metadata", async () => {
+test("updates compact hop labels and clears unavailable observations", async () => {
   const html = await readFile(new URL("./page.html", import.meta.url), "utf8");
   const page = await browser.newPage({ viewport: { width: 320, height: 1000 } });
   let count = 0;
@@ -138,6 +138,7 @@ test("shows each response's path, renders IDs as text, and clears unavailable me
           public_url: "https://demo.example.test",
           request_count: count,
           generated_at: "2026-12-01T12:00:00Z",
+          publisher_label: "aws:us-east-1",
           ...(count === 2
             ? {}
             : {
@@ -153,26 +154,29 @@ test("shows each response's path, renders IDs as text, and clears unavailable me
                   publisher_connection_id: "pc-" + count,
                   visitor_connection_id: "vc-" + count,
                   publisher_transport: "wss",
+                  ingress_relay_transport: "quic",
+                  publisher_rtt_ms: 12.3,
                 },
               }),
         },
       });
     });
     await page.goto("http://demo.test/");
-    const path = page.locator("#network-path");
-    await expect.poll(() => path.textContent()).toContain("relay aws:us-west-1");
-    expect(await path.textContent()).toContain("<img src=x onerror=alert(1)>");
-    expect(await path.locator("img").count()).toBe(0);
+    const path = page.locator("#network-diagram");
+    await expect.poll(() => path.textContent()).toContain("aws:us-west-1");
+    expect(await path.textContent()).not.toContain("vc-0");
+    expect(await page.locator("#publisher-label").textContent()).toBe("aws:us-east-1");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
     await page.getByRole("button", { name: "ping", exact: true }).click();
-    await expect.poll(() => path.textContent()).toContain("relay aws:us-east-1");
-    expect(await path.textContent()).toContain("publisher slot 1 (pc-1)");
-    expect(await path.textContent()).toContain("visitor: vc-1");
-    expect(await path.textContent()).toContain("traceparent: unknown");
+    await expect.poll(() => page.locator("#relay-region").textContent()).toBe("aws:us-east-1");
+    expect(await path.textContent()).toContain("wss · RTT 12.3 ms · slot 1");
+    expect(await path.textContent()).toContain("quic · RTT -- ms");
     await page.getByRole("button", { name: "ping", exact: true }).click();
-    await expect.poll(() => path.textContent()).toBe("unknown");
+    await expect
+      .poll(() => page.locator("#relay-publisher").textContent())
+      .toBe("-- · RTT -- ms · slot --");
   } finally {
     await page.close();
   }

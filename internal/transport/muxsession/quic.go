@@ -288,6 +288,7 @@ func quicConfig(config *quic.Config) *quic.Config {
 }
 
 type quicSession struct {
+	rtt           rttObservation
 	connection    *quic.Conn
 	owned         *QUICTransport
 	closeOnce     sync.Once

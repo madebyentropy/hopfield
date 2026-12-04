@@ -182,8 +182,9 @@
         overflow: hidden;
         font-size: 12px;
       }
-      #network-path {
-        white-space: pre-wrap;
+      .path-label {
+        color: var(--muted);
+        font-size: 12px;
         overflow-wrap: anywhere;
       }
       @media (max-width: 480px) {
@@ -229,10 +230,11 @@
       </header>
       <main>
         <p class="intro muted">
-          this app runs on your computer, published with <code>tnl publish --demo</code>. click ping
-          to send a request through its public URL and see the response.
+          click ping to send a request through this demo's public URL and see the response. try your
+          own with <code>tnl publish --demo</code>.
         </p>
         <figure
+          id="network-diagram"
           class="diagram"
           aria-label="a browser reaches this local demo through a public URL and the tnl server"
         >
@@ -244,12 +246,15 @@
           <a id="public-url" class="url" href="#">tnl.dev</a>
           <pre>
   |
-  v
- tnl server
-  | encrypted traffic
+  v</pre>
+          <div>ingress <span id="ingress-region" class="path-label">--</span></div>
+          <pre class="path-label">  | <span id="ingress-relay">-- · RTT -- ms</span>
+  v</pre>
+          <div>relay <span id="relay-region" class="path-label">--</span></div>
+          <pre class="path-label">  | <span id="relay-publisher">-- · RTT -- ms · slot --</span>
   v</pre>
           <div class="computer">
-            <div class="computer-label">[ your computer ]</div>
+            <div class="computer-label">[ <span id="publisher-label">your computer</span> ]</div>
             <pre>tnl -> local demo</pre>
             <dl class="values">
               <dt>count</dt>
@@ -263,15 +268,11 @@
             </dl>
           </div>
         </figure>
-        <details open>
-          <summary>network path for this response</summary>
-          <pre id="network-path">unknown</pre>
-          <p class="muted">
-            each connection can take a different path. regions and transport are shown only when
-            known.
-          </p>
-        </details>
         <button id="ping" type="button" disabled aria-busy="true">connecting...</button>
+        <p id="feedback-guide" class="muted">
+          open the feedback toolbar and sign in to explore example pins or leave your own comment.
+          demo activity resets at midnight Pacific time.
+        </p>
         <p id="sign-in" class="muted" hidden>
           to publish your own app, run <code>tnl auth login</code> in your terminal.
         </p>
@@ -295,24 +296,16 @@
         url.href = state.public_url;
         document.getElementById("request-count").textContent = state.request_count;
         document.getElementById("sign-in").hidden = !state.guest;
-        const path = state.network_path;
-        document.getElementById("network-path").textContent = path
-          ? [
-              `ingress ${path.ingress_region || "unknown region"} (${path.ingress_id})`,
-              "  |",
-              "  v",
-              `relay ${path.relay_region || "unknown region"} (${path.relay_id})`,
-              `  | ${path.publisher_transport || "unknown transport"}`,
-              "  v",
-              `publisher slot ${path.connection_slot} (${path.publisher_connection_id})`,
-              "",
-              `ingress run: ${path.ingress_run_id}`,
-              `relay run: ${path.relay_run_id}`,
-              `service run: ${path.service_run_id}`,
-              `visitor: ${path.visitor_connection_id}`,
-              `traceparent: ${path.traceparent || "unknown"}`,
-            ].join("\n")
-          : "unknown";
+        const path = state.network_path || {};
+        const rtt = (value) => (Number.isFinite(value) && value > 0 ? value.toFixed(1) : "--");
+        document.getElementById("ingress-region").textContent = path.ingress_region || "--";
+        document.getElementById("relay-region").textContent = path.relay_region || "--";
+        document.getElementById("publisher-label").textContent =
+          state.publisher_label || "your computer";
+        document.getElementById("ingress-relay").textContent =
+          `${path.ingress_relay_transport || "--"} · RTT ${rtt(path.ingress_relay_rtt_ms)} ms`;
+        document.getElementById("relay-publisher").textContent =
+          `${path.publisher_transport || "--"} · RTT ${rtt(path.publisher_rtt_ms)} ms · slot ${path.connection_slot ?? "--"}`;
       }
       async function request(path, options) {
         const response = await fetch(path, options);

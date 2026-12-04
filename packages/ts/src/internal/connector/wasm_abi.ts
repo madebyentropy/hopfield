@@ -56,7 +56,7 @@ export interface WasmDeployment {
 
 export interface WasmPublisherHost {
   readonly certificate?: (signal: AbortSignal) => Promise<ServiceCertificate>;
-  readonly fetch: (request: Request, networkPath?: unknown) => Response | Promise<Response>;
+  readonly fetch: (request: Request) => Response | Promise<Response>;
   readonly controlFetch: TnlFetch;
   readonly storage: PublisherStorageHost;
   readonly signal: AbortSignal;

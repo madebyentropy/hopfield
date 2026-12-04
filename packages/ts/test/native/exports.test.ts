@@ -27,7 +27,7 @@ test("the package root has no runtime operations or legacy entry points", () => 
       `
     import assert from 'node:assert/strict';
     import * as root from '@madebyentropy/tnl';
-    assert.deepEqual(Object.keys(root).sort(), ['TnlError', 'networkPath', 'response']);
+    assert.deepEqual(Object.keys(root).sort(), ['TnlError', 'response']);
     for (const legacy of ['http', 'durable-object']) {
       await assert.rejects(import('@madebyentropy/tnl/' + legacy), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
     }

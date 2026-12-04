@@ -67,6 +67,7 @@ type acceptResult struct {
 }
 
 type yamuxSession struct {
+	rtt        rttObservation
 	session    *yamux.Session
 	network    net.Conn
 	owned      *yamuxNetwork

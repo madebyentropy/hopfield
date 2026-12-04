@@ -26,7 +26,6 @@ import (
 	publisherservice "github.com/madebyentropy/tnl/internal/publisher/service"
 	targetplan "github.com/madebyentropy/tnl/internal/publisher/target"
 	"github.com/madebyentropy/tnl/internal/security/credentials"
-	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 )
 
@@ -287,10 +286,7 @@ func PublishHTTP(ctx context.Context, flags PublicOptions, output *Presentation)
 		return err
 	}
 	if flags.Demo {
-		cfg.Demo, cfg.Feedback, cfg.ProjectService = true, true, "demo"
-		cfg.HTTPResponseHooks = func(publisherservice.HTTPRun) httpstream.ResponseHooks {
-			return httpstream.ResponseHooks{Observe: demo.ObserveResponse}
-		}
+		publisherservice.ConfigureDemo(&cfg, localDemo)
 		if guest != nil {
 			cfg.RelayIPv4Only = true
 			trial, err := clientcontrol.New(server, guestHTTP, credentials.AccessToken(guest.AccessToken))

@@ -1,5 +1,3 @@
-import { requestNetworkPaths } from "./network_path.js";
-
 const wrappedRequests = new WeakSet<Request>();
 
 // go supplies a genuine Request with raw headers attached: browser Request
@@ -14,8 +12,6 @@ export function preserveRequestHeaders(request: Request): Request {
     value: () => {
       const copy = nativeClone.call(request);
       Object.defineProperty(copy, "headers", { value: new Headers(headers) });
-      const path = requestNetworkPaths.get(request);
-      if (path !== undefined) requestNetworkPaths.set(copy, path);
       return preserveRequestHeaders(copy);
     },
   });

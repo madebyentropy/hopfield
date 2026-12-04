@@ -591,7 +591,7 @@ func (c *Claimed) Serve(ctx context.Context) (result error) {
 				defer func() { recordHTTPCleanup(visitor.http.retire()) }()
 				diagnostic.step = "serve"
 				ctx := context.WithValue(visitor.http.ctx, publicVisitorDiagnosticKey{}, &diagnostic)
-				ctx = context.WithValue(ctx, publisherTransportKey{}, c.transport)
+				ctx = context.WithValue(ctx, publisherTransportKey{}, publisherPathSource{c.transport, c.session.RTT})
 				err := c.bound.serveBody(ctx, c.ref, visitor, incoming.Header, incoming.CloseWrite, incoming.RequestCapacity, visitor)
 				diagnostic.finish(ctx, err)
 			})
@@ -609,7 +609,7 @@ func (c *Claimed) Serve(ctx context.Context) (result error) {
 		workers.Go(func() {
 			defer release()
 			defer incoming.Stream().Close()
-			ctx := context.WithValue(incoming.Context(), publisherTransportKey{}, c.transport)
+			ctx := context.WithValue(incoming.Context(), publisherTransportKey{}, publisherPathSource{c.transport, c.session.RTT})
 			_ = c.bound.serveBody(ctx, c.ref, incoming.Stream(), incoming.Header, incoming.CloseWrite, incoming.RequestCapacity, nil)
 		})
 	}

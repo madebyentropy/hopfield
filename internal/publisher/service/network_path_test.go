@@ -1,14 +1,18 @@
 package service
 
 import (
+	"context"
 	"io"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/naming/opaqueid"
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/muxsession"
 	controlv1 "github.com/madebyentropy/tnl/pkg/api/control/public/v1"
 	"github.com/madebyentropy/tnl/pkg/protocol/tunnelv1"
 )
@@ -21,6 +25,12 @@ func TestNetworkPathFollowsEachHTTPConnectionAndReplacement(t *testing.T) {
 				path, ok := observability.NetworkPathFromContext(r.Context())
 				if !ok {
 					t.Error("accepted request lost its network path")
+				}
+				if r.Header.Get("Tnl-Visitor-Connection-Id") != path.VisitorConnectionID ||
+					r.Header.Get("Tnl-Relay-Region") != path.RelayRegion ||
+					r.Header.Get("Tnl-Publisher-Connection-Slot") != strconv.Itoa(int(path.ConnectionSlot)) ||
+					r.Header.Get("Tnl-Network-Path") != "" || r.Header.Get("Traceparent") != "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01" {
+					t.Error("application path headers differ from accepted path", r.Header)
 				}
 				paths <- path
 				_, _ = io.WriteString(w, "unchanged application response")
@@ -59,7 +69,7 @@ func TestNetworkPathFollowsEachHTTPConnectionAndReplacement(t *testing.T) {
 			}
 			firstPath := request(first)
 			secondPath := request(second)
-			if firstPath.VisitorConnectionID == secondPath.VisitorConnectionID || request(first) != firstPath {
+			if firstPath.VisitorConnectionID == secondPath.VisitorConnectionID || request(first).VisitorConnectionID != firstPath.VisitorConnectionID {
 				t.Fatal("keep-alive requests did not retain their own connection path")
 			}
 			if h2 {
@@ -89,4 +99,35 @@ func TestNetworkPathFollowsEachHTTPConnectionAndReplacement(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestNetworkPathOmitsExpiredIngressRTTOnRequestSnapshot(t *testing.T) {
+	for _, age := range []time.Duration{time.Second, 2 * muxsession.RTTMaxAge, -time.Minute} {
+		h := tunnelv1.ServiceForwardingHeader{NetworkPath: &tunnelv1.ServiceNetworkPath{IngressRelayRTTMillis: 3.5, IngressRelayRTTObservedAt: time.Now().Add(-age)}}
+		h.PublicService = &tunnelv1.PublicServiceAdmission{}
+		ctx := withNetworkPath(context.Background(), h)
+		path, ok := observability.NetworkPathFromContext(ctx)
+		if !ok || (path.IngressRelayRTTMillis > 0) != (age == time.Second) {
+			t.Fatal(age, path, ok)
+		}
+	}
+}
+
+func TestNetworkPathExpiresIngressRTTOnSameVisitor(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := tunnelv1.ServiceForwardingHeader{
+			PublicService: &tunnelv1.PublicServiceAdmission{},
+			NetworkPath:   &tunnelv1.ServiceNetworkPath{IngressRelayTransport: "quic", IngressRelayRTTMillis: 3.5, IngressRelayRTTObservedAt: time.Now()},
+		}
+		ctx := withNetworkPath(t.Context(), h)
+		first, _ := observability.NetworkPathFromContext(ctx)
+		if first.IngressRelayRTTMillis != 3.5 {
+			t.Fatal(first)
+		}
+		time.Sleep(muxsession.RTTMaxAge + time.Nanosecond)
+		later, _ := observability.NetworkPathFromContext(ctx)
+		if later.IngressRelayRTTMillis != 0 || !later.IngressRelayRTTObservedAt.IsZero() || later.IngressRelayTransport != "quic" {
+			t.Fatal("long-lived visitor retained stale RTT or lost transport", later)
+		}
+	})
 }

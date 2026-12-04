@@ -1,50 +1,33 @@
 package demo
 
 import (
-	"bytes"
-	"encoding/json"
-	"errors"
-	"io"
+	"math"
 	"net/http"
 	"strconv"
 
 	"github.com/madebyentropy/tnl/internal/observability"
 )
 
-type StateResponseError struct{ Cause error }
-
-func (*StateResponseError) Error() string   { return "could not read the demo state response" }
-func (*StateResponseError) Code() string    { return "demo_state_invalid" }
-func (e *StateResponseError) Unwrap() error { return e.Cause }
-
-// ObserveResponse adds this response's accepted path at the publisher boundary.
-// the loopback demo never trusts request headers and shared State never retains a
-// visitor's path. using the existing response hook preserves feedback injection.
-func ObserveResponse(response *http.Response) error {
-	if response.StatusCode != http.StatusOK ||
-		(response.Request.URL.Path != "/state" && response.Request.URL.Path != "/ping") {
+// the publisher replaces these individual headers before application dispatch.
+// the demo consumes them like any other HTTP application, including on loopback.
+func requestNetworkPath(h http.Header) *observability.NetworkPath {
+	if h.Get("Tnl-Visitor-Connection-Id") == "" {
 		return nil
 	}
-	path, ok := observability.NetworkPathFromContext(response.Request.Context())
-	if !ok {
-		return nil
+	p := &observability.NetworkPath{Version: 1,
+		IngressID: h.Get("Tnl-Ingress-Id"), IngressRunID: h.Get("Tnl-Ingress-Run-Id"), IngressRegion: h.Get("Tnl-Ingress-Region"),
+		RelayID: h.Get("Tnl-Relay-Id"), RelayRunID: h.Get("Tnl-Relay-Run-Id"), RelayServiceID: h.Get("Tnl-Relay-Service-Id"), RelayRegion: h.Get("Tnl-Relay-Region"),
+		ServiceID: h.Get("Tnl-Service-Id"), ServiceRunID: h.Get("Tnl-Service-Run-Id"),
+		PublisherConnectionID: h.Get("Tnl-Publisher-Connection-Id"), VisitorConnectionID: h.Get("Tnl-Visitor-Connection-Id"),
+		IngressRelayTransport: h.Get("Tnl-Ingress-Relay-Transport"), PublisherTransport: h.Get("Tnl-Publisher-Transport"), TraceParent: h.Get("Tnl-Traceparent"),
 	}
-	wire, err := io.ReadAll(io.LimitReader(response.Body, 16<<10))
-	closeErr := response.Body.Close()
-	var state State
-	if err == nil {
-		err = json.Unmarshal(wire, &state)
+	slot, _ := strconv.ParseUint(h.Get("Tnl-Publisher-Connection-Slot"), 10, 8)
+	p.ConnectionSlot = uint8(slot)
+	p.ConnectionAssignmentRevision, _ = strconv.ParseUint(h.Get("Tnl-Publisher-Connection-Assignment-Revision"), 10, 64)
+	for name, target := range map[string]*float64{"Tnl-Ingress-Relay-Rtt-Ms": &p.IngressRelayRTTMillis, "Tnl-Publisher-Rtt-Ms": &p.PublisherRTTMillis} {
+		if value, err := strconv.ParseFloat(h.Get(name), 64); err == nil && value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0) {
+			*target = value
+		}
 	}
-	if err = errors.Join(err, closeErr); err != nil {
-		return &StateResponseError{Cause: err}
-	}
-	state.NetworkPath = &path
-	wire, err = json.Marshal(state)
-	if err != nil {
-		return &StateResponseError{Cause: err}
-	}
-	response.Body = io.NopCloser(bytes.NewReader(wire))
-	response.ContentLength = int64(len(wire))
-	response.Header.Set("Content-Length", strconv.Itoa(len(wire)))
-	return nil
+	return p
 }

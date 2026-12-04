@@ -310,6 +310,10 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 			if err != nil {
 				return false, err
 			}
+			req.Header.Set("Tnl-Visitor-Connection-Id", "forged")
+			req.Header.Set("Tnl-Ingress-Relay-Transport", "forged")
+			req.Header.Set("Connection", "Tnl-Visitor-Connection-Id, Tnl-Ingress-Relay-Transport")
+			req.Header.Set("Traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
 			resp, err := visitor.Do(req)
 			if err != nil {
 				return want == "", nil
@@ -324,6 +328,11 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 			}
 			if resp.StatusCode == http.StatusOK {
 				assertCertificate(resp, certificate)
+				if id := resp.Header.Get("X-Observed-Visitor"); !strings.HasPrefix(id, "vc_") ||
+					(resp.Header.Get("X-Observed-Transport") != "wss" && resp.Header.Get("X-Observed-Transport") != "quic") || resp.Header.Get("X-Observed-Publisher") == "" ||
+					resp.Header.Get("X-Observed-Traceparent") != req.Header.Get("Traceparent") {
+					t.Fatal("native application lost trusted individual path headers", resp.Header)
+				}
 			}
 			return resp.StatusCode == http.StatusOK && string(body) == want, err
 		})
@@ -381,7 +390,15 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 		}
 		t.Cleanup(transport.CloseIdleConnections)
 		client := &http.Client{Transport: transport, Timeout: 5 * time.Second}
-		response, err := client.Get("https://" + privateService.Endpoint.Hostname)
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+privateService.Endpoint.Hostname, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		request.Header.Set("Tnl-Visitor-Connection-Id", "forged")
+		request.Header.Set("Tnl-Ingress-Relay-Transport", "forged")
+		request.Header.Set("Tnl-Publisher-Transport", "forged")
+		request.Header.Set("Traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
+		response, err := client.Do(request)
 		if err != nil {
 			t.Fatal("connector-only publisher did not serve a private request", err)
 		}
@@ -392,6 +409,10 @@ func TestIntegrationNativePublisherRelayTraffic(t *testing.T) {
 		owner.stop()
 		if err != nil || response.StatusCode != http.StatusOK || string(body) != name+":initial" {
 			t.Fatalf("%s private publisher returned status %d, body %q (%v)", sdk, response.StatusCode, body, err)
+		}
+		if response.Header.Get("X-Observed-Visitor") != "" || response.Header.Get("X-Observed-Transport") != "" ||
+			response.Header.Get("X-Observed-Publisher") != "" || response.Header.Get("X-Observed-Traceparent") != request.Header.Get("Traceparent") {
+			t.Fatal("connector request retained spoofed public path or lost application trace", response.Header)
 		}
 		assertCertificate(response, owner.CertificateSHA256)
 	}

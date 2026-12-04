@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/madebyentropy/tnl/internal/observability"
+	"github.com/madebyentropy/tnl/internal/transport/httpstream"
 )
 
 func publisherFunction(t *testing.T, source string) js.Value {
@@ -63,10 +64,13 @@ func TestPublisherFetchRequestAndResponse(t *testing.T) {
 	}
 }
 
-func TestPublisherFetchNetworkPathUsesContextNotRequestHeaders(t *testing.T) {
-	handler := publisherTestHandler(t, `async (request, path) => {
-		if (request.headers.get("tnl-network-path") !== "forged") throw Error("changed app header");
-		return new Response(JSON.stringify(path ?? null));
+func TestPublisherFetchReceivesIndividualPathHeaders(t *testing.T) {
+	handler := publisherTestHandler(t, `async request => {
+		if (request.headers.has("tnl-network-path")) throw Error("retained spoof");
+		return new Response(JSON.stringify({
+			relay_region: request.headers.get("tnl-relay-region"),
+			publisher_transport: request.headers.get("tnl-publisher-transport")
+		}));
 	}`)
 	for _, known := range []bool{false, true} {
 		request := httptest.NewRequest(http.MethodGet, "https://preview.example.test/", nil)
@@ -78,8 +82,8 @@ func TestPublisherFetchNetworkPathUsesContextNotRequestHeaders(t *testing.T) {
 			}))
 		}
 		response := httptest.NewRecorder()
-		handler.ServeHTTP(response, request)
-		if response.Code != 200 || !known && response.Body.String() != "null" ||
+		httpstream.NetworkPathHeaders(handler).ServeHTTP(response, request)
+		if response.Code != 200 || !known && response.Body.String() != `{"relay_region":null,"publisher_transport":null}` ||
 			known && (!strings.Contains(response.Body.String(), `"relay_region":"aws:us-west-1"`) ||
 				!strings.Contains(response.Body.String(), `"publisher_transport":"wss"`)) {
 			t.Fatal("host request lost its context-bound network path", response.Code, response.Body.String())

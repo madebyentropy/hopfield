@@ -4,7 +4,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -12,8 +11,6 @@ import (
 	"strings"
 	"sync"
 	"syscall/js"
-
-	"github.com/madebyentropy/tnl/internal/observability"
 )
 
 const publisherChunkSize = 64 << 10
@@ -209,12 +206,7 @@ func (h *publisherFetchHandler) serve(ctx context.Context, w http.ResponseWriter
 		result = errors.Join(result, closeRequest())
 	}()
 	pending, err := publisherJS(func() js.Value {
-		path := js.Undefined()
-		if value, ok := observability.NetworkPathFromContext(ctx); ok {
-			wire, _ := json.Marshal(value)
-			path = js.Global().Get("JSON").Call("parse", string(wire))
-		}
-		return h.fetch.Invoke(request, path)
+		return h.fetch.Invoke(request)
 	})
 	if err != nil {
 		return false, err

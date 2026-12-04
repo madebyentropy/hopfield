@@ -509,6 +509,24 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 }
 
 func exercisePublisherWASMPublicStream(ctx context.Context, visitor *http.Client, origin string) error {
+	pathRequest, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/network-path", nil)
+	if err != nil {
+		return err
+	}
+	pathRequest.Header.Set("Tnl-Visitor-Connection-Id", "forged")
+	pathRequest.Header.Set("Connection", "Tnl-Visitor-Connection-Id, Tnl-Publisher-Transport")
+	pathRequest.Header.Set("Traceparent", "00-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-bbbbbbbbbbbbbbbb-01")
+	pathResponse, err := visitor.Do(pathRequest)
+	if err != nil {
+		return err
+	}
+	var headers map[string]string
+	err = json.NewDecoder(io.LimitReader(pathResponse.Body, 16384)).Decode(&headers)
+	_ = pathResponse.Body.Close()
+	if err != nil || !strings.HasPrefix(headers["tnl-visitor-connection-id"], "vc_") || headers["tnl-publisher-transport"] != "wss" ||
+		headers["tnl-ingress-relay-transport"] == "" || headers["traceparent"] != pathRequest.Header.Get("Traceparent") {
+		return errors.New("portable HTTP handler lost trusted individual network path headers")
+	}
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, origin+"/stream", nil)
 	if err != nil {
 		return errors.New("build public stream request")

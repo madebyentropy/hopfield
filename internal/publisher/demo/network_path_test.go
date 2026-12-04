@@ -1,66 +1,53 @@
 package demo
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/madebyentropy/tnl/internal/observability"
 )
 
-func TestDemoResponseShowsOnlyItsOwnAcceptedPath(t *testing.T) {
-	demo := &Server{state: State{PublicURL: "https://demo.example.test"}}
-	for index, region := range []string{"aws:us-west-1", "aws:us-east-1", ""} {
-		request := httptest.NewRequest(http.MethodGet, "http://local.test/state", nil)
-		request.Header.Set("Tnl-Network-Path", "forged")
-		var want *observability.NetworkPath
-		if region != "" {
-			want = &observability.NetworkPath{Version: 1, RelayRegion: region, IngressRegion: "aws:us-east-1", ConnectionSlot: uint8(index)}
-			request = request.WithContext(observability.WithNetworkPath(request.Context(), *want))
-		}
-		recorder := httptest.NewRecorder()
-		demo.ServeHTTP(recorder, request)
-		response := recorder.Result()
-		response.Request = request
-		if err := ObserveResponse(response); err != nil {
-			t.Fatal(err)
+func TestDemoReadsHeadersAndEchoesBoundedChallenge(t *testing.T) {
+	demo := New(Options{Label: "aws:us-east-1"})
+	demo.SetPublicURL("https://demo.test")
+	demo.SetConnections([2]bool{true, true}, time.Now(), time.Now().Add(time.Minute))
+	for _, challenge := range []string{"nonce-._~42", strings.Repeat("a", 128), "", "bad%0Avalue", strings.Repeat("a", 129), "one&challenge=two"} {
+		request := httptest.NewRequest(http.MethodPost, "http://local.test/ping?challenge="+challenge, nil)
+		request.Header.Set("Tnl-Visitor-Connection-Id", "vc-real")
+		request.Header.Set("Tnl-Relay-Region", "aws:us-west-1")
+		request.Header.Set("Tnl-Publisher-Connection-Slot", "1")
+		// context is deliberately different: the application consumes headers.
+		request = request.WithContext(observability.WithNetworkPath(request.Context(), observability.NetworkPath{RelayRegion: "wrong"}))
+		response := httptest.NewRecorder()
+		demo.ServeHTTP(response, request)
+		if !validChallenge(challenge) {
+			if response.Code != 400 {
+				t.Fatal(challenge, response.Code)
+			}
+			continue
 		}
 		var state State
-		if err := json.NewDecoder(response.Body).Decode(&state); err != nil {
+		if err := json.Unmarshal(response.Body.Bytes(), &state); err != nil {
 			t.Fatal(err)
 		}
-		_ = response.Body.Close()
-		if want == nil && state.NetworkPath != nil || want != nil && (state.NetworkPath == nil || *state.NetworkPath != *want) {
-			t.Fatal("demo reused another request's path", state.NetworkPath, want)
-		}
-		if demo.state.NetworkPath != nil {
-			t.Fatal("demo retained a global service path")
+		if state.Challenge != challenge || state.NetworkPath == nil || state.NetworkPath.RelayRegion != "aws:us-west-1" || state.NetworkPath.ConnectionSlot != 1 || state.PublisherLabel != "aws:us-east-1" || len(state.PublisherConnections) != 2 || response.Header().Get("Cache-Control") != "no-store" {
+			t.Fatal(state)
 		}
 	}
-}
-
-type failedStateBody struct{ err error }
-
-func (b failedStateBody) Read([]byte) (int, error) { return 0, b.err }
-func (failedStateBody) Close() error               { return nil }
-
-func TestDemoPathResponseFailurePreservesCauseAndSafeMessage(t *testing.T) {
-	cause := errors.New("private upstream detail")
-	request := httptest.NewRequest(http.MethodGet, "http://local.test/state", nil)
-	request = request.WithContext(observability.WithNetworkPath(request.Context(), observability.NetworkPath{}))
-	response := &http.Response{StatusCode: 200, Request: request, Header: make(http.Header), Body: failedStateBody{cause}}
-	err := ObserveResponse(response)
-	var classified *StateResponseError
-	if !errors.As(err, &classified) || classified.Code() != "demo_state_invalid" || !errors.Is(err, cause) ||
-		err.Error() != "could not read the demo state response" {
-		t.Fatal("unsafe or unclassified demo response failure", err)
+	demo.SetConnections([2]bool{true, true}, time.Now().Add(-time.Hour), time.Now().Add(-time.Minute))
+	response := httptest.NewRecorder()
+	demo.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/state", nil))
+	var state State
+	_ = json.Unmarshal(response.Body.Bytes(), &state)
+	if state.NetworkPath != nil || state.Challenge != "" || state.PublisherConnections[0].State != "unknown" {
+		t.Fatal(state)
 	}
-	response.Body = io.NopCloser(bytes.NewBufferString(`not json`))
-	if err := ObserveResponse(response); !errors.As(err, &classified) {
-		t.Fatal("malformed state was accepted", err)
+	demo.ResetActivity()
+	if demo.state.RequestCount != 0 || demo.state.GeneratedAt != "" || demo.state.PublicURL != "https://demo.test" {
+		t.Fatal(demo.state)
 	}
 }

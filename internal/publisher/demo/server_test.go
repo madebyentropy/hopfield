@@ -59,8 +59,7 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 	html := strings.Join(strings.Fields(string(page)), " ")
 	for _, want := range []string{
 		"<dt>response</dt>",
-		"this app runs on your computer, published with",
-		"click ping to send a request through its public URL and see the response.",
+		"click ping to send a request through this demo's public URL and see the response.",
 		"border: 1px solid #525252",
 		"border-radius: 0",
 		"background: #242424",
@@ -78,7 +77,7 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}
 	}
-	for _, connector := range []string{"\n  | ping over HTTPS\n  v", "\n  |\n  v", "\n  | encrypted traffic\n  v"} {
+	for _, connector := range []string{"\n  | ping over HTTPS\n  v", "\n  |\n  v", `id="ingress-relay"`, `id="relay-publisher"`} {
 		if !strings.Contains(string(page), connector) {
 			t.Errorf("demo diagram missing aligned connector %q", connector)
 		}
@@ -126,7 +125,7 @@ func TestDemoPingUsesLocalStateAndStopsWithServer(t *testing.T) {
 	data, err := io.ReadAll(page.Body)
 	page.Body.Close()
 	if err != nil || page.StatusCode != http.StatusOK ||
-		!strings.Contains(string(data), "tnl server") || !strings.Contains(string(data), "round trip") ||
+		!strings.Contains(string(data), "ingress") || !strings.Contains(string(data), "round trip") ||
 		!strings.Contains(string(data), "generated at") ||
 		page.Header.Get("Cache-Control") != "no-store" ||
 		page.Header.Get("X-Frame-Options") != "DENY" ||
