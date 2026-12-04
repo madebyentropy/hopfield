@@ -1,5 +1,15 @@
 import { expect, test } from "vitest";
-import { observePath, parsePathObservation, parsePathResult, pathDiagram } from "../src/path.ts";
+import {
+  PAGE_PATH_HEADER,
+  PATH_BYTES,
+  observePath,
+  parsePathObservation,
+  parsePathResult,
+  parsePagePath,
+} from "../src/path.ts";
+import { pagePathTiming, navigationPath, pathDiagram } from "../src/path-display.ts";
+import { peerServer } from "../src/peers/http.ts";
+import { pageHost as host } from "./page-host.ts";
 
 const run = `srun_${"a".repeat(22)}`;
 const release = "b".repeat(64);
@@ -52,4 +62,54 @@ test("untrusted, missing, stale-run and invalid values never become a path claim
   expect(parsePathResult({ ...result, host: "<b>host</b>" })).toBeUndefined();
   expect(parsePathResult({ ...result, attempts: 4 })).toBeUndefined();
   expect(parsePathObservation({ ...path, secret: "not forwarded" })).not.toHaveProperty("secret");
+});
+
+test("navigation timing carries bounded path metadata without changing the page", () => {
+  const path = observePath(headers(), release, run, challenge);
+  const header = pagePathTiming(path, "SJC");
+  const timings = [...header.matchAll(/(\w+);desc="([^"]*)"/g)].map(([, name, description]) => ({
+    name: name ?? "",
+    description: description ?? "",
+  }));
+  expect(navigationPath(timings)).toBe(pathDiagram(path, "SJC"));
+  expect(navigationPath([])).toBeUndefined();
+  expect(navigationPath([{ name: "keepalive", description: "%broken" }])).toBeUndefined();
+  expect(
+    navigationPath([{ name: "keepalive", description: "x".repeat(PATH_BYTES + 1) }]),
+  ).toBeUndefined();
+  expect(parsePagePath("x".repeat(PATH_BYTES + 1))).toBeUndefined();
+  expect(parsePagePath("{")).toBeUndefined();
+  expect(pagePathTiming(path, '";dur=1')).not.toContain("dur=1");
+});
+
+test("only a serving peer's HTML response carries that request's path", async () => {
+  const lifetime = new AbortController();
+  const peer = peerServer(release, [], async () => new Response("pinned bytes"), lifetime.signal);
+  try {
+    const request = (pathname: string) =>
+      new Request(new URL(pathname, host.origin), { headers: headers() });
+    expect((await peer.fetch(request("/"))).headers.has(PAGE_PATH_HEADER)).toBe(false);
+    await peer.start(
+      host,
+      Date.now(),
+      undefined,
+      undefined,
+      () => {},
+      () => false,
+    );
+    for (const pathname of ["/", "/index.html"]) {
+      const response = await peer.fetch(request(pathname));
+      expect(await response.text()).toBe("pinned bytes");
+      expect(parsePagePath(response.headers.get(PAGE_PATH_HEADER))).toMatchObject({
+        runID: host.runID,
+        releaseID: release,
+      });
+    }
+    expect((await peer.fetch(request("/app.js"))).headers.has(PAGE_PATH_HEADER)).toBe(false);
+    lifetime.abort();
+    expect((await peer.fetch(request("/"))).headers.has(PAGE_PATH_HEADER)).toBe(false);
+  } finally {
+    lifetime.abort();
+    await peer.stop();
+  }
 });

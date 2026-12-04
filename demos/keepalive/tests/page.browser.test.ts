@@ -1,4 +1,6 @@
 import { fileURLToPath } from "node:url";
+import { createServer, type Server } from "node:http";
+import { once } from "node:events";
 import { build } from "esbuild";
 import { chromium } from "playwright";
 import { beforeAll, expect, test } from "vitest";
@@ -12,6 +14,7 @@ import { UPLOAD_BYTES } from "../src/policy.ts";
 import { ARTIFACT_PREFIX, digest, WASM_PATH, WORKER_PATH, type Release } from "../src/release.ts";
 import { pageBundle } from "./page-bundle.ts";
 import { PATH_CHECK, observePath } from "../src/path.ts";
+import { pagePathTiming } from "../src/path-display.ts";
 
 let site:
   | {
@@ -19,6 +22,7 @@ let site:
       initial: Set<string>;
       turn: string;
       tree: string;
+      path: string;
       release: Release;
     }
   | undefined;
@@ -38,7 +42,11 @@ beforeAll(async () => {
   const tree = chunks.find((chunk) =>
     chunk.moduleIds.some((id) => id.endsWith("/page/hosts.tsx")),
   )?.fileName;
-  if (!code || !turn || !tree) throw new Error("Missing fixture worker or optional chunks.");
+  const path = chunks.find((chunk) =>
+    chunk.moduleIds.some((id) => id.endsWith("/page/path.tsx")),
+  )?.fileName;
+  if (!code || !turn || !tree || !path)
+    throw new Error("Missing fixture worker or optional chunks.");
   files.set(WORKER_PATH, Buffer.from(code));
   files.set(WASM_PATH, Buffer.from("unused by the fixture worker"));
   const assets = await Promise.all(
@@ -49,13 +57,21 @@ beforeAll(async () => {
     })),
   );
   const release = { id: await digest(new TextEncoder().encode(JSON.stringify(assets))), assets };
-  site = { files, initial, turn: `/${turn}`, tree: `/${tree}`, release };
+  site = { files, initial, turn: `/${turn}`, tree: `/${tree}`, path: `/${path}`, release };
 });
 
-async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boolean } = {}) {
+async function fixture(
+  options: { bootstrap?: boolean; javaScriptEnabled?: boolean; clock?: boolean } = {},
+) {
   const built = site;
   if (!built) throw new Error("Missing built fixture.");
   const browser = await chromium.launch({ channel: "chrome" });
+  let navigation: Server | undefined;
+  const closeNavigation = () =>
+    new Promise<void>((resolve, reject) => {
+      if (!navigation) return resolve();
+      navigation.close((error) => (error ? reject(error) : resolve()));
+    });
   try {
     const page = await browser.newPage({ javaScriptEnabled: options.javaScriptEnabled ?? true });
     page.setDefaultTimeout(5_000);
@@ -81,20 +97,65 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
       holdTurn: false,
       turnRequested: false,
       pathReads: 0,
-      failPath: false,
+      pagePath: true,
     };
     const copied = new Set<string>();
     const scripts = new Set<string>();
     const heldTurn = Promise.withResolvers<void>();
     const close = async () => {
       heldTurn.resolve();
-      await browser.close();
+      const results = await Promise.allSettled([browser.close(), closeNavigation()]);
+      const failures = results.flatMap((result) =>
+        result.status === "rejected" ? [result.reason] : [],
+      );
+      if (failures.length) throw new AggregateError(failures);
     };
+    // keep navigation timing backed by an HTTP response, not synthetic timing.
+    navigation = createServer((_request, response) => {
+      const index = built.files.get("/index.html");
+      if (!index) throw new Error("Missing page.");
+      const body = options.bootstrap
+        ? startPage(index.toString(), "keepalive.example.test")
+        : index;
+      const headers: Record<string, string> = siteHeaders("text/html");
+      if (state.pagePath && !options.bootstrap)
+        headers["Server-Timing"] = pagePathTiming(
+          observePath(
+            new Headers({
+              "Tnl-Visitor-Connection-Id": "vc-fixture",
+              "Tnl-Service-Run-Id": host.runID,
+              "Tnl-Ingress-Region": "aws:us-east-1",
+              "Tnl-Relay-Region": "aws:us-west-1",
+              "Tnl-Ingress-Relay-Transport": "quic",
+              "Tnl-Publisher-Transport": "wss",
+              "Tnl-Publisher-Rtt-Ms": "12",
+              "Tnl-Publisher-Connection-Slot": "1",
+            }),
+            built.release.id,
+            host.runID,
+            "00000000-0000-4000-8000-000000000001",
+          ),
+          "SJC",
+        );
+      response.writeHead(200, headers);
+      response.end(body);
+    });
+    const listening = once(navigation, "listening");
+    navigation.listen(0, "127.0.0.1");
+    await listening;
+    const address = navigation.address();
+    if (address === null || typeof address === "string")
+      throw new Error("Missing navigation address.");
+    const origin = `http://127.0.0.1:${address.port}`;
     page.on("worker", () => state.workers++);
     await page.addInitScript(() => localStorage.setItem("keepalive.host-name", "quiet-pine"));
-    await page.clock.install({ time: state.now });
+    if (options.clock !== false) await page.clock.install({ time: state.now });
     await page.route("**/*", async (route) => {
       const url = new URL(route.request().url());
+      if (route.request().isNavigationRequest() && url.origin === origin) {
+        await route.continue();
+        return;
+      }
       if (url.pathname.endsWith(".js") && url.origin !== host.origin) scripts.add(url.pathname);
       const json = (value: unknown) =>
         route.fulfill({
@@ -116,29 +177,7 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
       else if (url.pathname === "/__keepalive/audience") await route.fulfill({ status: 204 });
       else if (url.pathname === PATH_CHECK) {
         state.pathReads++;
-        if (state.failPath) await route.fulfill({ status: 503 });
-        else
-          await json({
-            path: observePath(
-              new Headers({
-                "Tnl-Visitor-Connection-Id": "vc-fixture",
-                "Tnl-Service-Run-Id": host.runID,
-                "Tnl-Ingress-Region": "aws:us-east-1",
-                "Tnl-Relay-Region": "aws:us-west-1",
-                "Tnl-Ingress-Relay-Transport": "quic",
-                "Tnl-Publisher-Transport": "wss",
-                "Tnl-Publisher-Rtt-Ms": "12",
-                "Tnl-Publisher-Connection-Slot": "1",
-              }),
-              built.release.id,
-              host.runID,
-              url.searchParams.get("challenge") ?? "",
-            ),
-            host: new URL(host.origin).hostname,
-            edge: "SJC",
-            attempts: 2,
-            elapsedMs: 102,
-          });
+        await route.fulfill({ status: 503 });
       } else if (url.pathname === "/__keepalive/peers") {
         state.peers++;
         if (state.unavailable)
@@ -248,12 +287,15 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
         await page.clock.runFor(milliseconds);
       },
       async open() {
-        await page.goto("https://keepalive.example.test");
+        await page.goto(origin);
       },
     };
   } catch (error) {
-    await browser.close();
-    throw error;
+    const results = await Promise.allSettled([browser.close(), closeNavigation()]);
+    throw new AggregateError([
+      error,
+      ...results.flatMap((result) => (result.status === "rejected" ? [result.reason] : [])),
+    ]);
   }
 }
 
@@ -264,7 +306,8 @@ test("the production page checks in, expands hosts, volunteers and stops under C
     await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
     expect(f.state.checkins).toBe(1);
     expect(f.state.treeReads).toBe(0);
-    expect(f.scripts).toEqual(f.built.initial);
+    await f.page.getByLabel("network path", { exact: true }).waitFor();
+    expect(f.scripts).toEqual(new Set([...f.built.initial, f.built.path]));
     await f.page.getByText("hosts", { exact: true }).click();
     await f.page.getByText("quiet-pine", { exact: true }).waitFor();
     expect(f.state.treeReads).toBe(1);
@@ -306,27 +349,32 @@ test("the production page checks in, expands hosts, volunteers and stops under C
   }
 });
 
-test("the path panel makes fresh checks and clears an old path on failure on mobile", async () => {
-  const f = await fixture();
+test("the page always shows its own navigation path without checks or extra copy on mobile", async () => {
+  // the fake performance clock has no real navigation entries.
+  const f = await fixture({ clock: false });
   try {
     await f.page.setViewportSize({ width: 320, height: 900 });
     await f.open();
     await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
     expect(f.state.pathReads).toBe(0);
-    await f.page.getByText("network path", { exact: true }).click();
-    await f.page.getByRole("button", { name: "check path", exact: true }).click();
-    const diagram = f.page.getByLabel("latest network path");
+    const diagram = f.page.getByLabel("network path", { exact: true });
     await expect.poll(() => diagram.textContent()).toContain("aws:us-west-1");
     expect(await diagram.textContent()).toContain("Cloudflare SJC");
     expect(await diagram.textContent()).toContain("wss · RTT 12.0 ms · slot 1");
+    expect(await f.page.locator("section[aria-label=keepalive] > pre").count()).toBe(1);
+    expect(await f.page.getByRole("button", { name: /check path/ }).count()).toBe(0);
+    expect(await f.page.locator("main").innerText()).not.toMatch(
+      /You can help keep it online|Checked at| via |This check may|RTTs describe/,
+    );
     expect(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
-    f.state.failPath = true;
-    await f.page.getByRole("button", { name: "check path", exact: true }).click();
-    await f.page.getByText("Path check failed. No current path is shown.").waitFor();
+    f.state.pagePath = false;
+    await f.open();
+    await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
     expect(await diagram.textContent()).not.toContain("aws:us-west-1");
-    expect(f.state.pathReads).toBe(2);
+    expect(await diagram.textContent()).toContain("ingress unknown");
+    expect(f.state.pathReads).toBe(0);
     expect(f.errors).toEqual([]);
   } finally {
     await f.close();

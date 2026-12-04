@@ -2,6 +2,7 @@ import { releaseIDSchema, runIDSchema } from "./peers/host.ts";
 
 export const PATH_CHECK = "/__keepalive/path";
 export const PATH_BYTES = 4_096;
+export const PAGE_PATH_HEADER = "X-Keepalive-Path";
 export const validPathChallenge = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
@@ -56,6 +57,15 @@ export function parsePathObservation(value: unknown): PathObservation | undefine
     publisherRTTMs: p.publisherRTTMs,
     slot: p.slot,
   };
+}
+
+export function parsePagePath(value: string | null): PathObservation | undefined {
+  if (value === null || value.length > PATH_BYTES) return;
+  try {
+    return parsePathObservation(JSON.parse(value));
+  } catch {
+    return;
+  }
 }
 
 export type PathResult = {
@@ -120,24 +130,4 @@ export function observePath(
     publisherRTTMs: hasPath ? time("Tnl-Publisher-Rtt-Ms") : null,
     slot: hasPath && (slot === "0" || slot === "1") ? Number(slot) : null,
   };
-}
-
-export function pathDiagram(path?: PathObservation, edge?: string | null) {
-  const value = (v: string | number | null | undefined) => v ?? "unknown";
-  const timing = (v: number | null | undefined) => (v == null ? "unknown" : `${v.toFixed(1)} ms`);
-  return [
-    "you",
-    " | HTTPS",
-    " v",
-    `Cloudflare ${value(edge)}`,
-    " | HTTPS to a browser host",
-    " v",
-    `ingress ${value(path?.ingressRegion)}`,
-    ` | ${value(path?.ingressRelayTransport)} · RTT ${timing(path?.ingressRelayRTTMs)}`,
-    " v",
-    `relay ${value(path?.relayRegion)}`,
-    ` | ${value(path?.publisherTransport)} · RTT ${timing(path?.publisherRTTMs)} · slot ${value(path?.slot)}`,
-    " v",
-    "hosting browser",
-  ].join("\n");
 }

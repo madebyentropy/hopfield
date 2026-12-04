@@ -34,6 +34,7 @@ const pluralRequests = (requests: number) =>
   `${requests.toLocaleString()} ${requests === 1 ? "request" : "requests"}`;
 
 const TurnView = lazy(() => import("./turn.tsx"));
+const PathView = lazy(() => import("./path.tsx"));
 
 function loadTurn(signal: AbortSignal) {
   signal.throwIfAborted();
@@ -85,15 +86,6 @@ function Panel(props: { children: JSX.Element }) {
   );
 }
 
-function PathPanel() {
-  const PathView = lazy(() => import("./path.tsx"));
-  return (
-    <Panel>
-      <PathView />
-    </Panel>
-  );
-}
-
 function App(props: { bootstrap: boolean }) {
   const [host, setHost] = createSignal<HostState>();
   const [lifetime, setLifetime] = createSignal<AbortController>();
@@ -106,7 +98,6 @@ function App(props: { bootstrap: boolean }) {
   const [localStart, setLocalStart] = createSignal<number>();
   const [sound, setSound] = createSignal(true);
   const [treeOpen, setTreeOpen] = createSignal(false);
-  const [pathOpen, setPathOpen] = createSignal(false);
   let chirp: ReturnType<typeof turnSounds>;
   let mounted = true;
   const queryClient = useQueryClient();
@@ -288,7 +279,7 @@ function App(props: { bootstrap: boolean }) {
         : labels[current.type];
     if (lifetime()) return "Loading hosting code…";
     if (!props.bootstrap && !canVolunteer()) return "Checking for a host…";
-    return message() || "You can help keep it online.";
+    return message();
   };
 
   return (
@@ -309,12 +300,17 @@ function App(props: { bootstrap: boolean }) {
         <p>Click below to volunteer, then keep this tab open. You can stop anytime.</p>
       </Show>
       <section aria-label="keepalive">
-        <p role="status">
-          <Show when={alreadyHosting()} fallback={status()}>
-            Keepalive is already running. <a href={`https://${fleet.site}`}>Visit the main site</a>{" "}
-            to volunteer.
-          </Show>
-        </p>
+        <Show when={alreadyHosting() || status()}>
+          <p role="status">
+            <Show when={alreadyHosting()} fallback={status()}>
+              Keepalive is already running.{" "}
+              <a href={`https://${fleet.site}`}>Visit the main site</a> to volunteer.
+            </Show>
+          </p>
+        </Show>
+        <Suspense>
+          <PathView />
+        </Suspense>
         <Show when={host()}>
           <Suspense>
             <TurnView host={host()} activity={activity()} now={now()} />
@@ -357,12 +353,6 @@ function App(props: { bootstrap: boolean }) {
           )}
         </Show>
       </section>
-      <details class="host-details" onToggle={(event) => setPathOpen(event.currentTarget.open)}>
-        <summary>network path</summary>
-        <Show when={pathOpen()}>
-          <PathPanel />
-        </Show>
-      </details>
       <div class="actions">
         <Show when={!alreadyHosting()}>
           <Show

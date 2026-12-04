@@ -21,7 +21,7 @@ import { digest, readAssetResponse } from "../src/release.ts";
 import { startupDeadline } from "../src/policy.ts";
 import { HTTPFailure, TransportFailure } from "../src/network.ts";
 import { installPeerFixture } from "./peer-fixture.ts";
-import { PATH_CHECK, parsePathObservation } from "../src/path.ts";
+import { PAGE_PATH_HEADER, PATH_CHECK, parsePagePath, parsePathObservation } from "../src/path.ts";
 export {
   startSuspensionHost,
   holdSuspensionBody,
@@ -151,6 +151,19 @@ export async function smoke(input: unknown) {
         path.publisherTransport === "wss" &&
         path.slot !== null,
       "path check omitted the current real publisher path or trusted a visitor header",
+    );
+    const pageResponse = await fetch(`${donorHost.origin}/`, {
+      headers: { "Tnl-Publisher-Transport": "quic", "Tnl-Service-Run-Id": "visitor-supplied" },
+      signal: donorLife.signal,
+    });
+    const pagePath = parsePagePath(pageResponse.headers.get(PAGE_PATH_HEADER));
+    check(
+      (await pageResponse.text()) === "keepalive-donor" &&
+        pagePath?.runID === donorHost.runID &&
+        pagePath.releaseID === releaseID &&
+        pagePath.publisherTransport === "wss" &&
+        pagePath.slot !== null,
+      "HTML response omitted its real publisher path or changed the page bytes",
     );
     const invitation = await waitForWork(donorHost, donorLife.signal);
     check(

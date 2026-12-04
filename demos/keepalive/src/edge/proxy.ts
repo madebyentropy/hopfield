@@ -4,7 +4,15 @@ import { MAX_MESSAGE_BYTES } from "../peers/report.ts";
 import { contentType, readAssetResponse, readJSON, type Release } from "../release.ts";
 import { NO_HOST_HEADER, PEER_DISCOVERY_MS, TransportFailure } from "../network.ts";
 import { rayID, upstreamFailure } from "./upstream.ts";
-import { PATH_CHECK, PATH_BYTES, validPathChallenge, parsePathObservation } from "../path.ts";
+import {
+  PAGE_PATH_HEADER,
+  PATH_CHECK,
+  PATH_BYTES,
+  validPathChallenge,
+  parsePathObservation,
+  parsePagePath,
+} from "../path.ts";
+import { pagePathTiming } from "../path-display.ts";
 
 export function siteHeaders(type = "application/octet-stream") {
   return {
@@ -549,7 +557,16 @@ export function createProxy(
             signal.throwIfAborted();
             if (selected !== undefined && known.get(origin) === selected)
               selected.seenAt = Date.now();
-            return new Response(bytes, { headers: siteHeaders(contentType(asset.path)) });
+            const headers = new Headers(siteHeaders(contentType(asset.path)));
+            if (asset.path === "/index.html") {
+              const path = parsePagePath(response.headers.get(PAGE_PATH_HEADER));
+              if (path?.releaseID === release.id && path.runID === selected?.runID)
+                headers.set(
+                  "Server-Timing",
+                  pagePathTiming(path, request.headers.get("CF-Ray")?.split("-").at(-1) ?? null),
+                );
+            }
+            return new Response(bytes, { headers });
           },
           alternate ? ALTERNATE_AFTER_MS : undefined,
           selection,

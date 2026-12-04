@@ -3,7 +3,8 @@ import { HOST_PARENT, PEERS_PATH, SHARED_HOST } from "../src/peers/host.ts";
 import { createProxy } from "../src/edge/proxy.ts";
 import { WASM_PATH, WORKER_PATH, digest, parseRelease } from "../src/release.ts";
 import { NO_HOST_HEADER } from "../src/network.ts";
-import { PATH_CHECK, observePath } from "../src/path.ts";
+import { PAGE_PATH_HEADER, PATH_CHECK, observePath } from "../src/path.ts";
+import { pagePathTiming } from "../src/path-display.ts";
 
 const script = "export const version = 1;";
 const legacyFontPath = "/unused.woff2";
@@ -87,6 +88,57 @@ it("rejects replayed or wrong-run path observations and invalid queries", async 
   );
   expect((await proxy.path(request(`${PATH_CHECK}?challenge=${challenge}`))).status).toBe(503);
 });
+
+it("carries the selected HTML response's path in navigation timing without changing pinned bytes", async () => {
+  const { proxy, release, fetchHost, report } = await setup();
+  const path = observePath(
+    new Headers(),
+    release.id,
+    `srun_${"0".repeat(22)}`,
+    crypto.randomUUID(),
+  );
+  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+  fetchHost.mockResolvedValueOnce(
+    new Response("<h1>keepalive</h1>", {
+      headers: {
+        [PAGE_PATH_HEADER]: JSON.stringify(path),
+        "Server-Timing": 'forged;desc="unsafe"',
+      },
+    }),
+  );
+  const response = await proxy.file(request("/", { headers: { "CF-Ray": "abc-SJC" } }));
+  expect(await response.text()).toBe("<h1>keepalive</h1>");
+  expect(response.headers.get("Server-Timing")).toBe(pagePathTiming(path, "SJC"));
+  expect(response.headers.has(PAGE_PATH_HEADER)).toBe(false);
+  expect(fetchHost.mock.calls).toHaveLength(2);
+});
+
+it.each(["missing", "malformed", "old run", "other release"])(
+  "does not publish %s HTML path metadata",
+  async (kind) => {
+    const { proxy, release, fetchHost, report } = await setup();
+    const path = observePath(
+      new Headers(),
+      kind === "other release" ? "f".repeat(64) : release.id,
+      `srun_${(kind === "old run" ? "1" : "0").repeat(22)}`,
+      crypto.randomUUID(),
+    );
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+    fetchHost.mockResolvedValueOnce(
+      new Response("<h1>keepalive</h1>", {
+        headers:
+          kind === "missing"
+            ? {}
+            : {
+                [PAGE_PATH_HEADER]: kind === "malformed" ? "invalid" : JSON.stringify(path),
+              },
+      }),
+    );
+    const response = await proxy.file(request("/"));
+    expect(response.status).toBe(200);
+    expect(response.headers.has("Server-Timing")).toBe(false);
+  },
+);
 
 it("does not contact a host for the old font URL", async () => {
   const { proxy, fetchHost } = await setup();

@@ -289,6 +289,7 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 		w.Header().Set("Access-Control-Allow-Origin", "*")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Tnl-Fixture-Token, X-Tnl-Fixture-URL, X-Keepalive-Ready, X-Keepalive-Release, Tnl-Publisher-Transport, Tnl-Service-Run-Id")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Expose-Headers", "X-Keepalive-Path")
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -332,6 +333,9 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 			}
 			defer response.Body.Close()
 			w.Header().Set("Content-Type", response.Header.Get("Content-Type"))
+			if path := response.Header.Get("X-Keepalive-Path"); path != "" {
+				w.Header().Set("X-Keepalive-Path", path)
+			}
 			w.WriteHeader(response.StatusCode)
 			_ = http.NewResponseController(w).Flush()
 			body := io.LimitReader(response.Body, 4<<20+1)

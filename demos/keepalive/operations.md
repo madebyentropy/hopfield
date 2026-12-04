@@ -43,10 +43,9 @@ Once a new volunteer enrolls and serves, revoke the old Worker identity with
 
 ## Load tests
 
-The page's **network path** panel runs a fresh diagnostic request. It shows the
-observed ingress and relay regions and each transport; missing observations stay
-unknown. This can be a different host than the HTML or scripts. Transport RTTs
-are not request times and cannot be added together.
+The page shows the HTML response's ingress, relay, and transport path using
+navigation response metadata. Missing observations stay unknown. This does not
+send a separate diagnostic request or change the pinned HTML bytes.
 
 Use the separate `ramp` deployment for load tests. It has its own Worker
 (`wrangler.ramp.jsonc`), credential, and certificate under
