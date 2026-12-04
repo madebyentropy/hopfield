@@ -34,6 +34,7 @@ import { readBytes, readJSON } from "../release.ts";
 import { INVITATION_PATH, READY_HEADER, invitationSchema } from "../enrollment.ts";
 import { hostTarget, INVITATION_ACK_MS, STARTUP_MS, UPLOAD_BYTES, UPLOAD_MS } from "../policy.ts";
 import type { ExportedCertificate } from "@madebyentropy/tnl";
+import { PATH_CHECK, validPathChallenge, observePath } from "../path.ts";
 import {
   CERTIFICATE_PATH,
   CERTIFICATE_PROOF_PATH,
@@ -332,6 +333,14 @@ export function peerServer(
       ...summary,
       fallback: hints,
     });
+  });
+  app.get(PATH_CHECK, (c) => {
+    const params = new URL(c.req.url).searchParams;
+    const challenge = params.get("challenge");
+    if (c.req.method !== "GET" || params.size !== 1 || !validPathChallenge(challenge))
+      return c.body(null, 400);
+    if (gossip === undefined || signal.aborted || Date.now() >= endsAt) return c.body(null, 503);
+    return c.json(observePath(c.req.raw.headers, releaseID, gossip.self.runID, challenge));
   });
   app.get(TREE_PATH, (c) => {
     if (gossip === undefined || signal.aborted) return c.body(null, 503);

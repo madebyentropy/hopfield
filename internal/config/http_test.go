@@ -26,6 +26,29 @@ func TestHTTPCachePolicyAndValidation(t *testing.T) {
 	}
 }
 
+func TestHTTPExposePathRequiresAnExplicitBoolean(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		settings := &HTTPService{ExposePath: new(enabled)}
+		for _, validate := range []func(*HTTPService) error{ValidateServiceHTTP, ValidateRemoteHTTP} {
+			if err := validate(settings); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if policy := HTTPRequestPolicy(settings); policy == nil || policy.ExposePath == nil || *policy.ExposePath != enabled {
+			t.Fatal("saved HTTP policy lost response path opt-in", policy)
+		}
+	}
+	if policy := HTTPRequestPolicy(&HTTPService{}); policy != nil {
+		t.Fatal("omitted option became enabled", policy)
+	}
+	for _, invalid := range []string{`"true"`, `1`, `{}`} {
+		var settings HTTPService
+		if json.Unmarshal([]byte(`{"expose_path":`+invalid+`}`), &settings) == nil {
+			t.Fatal("accepted a non-boolean path option", invalid)
+		}
+	}
+}
+
 func TestRequestBodyIdleTimeoutValidation(t *testing.T) {
 	for _, value := range []string{"30s", "1ms", "2m30s", "25h", "2562047h47m16.854775807s"} {
 		var http HTTPService

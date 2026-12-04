@@ -3,6 +3,8 @@ import { HOST_PARENT, PEERS_PATH, SHARED_HOST } from "../src/peers/host.ts";
 import { createProxy } from "../src/edge/proxy.ts";
 import { WASM_PATH, WORKER_PATH, digest, parseRelease } from "../src/release.ts";
 import { NO_HOST_HEADER } from "../src/network.ts";
+import { PATH_CHECK, observePath } from "../src/path.ts";
+import { navigationPath } from "../src/path-display.ts";
 
 const script = "export const version = 1;";
 const legacyFontPath = "/unused.woff2";
@@ -29,10 +31,11 @@ async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
     assets,
   });
   const fetchHost = vi.fn<typeof fetch>();
-  const report = (origins = aliases, forwardedAge = 0) => {
+  const report = (origins = aliases, forwardedAge = 0, names: readonly string[] = []) => {
     const now = Date.now();
     const [from, ...changes] = origins.map((origin, index) => ({
       origin,
+      name: names[index],
       publisherID: `pub_${String(index).repeat(22)}`,
       runID: `srun_${String(index).repeat(22)}`,
       runNumber: String(index + 1),
@@ -44,8 +47,130 @@ async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
     }));
     return Response.json({ releaseID: release.id, startedAt: now, from, changes });
   };
-  return { fetchHost, report, proxy: createProxy(release, fetchHost, reportFile) };
+  return { release, fetchHost, report, proxy: createProxy(release, fetchHost, reportFile) };
 }
+
+it("proxies a fresh, bounded run-bound path check without forwarding private headers", async () => {
+  const { proxy, release, fetchHost, report } = await setup();
+  const challenge = "00000000-0000-4000-8000-000000000001";
+  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+  fetchHost.mockResolvedValueOnce(
+    Response.json(observePath(new Headers(), release.id, `srun_${"0".repeat(22)}`, challenge)),
+  );
+  const response = await proxy.path(
+    request(`${PATH_CHECK}?challenge=${challenge}`, {
+      headers: { Cookie: "secret", "CF-Ray": "abc-SJC" },
+    }),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({
+    edge: "SJC",
+    attempts: 1,
+    path: { challenge, ingressRegion: null, releaseID: release.id },
+  });
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  for (const [, init] of fetchHost.mock.calls)
+    expect(new Headers(init?.headers).has("Cookie")).toBe(false);
+});
+
+it("rejects replayed or wrong-run path observations and invalid queries", async () => {
+  const { proxy, release, fetchHost, report } = await setup();
+  const challenge = "00000000-0000-4000-8000-000000000001";
+  expect((await proxy.path(request(PATH_CHECK))).status).toBe(400);
+  expect((await proxy.path(request(`${PATH_CHECK}?challenge=${challenge}&extra=1`))).status).toBe(
+    400,
+  );
+  expect(fetchHost).not.toHaveBeenCalled();
+  fetchHost.mockImplementation(async (url) =>
+    new URL(String(url)).pathname === PEERS_PATH
+      ? report(aliases.slice(0, 1))
+      : Response.json(observePath(new Headers(), release.id, `srun_${"x".repeat(22)}`, challenge)),
+  );
+  expect((await proxy.path(request(`${PATH_CHECK}?challenge=${challenge}`))).status).toBe(503);
+});
+
+it("carries the selected HTML response's path in navigation timing without changing pinned bytes", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1), 0, ["quiet-pine"]));
+  fetchHost.mockResolvedValueOnce(
+    new Response("<h1>keepalive</h1>", {
+      headers: {
+        "Tnl-Service-Run-Id": `srun_${"0".repeat(22)}`,
+        "Tnl-Visitor-Connection-Id": "vc-fixture",
+        "Tnl-Ingress-Region": "aws:us-east-1",
+        "Tnl-Relay-Region": "aws:us-west-1",
+        "Tnl-Publisher-Transport": "wss",
+        "Server-Timing": 'forged;desc="unsafe"',
+      },
+    }),
+  );
+  const response = await proxy.file(request("/", { headers: { "CF-Ray": "abc-SJC" } }));
+  expect(await response.text()).toBe("<h1>keepalive</h1>");
+  const timing = response.headers.get("Server-Timing") ?? "";
+  const diagram = navigationPath([{ name: "keepalive", description: timing.split('"')[1] ?? "" }]);
+  expect(diagram).toContain("edge (cloudflare:sjc)");
+  expect(diagram).toContain("relay (aws:us-west-1)");
+  expect(diagram).toContain("hosting browser (quiet-pine)");
+  expect(diagram).toContain("wss");
+  expect(timing).not.toContain("forged");
+  expect(response.headers.has("Tnl-Service-Run-Id")).toBe(false);
+  expect(fetchHost.mock.calls).toHaveLength(2);
+});
+
+it.each(["missing", "malformed", "old run"])(
+  "does not publish %s HTML path metadata",
+  async (kind) => {
+    const { proxy, fetchHost, report } = await setup();
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1), 0, ["quiet-pine"]));
+    fetchHost.mockResolvedValueOnce(
+      new Response("<h1>keepalive</h1>", {
+        headers:
+          kind === "missing"
+            ? {}
+            : {
+                "Tnl-Service-Run-Id": `srun_${(kind === "old run" ? "1" : "0").repeat(22)}`,
+                "Tnl-Visitor-Connection-Id": "vc-fixture",
+                "Tnl-Ingress-Region": kind === "malformed" ? "invalid" : "aws:us-east-1",
+              },
+      }),
+    );
+    const response = await proxy.file(request("/"));
+    expect(response.status).toBe(200);
+    expect(decodeURIComponent(response.headers.get("Server-Timing") ?? "")).toContain(
+      "ingress (unknown)",
+    );
+    if (kind !== "malformed")
+      expect(decodeURIComponent(response.headers.get("Server-Timing") ?? "")).toContain(
+        "hosting browser (unknown)",
+      );
+  },
+);
+
+it("shows the name of the browser that served the HTML after another browser fails", async () => {
+  const random = vi.spyOn(Math, "random").mockReturnValue(0);
+  try {
+    const { proxy, fetchHost, report } = await setup();
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2), 0, ["quiet-pine", "silver-stone"]));
+    fetchHost.mockResolvedValueOnce(new Response(null, { status: 503 }));
+    fetchHost.mockResolvedValueOnce(
+      new Response("<h1>keepalive</h1>", {
+        headers: {
+          "Tnl-Service-Run-Id": `srun_${"1".repeat(22)}`,
+          "Tnl-Visitor-Connection-Id": "vc-fixture",
+        },
+      }),
+    );
+    const response = await proxy.file(request("/"));
+    expect(response.status).toBe(200);
+    const diagram = decodeURIComponent(response.headers.get("Server-Timing") ?? "");
+    expect(diagram).toContain("hosting browser (silver-stone)");
+    expect(diagram).not.toContain("quiet-pine");
+    expect(fetchHost.mock.calls.at(-1)?.[0]).toEqual(new URL("/index.html", aliases[1]));
+  } finally {
+    random.mockRestore();
+  }
+});
 
 it("does not contact a host for the old font URL", async () => {
   const { proxy, fetchHost } = await setup();

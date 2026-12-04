@@ -171,7 +171,10 @@ mise exec -- task js:keepalive:load:check
 ```
 
 This runs the public load task against compressed loopback assets, checks fresh
-and reused connections, and proves corrupt transfers remain failures.
+and reused connections, and proves corrupt transfers remain failures. It also
+runs two copies of the bundled regional reader on loopback, checks their combined
+arrival count, and disconnects the controller during a held response to check
+joined cancellation.
 
 For an already-running, approved ramp fleet:
 
@@ -207,6 +210,65 @@ owner must block certificate issuance, collect server monitoring through the fin
 load minute, and verify every endpoint offline at teardown. Deliberate saturation,
 higher-rate server capacity tests, and server fault injection require an isolated
 backend and its own resource limits.
+
+### regional production reader campaign
+
+`js:keepalive:load:campaign` is a separate, explicitly approved production mode.
+It does not relax the existing reader task's ten-arrival limit. Both modes attach
+to an existing ramp browser fleet; neither owns enrollment, turns, certificate
+issuance policy, publisher revocation, or browser teardown.
+
+Copy `campaign.example.json` outside the checkout and replace the release,
+server digest, and reader instance IDs with the reviewed values. Rates are
+**global**, not per worker. Integer weights partition the original arrival slots;
+late or canceled work stays in its regional denominator and is never replayed.
+The example is a small reader smoke check with a fifteen-minute quiet period,
+not proof that autoscaling or browser turnover was exercised.
+
+Start `scripts/load-infrastructure.ts` in `tnl.dev` first. Pass its private NDJSON
+file through `INFRASTRUCTURE_REPORT`. The campaign requires fresh coverage of both
+regions and all seven serving pools, recent ECS CPU/memory samples, and the
+selected digest on every observed serving task. Missing coverage, stale samples,
+an independent uptime failure, or a failed reader ends new work.
+
+From inside the regional worker owner's controller command:
+
+```sh
+mise exec -- task js:keepalive:load:campaign \
+  CONFIG=/private/campaign.json MANIFEST=/private/release.json \
+  REPORT=/private/new-reader-report.ndjson \
+  INFRASTRUCTURE_REPORT=/private/infrastructure.ndjson \
+  APPROVE_PRODUCTION_CAMPAIGN=1
+```
+
+The owner supplies `KEEPALIVE_LOAD_WORKERS`. Reader code is bundled from this
+checkout and runs over pinned SSH connections on the selected reader machines.
+No AWS or control credential is sent to them. All readers wait for one start
+barrier. Losing stdin or fifteen seconds of controller heartbeats cancels and
+joins the reader; every job also has its original session deadline.
+
+The configuration bounds total scheduled arrivals, decoded HTML-plus-script
+bytes, per-reader concurrency, rate (at most 100 opens/second), and duration
+(at most 150 minutes). These are workload limits, not dollar billing limits.
+Probe requests, HTTP framing, retransmission, peer traffic, and browser copies
+are additional. Price those separately before approving a run.
+
+Every fifteen seconds a reader also makes a fresh nonce-bound path check.
+Each reader must pass one before the shared start barrier. Missing ingress/relay
+regions or a non-browser publisher path blocks the campaign; upgrade and qualify
+the serving release and ramp build before using this mode. Later path-check
+failures stop new work.
+It records the observed Cloudflare location, ingress and relay regions,
+transports, slot, run, and transport RTTs. These are separate diagnostic requests,
+not the paths or timings of preceding asset loads. Unavailable observations are
+unknown, not inferred from the reader's region.
+
+Keep the infrastructure observer running through browser cleanup and capture
+its final samples before stopping the worker owner. A completed reader report
+does not establish publisher cleanup, complete autoscaling, or readiness for a
+larger stage. Review each pool's scale decision, task/host startup, first verified
+traffic, discovery withdrawal, drain, and return to baseline separately. CPU and
+memory policies may not react before a connection or stream limit is reached.
 
 `recruitment.ts` contains an observation-only capacity rule for comparisons. Its
 tests use fixture budgets, not production capacity claims. No serving or

@@ -43,12 +43,23 @@ Once a new volunteer enrolls and serves, revoke the old Worker identity with
 
 ## Load tests
 
+The page shows the HTML response's ingress, relay, and transport path using
+navigation response metadata. Missing observations stay unknown. This does not
+send a separate diagnostic request or change the pinned HTML bytes.
+Both Keepalive deployments set `http.exposePath: true` so anonymous readers
+receive tnl's full response-path headers. Apply that configuration and restart
+the publishers after upgrading control and publisher binaries.
+
 Use the separate `ramp` deployment for load tests. It has its own Worker
 (`wrangler.ramp.jsonc`), credential, and certificate under
 `*.ramp.hosts.keepthisalive.com`. Production deploys do not use it.
 These application boundaries do not isolate server capacity: ramp still uses
 production control, ingress, and relays. Use a separate backend for saturation or
 server-process fault tests. See [load checks](tests/readme.md#reader-and-connection-load).
+The separate [regional reader campaign](tests/readme.md#regional-production-reader-campaign)
+requires a reviewed aggregate workload, running infrastructure observation,
+and an explicit production opt-in. It does not authorize saturation or server
+fault injection.
 
 For a failed asset fetch, look for `keepalive_proxy_file` in the ramp Worker's
 logs. Filter by the browser's `CF-Ray` value. The entry shows how many hosts the

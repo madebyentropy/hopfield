@@ -20,6 +20,12 @@ If nobody is hosting, [start.keepthisalive.com](https://start.keepthisalive.com)
 can start the first host again, for up to an hour. The counter starts over.
 The main site never falls back to that seed copy.
 
+## see a request's path
+
+The page shows its network path from Cloudflare through ingress and a relay to
+the hosting browser. It uses the HTML response's path metadata, without a separate
+request. Missing observations stay unknown.
+
 ## how it works
 
 A Cloudflare Worker fetches each file from a hosting tab through tnl and checks

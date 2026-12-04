@@ -325,6 +325,10 @@ schemas:
     additionalProperties: false
     description: HTTP access, request limits, and response caching for this service. Access is restricted by default. Allowing anonymous visitors does not make the service public or grant connector access. Local readiness checks, path mounts, and browser opening stay with the publisher and are not saved in control.
     properties:
+      expose_path:
+        type: boolean
+        default: false
+        description: Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy. Applies when the publisher starts a service run.
       cache: { $ref: "../openapi.yaml#/components/schemas/ProjectHTTPCache" }
       request_body_idle_timeout:
         type: string

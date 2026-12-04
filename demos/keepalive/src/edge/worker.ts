@@ -7,6 +7,7 @@ import { HOST_PARENT, PEERS_PATH } from "../peers/host.ts";
 import { AUDIENCE_PATH } from "../peers/presence.ts";
 import { createProxy, siteHeaders } from "./proxy.ts";
 import { ARTIFACT_PREFIX, RELEASE_PATH, contentType, releaseSchema } from "../release.ts";
+import { PATH_CHECK } from "../path.ts";
 
 declare const KEEPALIVE_RELEASE: unknown;
 declare const KEEPALIVE_RAMP_PROXY_TRACE: boolean;
@@ -55,6 +56,7 @@ app.get(PEERS_PATH, (c) =>
   proxy.peers(c.req.raw, c.env.SHARED_HOST, (work) => c.executionCtx.waitUntil(work)),
 );
 app.get(AUDIENCE_PATH, (c) => proxy.audience(c.req.raw, (work) => c.executionCtx.waitUntil(work)));
+app.get(PATH_CHECK, (c) => proxy.path(c.req.raw, c.env.SHARED_HOST));
 app.post(CREDENTIALS_PATH, (c) =>
   credentials(c.req.raw, release.id, c.env, (signal) =>
     proxy.peers(new Request(new URL(PEERS_PATH, c.req.url), { signal }), c.env.SHARED_HOST),

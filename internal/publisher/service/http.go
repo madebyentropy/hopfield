@@ -61,6 +61,7 @@ type HTTP struct {
 	PrepareRequest        func(*http.Request) (func(context.Context) error, error)
 	ReadinessProof        *httpaccess.ReadinessProof
 	ResponseHooks         httpstream.ResponseHooks
+	ExposePath            bool
 	Feedback              bool
 	PreviewID             string
 	ProjectService        string
@@ -305,6 +306,9 @@ func (f HTTP) Forward(ctx context.Context, client *tls.Conn, target servicestrea
 				return
 			}
 			defer guard.Finish()
+			if f.ExposePath {
+				httpstream.AllowResponsePathDetails(guarded)
+			}
 			w, r = guard, guarded
 			reservation, ok := f.Requests.Reserve(w, r)
 			if !ok {
