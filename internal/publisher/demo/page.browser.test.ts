@@ -164,12 +164,7 @@ test("updates compact hop labels and clears unavailable observations", async () 
     await page.goto("http://demo.test/");
     const path = page.locator("#network-diagram");
     await expect.poll(() => path.textContent()).toContain("aws:us-west-1");
-    expect(await page.locator("pre:has(#ingress-relay)").textContent()).toContain(
-      "ingress <-> relay",
-    );
-    expect(await page.locator("pre:has(#relay-publisher)").textContent()).toContain(
-      "relay <-> publisher",
-    );
+    expect(await path.textContent()).not.toContain("<->");
     expect(await page.locator(".computer .path-label").textContent()).toBe("publisher computer");
     expect(await page.locator("#feedback-guide").count()).toBe(0);
     expect(await path.textContent()).not.toContain("vc-0");
