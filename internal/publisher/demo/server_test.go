@@ -72,7 +72,7 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 			t.Errorf("demo page missing %q", want)
 		}
 	}
-	for _, unwanted := range []string{"browser pong", "↓"} {
+	for _, unwanted := range []string{"browser pong", "↓", `id="feedback-guide"`, "open the feedback toolbar and sign in", "demo activity resets at midnight Pacific time."} {
 		if strings.Contains(html, unwanted) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}

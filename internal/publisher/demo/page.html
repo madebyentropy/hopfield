@@ -248,13 +248,16 @@
   |
   v</pre>
           <div>ingress <span id="ingress-region" class="path-label">--</span></div>
-          <pre class="path-label">  | <span id="ingress-relay">-- · RTT -- ms</span>
+          <pre class="path-label">  | ingress &lt;-&gt; relay
+  | <span id="ingress-relay">-- · RTT -- ms</span>
   v</pre>
           <div>relay <span id="relay-region" class="path-label">--</span></div>
-          <pre class="path-label">  | <span id="relay-publisher">-- · RTT -- ms · slot --</span>
+          <pre class="path-label">  | relay &lt;-&gt; publisher
+  | <span id="relay-publisher">-- · RTT -- ms · slot --</span>
   v</pre>
           <div class="computer">
             <div class="computer-label">[ <span id="publisher-label">your computer</span> ]</div>
+            <div class="path-label">publisher computer</div>
             <pre>tnl -> local demo</pre>
             <dl class="values">
               <dt>count</dt>
@@ -269,10 +272,6 @@
           </div>
         </figure>
         <button id="ping" type="button" disabled aria-busy="true">connecting...</button>
-        <p id="feedback-guide" class="muted">
-          open the feedback toolbar and sign in to explore example pins or leave your own comment.
-          demo activity resets at midnight Pacific time.
-        </p>
         <p id="sign-in" class="muted" hidden>
           to publish your own app, run <code>tnl auth login</code> in your terminal.
         </p>

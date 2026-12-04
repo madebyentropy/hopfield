@@ -25,7 +25,7 @@ func FeedbackExamples() []controlv1.FeedbackThread {
 	examples := []struct{ selector, text string }{
 		{"#ping", "Example: click ping to send a real request through this public URL. The count and browser round trip update when pong arrives."},
 		{"#network-diagram", "Example: ingress and relay labels describe this request's path. RTT values estimate whole transport sessions; they are not per-request timings and cannot be added together."},
-		{"#feedback-guide", "Example: use the feedback toolbar to pin a comment to a page element. Sign in to leave feedback under your own name. Demo activity resets at midnight Pacific time."},
+		{"#pong", "Example: comments can attach to the response as well as the diagram. This pin is unverified sample feedback."},
 	}
 	result := make([]controlv1.FeedbackThread, 0, len(examples))
 	for _, example := range examples {

@@ -1,10 +1,25 @@
 package demo
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 )
+
+func TestFeedbackExamplesAnchorToVisibleDemoElements(t *testing.T) {
+	examples := FeedbackExamples()
+	if len(examples) != 3 {
+		t.Fatal("wrong example count", len(examples))
+	}
+	for _, example := range examples {
+		for _, selector := range example.Anchor.Selectors {
+			if !strings.HasPrefix(selector, "#") || !strings.Contains(string(page), fmt.Sprintf(`id="%s"`, strings.TrimPrefix(selector, "#"))) {
+				t.Fatal("example refers to a missing demo element", selector)
+			}
+		}
+	}
+}
 
 func TestResetDayTracksPacificCalendarAcrossDST(t *testing.T) {
 	for _, test := range []struct {
