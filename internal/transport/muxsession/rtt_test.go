@@ -29,3 +29,55 @@ func TestRTTObservationDoesNotRenewUnchangedOrOldSamples(t *testing.T) {
 		t.Fatal("sparse read presented old lower bound as fresh", got)
 	}
 }
+
+func TestRTTFirstObservationUsesTransportConstructorBaseline(t *testing.T) {
+	for name, pair := range map[string]pairFactory{"quic": newQUICPair, "wss": newWebSocketPair} {
+		t.Run(name, func(t *testing.T) {
+			before := time.Now()
+			client, server := pair(t)
+			var baseline *rttObservation
+			var estimate func() (time.Duration, time.Duration)
+			switch client := client.(type) {
+			case *quicSession:
+				baseline = &client.rtt
+				estimate = func() (time.Duration, time.Duration) {
+					stats := client.connection.ConnectionStats()
+					return stats.LatestRTT, stats.SmoothedRTT
+				}
+			case *yamuxSession:
+				baseline = &client.rtt
+				estimate = func() (time.Duration, time.Duration) {
+					value := client.session.RTT()
+					return value, value
+				}
+			default:
+				t.Fatal("unexpected transport")
+			}
+			at := baseline.readAt
+			if at.Before(before) || at.After(time.Now()) || !baseline.observedAt.IsZero() {
+				t.Fatal("constructor missed the baseline or invented an observation", at, baseline.observedAt)
+			}
+			// exchange normal stream bytes until the transport records an update.
+			// the application has not yet read RTT; no explicit probe is sent.
+			deadline := time.Now().Add(5 * time.Second)
+			for {
+				assertRoundTrip(t, client, server, "authentication traffic")
+				last, smooth := estimate()
+				if last > 0 && smooth > 0 && (last != baseline.last || smooth != baseline.smooth) {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("transport did not update its existing estimator")
+				}
+			}
+			sample := client.(RTTReporter).RTT()
+			if sample.Duration <= 0 || !sample.ObservedAt.Equal(at) {
+				t.Fatal("first observation discarded an update since construction", sample, at)
+			}
+			_ = client.Close()
+			if sample := client.(RTTReporter).RTT(); sample != (RTTSample{}) {
+				t.Fatal("closed transport retained RTT", sample)
+			}
+		})
+	}
+}

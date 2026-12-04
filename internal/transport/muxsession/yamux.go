@@ -91,6 +91,9 @@ func newYamuxSession(network net.Conn, client bool, maxIncoming int) (Session, e
 	// shutdown. TLS close-notify can block there and make OpenStream ignore its
 	// context while waiting for shutdown; close the owned socket without an alert.
 	owned := &yamuxNetwork{Conn: network}
+	// a new yamux estimator is zero. record that baseline before its own
+	// measurement worker can complete the initial exchange.
+	started := time.Now()
 	if client {
 		session, err = yamux.Client(owned, yamuxConfig(maxIncoming), nil)
 	} else {
@@ -101,6 +104,7 @@ func newYamuxSession(network net.Conn, client bool, maxIncoming int) (Session, e
 		return nil, fmt.Errorf("muxsession: start yamux: %w", err)
 	}
 	result := &yamuxSession{
+		rtt:        rttObservation{readAt: started},
 		session:    session,
 		network:    network,
 		owned:      owned,
