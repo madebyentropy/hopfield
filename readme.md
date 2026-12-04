@@ -7,13 +7,11 @@
   made by <a href="https://madebyentropy.com">entropy</a>
   <br/><br/>
   <i>hosted <code>tnl</code> is in private beta. email <a href="mailto:chase@tnl.dev?subject=tnl.dev%20beta%20access&amp;body=I'd%20like%20to%20try%20https%3A%2F%2Ftnl.dev.%20My%20email%20is%3A">chase@tnl.dev</a> for access,
-  or feel free to <a href="https://tnl.dev/docs/self-hosting">self-host</a>.</i>
+  feel free to <a href="https://tnl.dev/docs/self-hosting">self-host</a>, or check out the <a href="https://tnl.dev/demo">live demo</a>.</i>
 </p>
 <br/>
 
 Give your local app an HTTPS URL you can share, or connect to a service on a private network. It's like if Tailscale and Cloudflare Tunnel had a baby. And that baby came with a great devex.
-
-[Try the live demo](https://tnl.dev/demo): send a ping through tnl and try on-page feedback.
 
 | in dev                                                                                                            | in prod                                                                                                 |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
