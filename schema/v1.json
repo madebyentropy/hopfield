@@ -238,6 +238,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -542,6 +547,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -849,6 +859,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -1149,6 +1164,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -1431,6 +1451,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -1719,6 +1744,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",
@@ -2008,6 +2038,11 @@
                         },
                         "http": {
                           "properties": {
+                            "expose_path": {
+                              "type": "boolean",
+                              "description": "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.",
+                              "default": false
+                            },
                             "request_body_idle_timeout": {
                               "type": "string",
                               "pattern": "^([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h)(([0-9]+(\\.[0-9]+)?|\\.[0-9]+)(ns|us|\\u00b5s|ms|s|m|h))*$",

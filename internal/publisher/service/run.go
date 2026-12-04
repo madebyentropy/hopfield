@@ -76,6 +76,7 @@ type Prepared struct {
 	httpProxy              *proxy.Proxy
 	httpCacheSettings      applicationlimits.HTTPCache
 	httpCache              *httpcache.Cache
+	httpExposePath         bool
 	httpResponseHooks      httpstream.ResponseHooks
 	connectorHTTP          servicestream.ConnectorHTTPFrontend
 	policy                 *visitorlease.Lease

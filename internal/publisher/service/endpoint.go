@@ -93,6 +93,12 @@ func newManagedPrepared(preparation controlv1.ServiceRunPreparation, approved co
 	}
 	preparation.Traffic = cloneTrafficApproval(preparation.Traffic)
 	prepared := &Prepared{Preparation: preparation, traffic: traffic, target: target, handler: cfg.Handler, managedHostname: approved.Endpoint.Hostname, servicePort: uint16(approved.Endpoint.Port), managedProtocol: serviceconfig.ProtocolName(approved.Protocol), clock: time.Now, preparedCertificate: &preparedCertificate{}}
+	if approved.HttpExposePath != nil {
+		if approved.Protocol != controlv1.ServiceProtocolHTTP {
+			return nil, ErrPrivateStream
+		}
+		prepared.httpExposePath = *approved.HttpExposePath
+	}
 	if cache := approved.HttpCache; cache != nil {
 		if approved.Protocol != controlv1.ServiceProtocolHTTP {
 			return nil, ErrPrivateStream
@@ -270,6 +276,7 @@ func configureServiceRun(ctx context.Context, config RunConfig, prepared *Prepar
 			InspectionMode: config.InspectionMode, ObserveSummary: config.ObserveSummary,
 			AdmitRequest: prepared.admitRequest, PrepareRequest: prepared.prepareRequest, ReadinessProof: proof,
 			ResponseHooks: prepared.httpResponseHooks,
+			ExposePath:    prepared.httpExposePath,
 			Feedback:      config.Feedback, PreviewID: config.PreviewID,
 			PublicEndpoint: prepared.managedPublic, BrowserLoginAvailable: config.BrowserLoginAvailable,
 			State:          profile,

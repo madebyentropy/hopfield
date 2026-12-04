@@ -2,7 +2,6 @@ import { releaseIDSchema, runIDSchema } from "./peers/host.ts";
 
 export const PATH_CHECK = "/__keepalive/path";
 export const PATH_BYTES = 4_096;
-export const PAGE_PATH_HEADER = "X-Keepalive-Path";
 export const validPathChallenge = (value: unknown): value is string =>
   typeof value === "string" &&
   /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(value);
@@ -59,15 +58,6 @@ export function parsePathObservation(value: unknown): PathObservation | undefine
   };
 }
 
-export function parsePagePath(value: string | null): PathObservation | undefined {
-  if (value === null || value.length > PATH_BYTES) return;
-  try {
-    return parsePathObservation(JSON.parse(value));
-  } catch {
-    return;
-  }
-}
-
 export type PathResult = {
   path: PathObservation;
   host: string;
@@ -98,8 +88,8 @@ export function parsePathResult(value: unknown): PathResult | undefined {
   return { path, host: p.host, edge: p.edge, attempts: p.attempts, elapsedMs: p.elapsedMs };
 }
 
-// these headers are replaced by tnl before the application callback. never
-// invent a region from the reader, publisher hostname, or placement preference.
+// tnl replaces these fields on requests and responses. never invent a region
+// from the reader, publisher hostname, or placement preference.
 export function observePath(
   headers: Headers,
   releaseID: string,

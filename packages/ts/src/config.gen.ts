@@ -158,6 +158,10 @@ export interface TnlConfig {
                         | undefined;
                     };
                     /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
+                    /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
                     requestBodyIdleTimeout?: TnlRatePeriod;
@@ -294,6 +298,10 @@ export interface TnlConfig {
                           }
                         | undefined;
                     };
+                    /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
                     /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
@@ -432,6 +440,10 @@ export interface TnlConfig {
                         | undefined;
                     };
                     /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
+                    /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
                     requestBodyIdleTimeout?: TnlRatePeriod;
@@ -569,6 +581,10 @@ export interface TnlConfig {
                         | undefined;
                     };
                     /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
+                    /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
                     requestBodyIdleTimeout?: TnlRatePeriod;
@@ -693,6 +709,10 @@ export interface TnlConfig {
                           }
                         | undefined;
                     };
+                    /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
                     /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
@@ -819,6 +839,10 @@ export interface TnlConfig {
                         | undefined;
                     };
                     /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
+                    /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */
                     requestBodyIdleTimeout?: TnlRatePeriod;
@@ -943,6 +967,10 @@ export interface TnlConfig {
                           }
                         | undefined;
                     };
+                    /**
+                     * Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy.
+                     */
+                    exposePath?: boolean;
                     /**
                      * Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout.
                      */

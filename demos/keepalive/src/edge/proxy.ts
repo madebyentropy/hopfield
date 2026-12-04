@@ -5,12 +5,11 @@ import { contentType, readAssetResponse, readJSON, type Release } from "../relea
 import { NO_HOST_HEADER, PEER_DISCOVERY_MS, TransportFailure } from "../network.ts";
 import { rayID, upstreamFailure } from "./upstream.ts";
 import {
-  PAGE_PATH_HEADER,
   PATH_CHECK,
   PATH_BYTES,
   validPathChallenge,
   parsePathObservation,
-  parsePagePath,
+  observePath,
 } from "../path.ts";
 import { pagePathTiming } from "../path-display.ts";
 
@@ -558,13 +557,17 @@ export function createProxy(
             if (selected !== undefined && known.get(origin) === selected)
               selected.seenAt = Date.now();
             const headers = new Headers(siteHeaders(contentType(asset.path)));
-            if (asset.path === "/index.html") {
-              const path = parsePagePath(response.headers.get(PAGE_PATH_HEADER));
-              if (path?.releaseID === release.id && path.runID === selected?.runID)
-                headers.set(
-                  "Server-Timing",
-                  pagePathTiming(path, request.headers.get("CF-Ray")?.split("-").at(-1) ?? null),
-                );
+            if (asset.path === "/index.html" && selected !== undefined) {
+              const path = observePath(
+                response.headers,
+                release.id,
+                selected.runID,
+                crypto.randomUUID(),
+              );
+              headers.set(
+                "Server-Timing",
+                pagePathTiming(path, request.headers.get("CF-Ray")?.split("-").at(-1) ?? null),
+              );
             }
             return new Response(bytes, { headers });
           },

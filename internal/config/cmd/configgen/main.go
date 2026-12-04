@@ -252,6 +252,8 @@ func deploymentBindingSchema() *jsonschema.Schema {
 	properties.Set("require_post_quantum", &jsonschema.Schema{Type: "boolean", Description: "Require hybrid post-quantum key agreement for visitor TLS."})
 	properties.Set("traffic", trafficLimitsSchema())
 	httpProperties := jsonschema.NewProperties()
+	httpProperties.Set("expose_path", &jsonschema.Schema{Type: "boolean", Default: false,
+		Description: "Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy."})
 	httpProperties.Set("request_body_idle_timeout", &jsonschema.Schema{Type: "string", Pattern: config.DurationPattern,
 		Default:     applicationlimits.DefaultRequestBodyIdleTimeout.String(),
 		Description: "Positive Go duration while awaiting incoming request body bytes; defaults to 30s. Body progress resets the timer. Target backpressure, completed uploads, responses, and WebSockets do not spend this timeout."})

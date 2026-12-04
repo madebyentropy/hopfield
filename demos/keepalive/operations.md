@@ -46,6 +46,9 @@ Once a new volunteer enrolls and serves, revoke the old Worker identity with
 The page shows the HTML response's ingress, relay, and transport path using
 navigation response metadata. Missing observations stay unknown. This does not
 send a separate diagnostic request or change the pinned HTML bytes.
+Both Keepalive deployments set `http.exposePath: true` so anonymous readers
+receive tnl's full response-path headers. Apply that configuration and restart
+the publishers after upgrading control and publisher binaries.
 
 Use the separate `ramp` deployment for load tests. It has its own Worker
 (`wrangler.ramp.jsonc`), credential, and certificate under

@@ -3335,10 +3335,13 @@ type ProjectServiceHTTP struct {
 	// Requests with app login cookies or authorization are not cached.
 	// Every request still needs visitor access and counts against HTTP request
 	// limits, even when tnl uses a saved response.
-	Cache  *ProjectHTTPCache             `json:"cache,omitempty"`
-	Limits *ProjectHTTPApplicationLimits `json:"limits,omitempty"`
-	Open   *bool                         `json:"open,omitempty"`
-	Paths  *map[string]struct {
+	Cache *ProjectHTTPCache `json:"cache,omitempty"`
+
+	// ExposePath Expose full tnl response-path headers to every allowed HTTP visitor, including anonymous visitors. Off by default. Does not bypass visitor access or IP policy. Applies when the publisher starts a service run.
+	ExposePath *bool                         `json:"expose_path,omitempty"`
+	Limits     *ProjectHTTPApplicationLimits `json:"limits,omitempty"`
+	Open       *bool                         `json:"open,omitempty"`
+	Paths      *map[string]struct {
 		Service     string `json:"service"`
 		StripPrefix *bool  `json:"strip_prefix,omitempty"`
 	} `json:"paths,omitempty"`
@@ -3879,6 +3882,9 @@ type Service struct {
 
 	// HttpCache Cache settings returned to the publisher for this service. They apply when the publisher starts a service run. If omitted, caching is off.
 	HttpCache *ProjectHTTPCache `json:"http_cache,omitempty"`
+
+	// HttpExposePath Approved opt-in for full response-path headers, including for allowed anonymous visitors. Omission or false keeps full details restricted to authenticated visitors. Applies when the publisher starts a service run.
+	HttpExposePath *bool `json:"http_expose_path,omitempty"`
 
 	// HttpLimits Approved run-local HTTP request limits returned to the scoped publisher. Applies after visitor authorization on public and connector admissions.
 	HttpLimits *ProjectHTTPApplicationLimits `json:"http_limits,omitempty"`

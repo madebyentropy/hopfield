@@ -8,7 +8,7 @@ function deployment(parent: string) {
       production: {
         type: "app",
         public: true,
-        http: { access: "anonymous" },
+        http: { access: "anonymous", exposePath: true },
         hostname: `site.${parent}`,
         publisherAliasParent: parent,
         certificateScope: parent,

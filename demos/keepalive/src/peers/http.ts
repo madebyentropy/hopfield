@@ -34,7 +34,7 @@ import { readBytes, readJSON } from "../release.ts";
 import { INVITATION_PATH, READY_HEADER, invitationSchema } from "../enrollment.ts";
 import { hostTarget, INVITATION_ACK_MS, STARTUP_MS, UPLOAD_BYTES, UPLOAD_MS } from "../policy.ts";
 import type { ExportedCertificate } from "@madebyentropy/tnl";
-import { PAGE_PATH_HEADER, PATH_CHECK, validPathChallenge, observePath } from "../path.ts";
+import { PATH_CHECK, validPathChallenge, observePath } from "../path.ts";
 import {
   CERTIFICATE_PATH,
   CERTIFICATE_PROOF_PATH,
@@ -639,29 +639,7 @@ export function peerServer(
     }
     return c.json(selected);
   });
-  app.get("*", async (c) => {
-    const response = await serve(c.req.raw);
-    const path = new URL(c.req.url).pathname;
-    if (
-      response.status === 200 &&
-      (path === "/" || path === "/index.html") &&
-      gossip !== undefined &&
-      !signal.aborted &&
-      Date.now() < endsAt
-    ) {
-      // keepalive opts into this bounded public summary, not tnl's full
-      // permission-gated response diagnostics.
-      const headers = new Headers(response.headers);
-      headers.set(
-        PAGE_PATH_HEADER,
-        JSON.stringify(
-          observePath(c.req.raw.headers, releaseID, gossip.self.runID, crypto.randomUUID()),
-        ),
-      );
-      return new Response(response.body, { status: response.status, headers });
-    }
-    return response;
-  });
+  app.get("*", (c) => serve(c.req.raw));
 
   return {
     fetch: async (request: Request) => app.fetch(request),
