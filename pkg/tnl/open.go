@@ -44,20 +44,25 @@ type Options struct {
 	// the callback is polled for replacement and must honor cancellation.
 	Certificate func(context.Context) (ServiceCertificate, error)
 	// NoTelemetry opts this publication out without changing saved preferences.
-	NoTelemetry             bool
-	RequirePostQuantum      bool
-	EnrollmentKey           string
-	PublisherIdentityID     string
-	PublisherCredentialFile string
-	PublisherIdentity       *PublisherIdentity
-	ServerURL               string
-	StateDir                string
-	HTTPClient              *http.Client
-	AccessMode              controlv1.VisitorAccessMode
-	IP                      []string
-	Limits                  Limits
-	Resources               PublisherResources
-	StateProtection         StateProtection
+	NoTelemetry bool
+	// Deprecated: unreleased; hybrid visitor TLS is required by default.
+	// use AllowClassicalVisitorTLS only for an explicit compatibility exception.
+	RequirePostQuantum bool
+	// AllowClassicalVisitorTLS permits classical key agreement for visitor TLS.
+	// it does not weaken publisher connections, connector sessions, or target TLS.
+	AllowClassicalVisitorTLS bool
+	EnrollmentKey            string
+	PublisherIdentityID      string
+	PublisherCredentialFile  string
+	PublisherIdentity        *PublisherIdentity
+	ServerURL                string
+	StateDir                 string
+	HTTPClient               *http.Client
+	AccessMode               controlv1.VisitorAccessMode
+	IP                       []string
+	Limits                   Limits
+	Resources                PublisherResources
+	StateProtection          StateProtection
 	// expiresat is an optional fixed service deadline, not a renewable duration.
 	ExpiresAt *time.Time
 	// Public defaults to true. set it to false for connector-only access.
@@ -80,6 +85,9 @@ type Tunnel struct {
 func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, error) {
 	if handler == nil {
 		return nil, errors.New("an HTTP handler is required")
+	}
+	if options.RequirePostQuantum && options.AllowClassicalVisitorTLS {
+		return nil, errors.New("RequirePostQuantum conflicts with AllowClassicalVisitorTLS")
 	}
 	limits := applicationlimits.Limits{Requests: options.Limits.Requests, RateRequests: options.Limits.Rate.Requests,
 		RatePer: options.Limits.Rate.Per, RateBurst: options.Limits.Rate.Burst, Concurrency: options.Limits.Concurrency}
@@ -122,7 +130,7 @@ func Open(ctx context.Context, handler http.Handler, options Options) (*Tunnel, 
 	go func() {
 		result := runHTTPPublication(runCtx, local, serveDone, func(deadline func() time.Time) error {
 			return runSDKPublication(runCtx, state, options, adhoc.Options{
-				RequirePostQuantum:  options.RequirePostQuantum,
+				RequirePostQuantum:  !options.AllowClassicalVisitorTLS,
 				SuppliedCertificate: suppliedCertificateSource(options.Certificate),
 				CertificateExport:   tunnel.certificate,
 				Resources:           options.Resources,
