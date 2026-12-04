@@ -86,6 +86,7 @@ type wasmFixtureDescriptor struct {
 	RedisPassword      string                               `json:"redis_password"`
 	KubernetesToken    string                               `json:"kubernetes_token"`
 	SourceFingerprint  string                               `json:"source_fingerprint"`
+	PostQuantumProbe   portableTLSProbe                     `json:"post_quantum_probe"`
 }
 
 // reuse the separated daemon fixture and native publication owner. this test
@@ -235,6 +236,7 @@ func TestIntegrationConnectorWASMFixture(t *testing.T) {
 		Services: services, Endpoints: endpoints, Relays: relays, SPKIPins: pins, APIURL: api.URL, APIToken: apiToken,
 		Postgres: wasmFixtureCredentials{User: pgConfig.User, Password: pgConfig.Password, Database: pgConfig.Database},
 		MySQL:    mySQLCredentials, KubernetesToken: clusterToken, RedisPassword: "testpass", SourceFingerprint: applied.SourceFingerprint,
+		PostQuantumProbe: newPortableTLSProbe(t, serviceRuntimeTLS(t, f.certificateAuthority, "localhost")),
 	}
 	bytes, err := json.Marshal(descriptor)
 	if err != nil {

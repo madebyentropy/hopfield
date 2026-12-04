@@ -8,6 +8,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/madebyentropy/tnl/internal/region"
@@ -128,6 +129,10 @@ func TestRegionalCacheCoalescesAndReturnsIndependentOrders(t *testing.T) {
 }
 
 func TestRegionProbeUsesWSSFallbackWithoutSendingPublisherAuthority(t *testing.T) {
+	synctest.Test(t, testRegionProbeUsesWSSFallbackWithoutSendingPublisherAuthority)
+}
+
+func testRegionProbeUsesWSSFallbackWithoutSendingPublisherAuthority(t *testing.T) {
 	r := controlv1.RegionalRelay{Region: "local", RelayAddress: "relay.example.test:443", TlsServerName: "relay.example.test"}
 	var quic, wss, closed atomic.Int32
 	options := ConnectOptions{
@@ -140,7 +145,7 @@ func TestRegionProbeUsesWSSFallbackWithoutSendingPublisherAuthority(t *testing.T
 			return &regionProbeSession{closed: &closed}, nil
 		}),
 	}
-	if elapsed, err := measureRegionalRelay(t.Context(), r, options); err != nil || elapsed <= 0 || quic.Load() != 3 || wss.Load() != 3 || closed.Load() != 3 {
+	if elapsed, err := measureRegionalRelay(t.Context(), r, options); err != nil || elapsed != time.Nanosecond || quic.Load() != 3 || wss.Load() != 3 || closed.Load() != 3 {
 		t.Fatal("probe lost fallback or cleanup", elapsed, quic.Load(), wss.Load(), closed.Load(), err)
 	}
 	options.PreferWebSocket = true

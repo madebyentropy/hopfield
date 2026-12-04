@@ -32,6 +32,16 @@ func transportTLSConfigForALPN(config *tls.Config, serverName string, server boo
 	}
 	result := tlspolicy.RequirePostQuantum(config)
 	result.NextProtos = []string{alpn}
+	if selectConfig := result.GetConfigForClient; selectConfig != nil {
+		result.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+			selected, err := selectConfig(hello)
+			if selected == nil || err != nil {
+				return nil, err
+			}
+			selected.NextProtos = []string{alpn}
+			return selected, nil
+		}
+	}
 	if !server {
 		result.ServerName = serverName
 	}
