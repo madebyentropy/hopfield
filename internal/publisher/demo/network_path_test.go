@@ -20,6 +20,8 @@ func TestDemoReadsHeadersAndEchoesBoundedChallenge(t *testing.T) {
 		request.Header.Set("Tnl-Visitor-Connection-Id", "vc-real")
 		request.Header.Set("Tnl-Relay-Region", "aws:us-west-1")
 		request.Header.Set("Tnl-Publisher-Connection-Slot", "1")
+		request.Header.Set("Tnl-Ingress-Relay-Rtt-Ms", "72.125")
+		request.Header.Set("Tnl-Publisher-Rtt-Ms", "28.750")
 		// context is deliberately different: the application consumes headers.
 		request = request.WithContext(observability.WithNetworkPath(request.Context(), observability.NetworkPath{RelayRegion: "wrong"}))
 		response := httptest.NewRecorder()
@@ -36,6 +38,9 @@ func TestDemoReadsHeadersAndEchoesBoundedChallenge(t *testing.T) {
 		}
 		if state.Challenge != challenge || state.NetworkPath == nil || state.NetworkPath.RelayRegion != "aws:us-west-1" || state.NetworkPath.ConnectionSlot != 1 || state.PublisherLabel != "aws:us-east-1" || len(state.PublisherConnections) != 2 || response.Header().Get("Cache-Control") != "no-store" {
 			t.Fatal(state)
+		}
+		if state.NetworkPath.IngressRelayRTTMillis != 72.125 || state.NetworkPath.PublisherRTTMillis != 28.75 {
+			t.Fatal("demo did not read the forwarded RTT headers", state.NetworkPath)
 		}
 	}
 	demo.SetConnections([2]bool{true, true}, time.Now().Add(-time.Hour), time.Now().Add(-time.Minute))

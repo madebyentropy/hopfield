@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/madebyentropy/tnl/internal/buildinfo"
 	"github.com/madebyentropy/tnl/internal/observability"
 )
 
@@ -35,7 +36,7 @@ func TestNetworkPathHeadersReplaceSpoofsBeforeProxying(t *testing.T) {
 				if strings.Contains(strings.Join(values, ","), "forged") || strings.Contains(strings.Join(values, ","), "case variant") {
 					t.Fatal("spoof survived", name, values)
 				}
-				if !public && reservedPathHeaders[strings.ToLower(name)] {
+				if !public && reservedPathHeaders[strings.ToLower(name)] && !strings.EqualFold(name, "Tnl-Publisher-Version") && !strings.EqualFold(name, "Tnl-Publisher-Commit") {
 					t.Fatal("connector retained public path", name)
 				}
 			}
@@ -45,6 +46,9 @@ func TestNetworkPathHeadersReplaceSpoofsBeforeProxying(t *testing.T) {
 			}
 			if public && (r.Header.Get("Tnl-Relay-Region") != "aws:us-west-1" || r.Header.Get("Tnl-Publisher-Connection-Slot") != "1" || r.Header.Get("Tnl-Publisher-Connection-Assignment-Revision") != "17" || r.Header.Get("Tnl-Publisher-Rtt-Ms") != "12.345" || r.Header.Get("Tnl-Ingress-Relay-Rtt-Ms") != "") {
 				t.Fatal(r.Header)
+			}
+			if r.Header.Get("Tnl-Publisher-Version") != buildinfo.Version {
+				t.Fatal("request lacks publisher version", r.Header)
 			}
 		})).ServeHTTP(httptest.NewRecorder(), request)
 	}

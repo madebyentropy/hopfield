@@ -15,22 +15,62 @@ import (
 // a reverse proxy later strips hop-by-hop fields.
 func NetworkPathHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		visitorFields := headerFields(r.Header)
+		if r.Trailer == nil {
+			// keep the map shared across request clones, including when an
+			// HTTP/1 sender did not declare its trailers before the body.
+			r.Trailer = make(http.Header)
+			if body, ok := r.Context().Value(requestBodyKey{}).(*requestBody); ok {
+				body.source.Trailer = r.Trailer
+			}
+		}
 		stripPathHeaders(r.Header)
 		stripPathHeaders(r.Trailer)
 		if r.Body != nil && r.Body != http.NoBody {
 			r.Body = &pathTrailerBody{ReadCloser: r.Body, request: r}
 		}
-		if path, ok := observability.NetworkPathFromContext(r.Context()); ok {
+		path, hasPath := observability.NetworkPathFromContext(r.Context())
+		if hasPath {
 			// freeze one observation for the handler and its inspection record.
 			r = r.WithContext(observability.WithNetworkPath(r.Context(), path))
-			for name, value := range pathHeaders(path) {
-				if safePathHeader(value) {
-					r.Header.Set(name, value)
-				}
+		}
+		response, r := newPathResponse(w, r, path, hasPath)
+		response.state.visitorFields = visitorFields
+		for name, values := range response.state.headers {
+			r.Header.Set(name, values[0])
+		}
+		defer response.cleanTrailers()
+		next.ServeHTTP(response, r)
+		if !response.wrote && !response.hijacked {
+			// leave net/http's implicit response implicit. claiming a header
+			// write here would turn a canceled handler into observed progress.
+			response.state.apply(response.Header())
+		}
+	})
+}
+
+// RequestHeaderFields retains the visitor's original field count, including
+// stripped credentials and spoofed diagnostics. publisher-authored fields do not
+// spend that allowance; later application fields cannot bypass it.
+func RequestHeaderFields(r *http.Request) int {
+	fields := headerFields(r.Header)
+	if state, ok := r.Context().Value(pathResponseKey{}).(*pathResponseState); ok {
+		for name, expected := range state.headers {
+			if values := r.Header.Values(name); len(values) == 1 && values[0] == expected[0] {
+				fields--
 			}
 		}
-		next.ServeHTTP(w, r)
-	})
+		fields = max(fields, state.visitorFields)
+	}
+	return fields
+}
+
+func headerFields(header http.Header) int {
+	fields := 0
+	for _, values := range header {
+		fields += len(values)
+	}
+	return fields
 }
 
 func safePathHeader(value string) bool {
@@ -69,7 +109,10 @@ func rttMillis(value float64) string {
 }
 
 var reservedPathHeaders = func() map[string]bool {
-	names := map[string]bool{"tnl-network-path": true, "tnl-local-network-path": true}
+	names := map[string]bool{
+		"tnl-network-path": true, "tnl-local-network-path": true,
+		"tnl-publisher-version": true, "tnl-publisher-commit": true,
+	}
 	for name := range pathHeaders(observability.NetworkPath{}) {
 		names[strings.ToLower(name)] = true
 	}
@@ -107,13 +150,24 @@ type pathTrailerBody struct {
 func (b *pathTrailerBody) Read(p []byte) (int, error) {
 	n, err := b.ReadCloser.Read(p)
 	if err != nil {
-		stripPathHeaders(b.request.Trailer)
+		b.cleanTrailers()
 	}
 	return n, err
 }
 
 func (b *pathTrailerBody) Close() error {
 	err := b.ReadCloser.Close()
-	stripPathHeaders(b.request.Trailer)
+	b.cleanTrailers()
 	return err
+}
+
+func (b *pathTrailerBody) cleanTrailers() {
+	stripPathHeaders(b.request.Trailer)
+	if body, ok := b.request.Context().Value(requestBodyKey{}).(*requestBody); ok {
+		// ForwardTrailers has an independent map populated before this Read
+		// returns. clean it before the target transport can write the trailer.
+		body.mu.Lock()
+		stripPathHeaders(body.trailers)
+		body.mu.Unlock()
+	}
 }
