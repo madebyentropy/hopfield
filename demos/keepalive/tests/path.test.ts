@@ -23,11 +23,12 @@ test("path observations report separate transports and unknown unavailable RTTs"
   expect(path.ingressRelayRTTMs).toBeNull();
   expect(path.publisherRTTMs).toBe(12.25);
   const diagram = pathDiagram(path, "SJC", "quiet-pine");
-  expect(diagram).toContain("Cloudflare (SJC)");
+  expect(diagram).toContain("edge (cloudflare:sjc)");
   expect(diagram).toContain("ingress (aws:us-east-1)");
   expect(diagram).toContain("relay (aws:us-west-1)");
   expect(diagram).toContain("hosting browser (quiet-pine)");
   expect(pathDiagram()).toContain("hosting browser (unknown)");
+  expect(pathDiagram()).toContain("edge (unknown)");
   expect(pathDiagram(path)).toContain("quic · RTT unknown");
   expect(pathDiagram(path)).toContain("wss · RTT 12.3 ms · slot 0");
   expect(pathDiagram()).not.toContain("undefined");

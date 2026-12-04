@@ -22,7 +22,7 @@ export function pathDiagram(path?: PathObservation, edge?: string | null, name?:
     "you",
     " | HTTPS",
     " v",
-    `Cloudflare (${value(edge)})`,
+    `edge (${edge == null ? "unknown" : `cloudflare:${edge.toLowerCase()}`})`,
     " | HTTPS to a browser host",
     " v",
     `ingress (${value(path?.ingressRegion)})`,

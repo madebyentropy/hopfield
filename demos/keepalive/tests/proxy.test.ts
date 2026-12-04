@@ -109,7 +109,7 @@ it("carries the selected HTML response's path in navigation timing without chang
   expect(await response.text()).toBe("<h1>keepalive</h1>");
   const timing = response.headers.get("Server-Timing") ?? "";
   const diagram = navigationPath([{ name: "keepalive", description: timing.split('"')[1] ?? "" }]);
-  expect(diagram).toContain("Cloudflare (SJC)");
+  expect(diagram).toContain("edge (cloudflare:sjc)");
   expect(diagram).toContain("relay (aws:us-west-1)");
   expect(diagram).toContain("hosting browser (quiet-pine)");
   expect(diagram).toContain("wss");

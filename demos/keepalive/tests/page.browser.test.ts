@@ -360,7 +360,7 @@ test("the page always shows its own navigation path without checks or extra copy
     expect(f.state.pathReads).toBe(0);
     const diagram = f.page.getByLabel("network path", { exact: true });
     await expect.poll(() => diagram.textContent()).toContain("aws:us-west-1");
-    expect(await diagram.textContent()).toContain("Cloudflare (SJC)");
+    expect(await diagram.textContent()).toContain("edge (cloudflare:sjc)");
     expect(await diagram.textContent()).toContain("ingress (aws:us-east-1)");
     expect(await diagram.textContent()).toContain("relay (aws:us-west-1)");
     expect(await diagram.textContent()).toContain("hosting browser (quiet-pine)");
