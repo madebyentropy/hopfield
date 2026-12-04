@@ -10,6 +10,7 @@ import {
   onCleanup,
   Show,
   Suspense,
+  type JSX,
 } from "solid-js";
 import { render } from "solid-js/web";
 import type { HostUpdate } from "../hosting/messages.ts";
@@ -70,13 +71,26 @@ function HostPanel(props: {
   // a new expansion can retry a failed chunk; errors stay inside this feature.
   const Hosts = lazy(() => import("./hosts.tsx"));
   return (
-    <ErrorBoundary
-      fallback={<p>Couldn't load the host report. Close and reopen hosts to try again.</p>}
-    >
-      <Suspense fallback={<p>Loading the host report…</p>}>
-        <Hosts origin={props.origin} focus={props.focus} self={props.self} now={props.now} />
-      </Suspense>
+    <Panel>
+      <Hosts {...props} />
+    </Panel>
+  );
+}
+
+function Panel(props: { children: JSX.Element }) {
+  return (
+    <ErrorBoundary fallback={<p>Couldn't load. Reopen to retry.</p>}>
+      <Suspense>{props.children}</Suspense>
     </ErrorBoundary>
+  );
+}
+
+function PathPanel() {
+  const PathView = lazy(() => import("./path.tsx"));
+  return (
+    <Panel>
+      <PathView />
+    </Panel>
   );
 }
 
@@ -92,6 +106,7 @@ function App(props: { bootstrap: boolean }) {
   const [localStart, setLocalStart] = createSignal<number>();
   const [sound, setSound] = createSignal(true);
   const [treeOpen, setTreeOpen] = createSignal(false);
+  const [pathOpen, setPathOpen] = createSignal(false);
   let chirp: ReturnType<typeof turnSounds>;
   let mounted = true;
   const queryClient = useQueryClient();
@@ -342,6 +357,12 @@ function App(props: { bootstrap: boolean }) {
           )}
         </Show>
       </section>
+      <details class="host-details" onToggle={(event) => setPathOpen(event.currentTarget.open)}>
+        <summary>network path</summary>
+        <Show when={pathOpen()}>
+          <PathPanel />
+        </Show>
+      </details>
       <div class="actions">
         <Show when={!alreadyHosting()}>
           <Show

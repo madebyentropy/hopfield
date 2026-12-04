@@ -62,6 +62,8 @@ transfer, and donor drain through real browser publishers and a disposable serve
 `task js:keepalive:coordination` runs an opt-in virtual-time gossip simulation;
 `task js:keepalive:coordination:check` checks its complete and memory-bounded reports.
 `task js:keepalive:load:check` checks the reader load generator on loopback.
+It includes the regional reader program's aggregate scheduling and cancellation;
+no AWS resources or production requests are needed.
 See [Keepalive checks](demos/keepalive/tests/readme.md) for workload settings and
 the separate live-ramp safety requirements.
 

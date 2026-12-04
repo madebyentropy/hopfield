@@ -3,6 +3,7 @@ import { HOST_PARENT, PEERS_PATH, SHARED_HOST } from "../src/peers/host.ts";
 import { createProxy } from "../src/edge/proxy.ts";
 import { WASM_PATH, WORKER_PATH, digest, parseRelease } from "../src/release.ts";
 import { NO_HOST_HEADER } from "../src/network.ts";
+import { PATH_CHECK, observePath } from "../src/path.ts";
 
 const script = "export const version = 1;";
 const legacyFontPath = "/unused.woff2";
@@ -44,8 +45,48 @@ async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
     }));
     return Response.json({ releaseID: release.id, startedAt: now, from, changes });
   };
-  return { fetchHost, report, proxy: createProxy(release, fetchHost, reportFile) };
+  return { release, fetchHost, report, proxy: createProxy(release, fetchHost, reportFile) };
 }
+
+it("proxies a fresh, bounded run-bound path check without forwarding private headers", async () => {
+  const { proxy, release, fetchHost, report } = await setup();
+  const challenge = "00000000-0000-4000-8000-000000000001";
+  fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 1)));
+  fetchHost.mockResolvedValueOnce(
+    Response.json(observePath(new Headers(), release.id, `srun_${"0".repeat(22)}`, challenge)),
+  );
+  const response = await proxy.path(
+    request(`${PATH_CHECK}?challenge=${challenge}`, {
+      headers: { Cookie: "secret", "CF-Ray": "abc-SJC" },
+    }),
+  );
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({
+    edge: "SJC",
+    attempts: 1,
+    path: { challenge, ingressRegion: null, releaseID: release.id },
+  });
+  expect(response.headers.get("Cache-Control")).toContain("no-store");
+  for (const [, init] of fetchHost.mock.calls)
+    expect(new Headers(init?.headers).has("Cookie")).toBe(false);
+});
+
+it("rejects replayed or wrong-run path observations and invalid queries", async () => {
+  const { proxy, release, fetchHost, report } = await setup();
+  const challenge = "00000000-0000-4000-8000-000000000001";
+  expect((await proxy.path(request(PATH_CHECK))).status).toBe(400);
+  expect((await proxy.path(request(`${PATH_CHECK}?challenge=${challenge}&extra=1`))).status).toBe(
+    400,
+  );
+  expect(fetchHost).not.toHaveBeenCalled();
+  fetchHost.mockImplementation(async (url) =>
+    new URL(String(url)).pathname === PEERS_PATH
+      ? report(aliases.slice(0, 1))
+      : Response.json(observePath(new Headers(), release.id, `srun_${"x".repeat(22)}`, challenge)),
+  );
+  expect((await proxy.path(request(`${PATH_CHECK}?challenge=${challenge}`))).status).toBe(503);
+});
 
 it("does not contact a host for the old font URL", async () => {
   const { proxy, fetchHost } = await setup();

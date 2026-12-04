@@ -63,6 +63,9 @@ jobs:
       - name: Check packages
         run: task js:check
 
+      - name: Check bounded reader controllers on loopback
+        run: task js:keepalive:load:check
+
       - name: Check first-run framework setup
         run: task go:test:integration:cli:init:run
 

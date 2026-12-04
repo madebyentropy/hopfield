@@ -4,6 +4,7 @@ import { MAX_MESSAGE_BYTES } from "../peers/report.ts";
 import { contentType, readAssetResponse, readJSON, type Release } from "../release.ts";
 import { NO_HOST_HEADER, PEER_DISCOVERY_MS, TransportFailure } from "../network.ts";
 import { rayID, upstreamFailure } from "./upstream.ts";
+import { PATH_CHECK, PATH_BYTES, validPathChallenge, parsePathObservation } from "../path.ts";
 
 export function siteHeaders(type = "application/octet-stream") {
   return {
@@ -42,6 +43,7 @@ const TRACE_BURST = 8;
 
 type Retain = (work: Promise<void>) => void;
 type Candidate = {
+  runID: string;
   run: bigint;
   sequence: number;
   seenAt: number;
@@ -133,6 +135,7 @@ export function createProxy(
       }
       if (known.size < MAX_KNOWN_HOSTS || current !== undefined)
         known.set(host.origin, {
+          runID: host.runID,
           run,
           sequence: host.seq,
           seenAt: Math.max(
@@ -441,6 +444,47 @@ export function createProxy(
   }
 
   return {
+    async path(request: Request, sharedHost = SHARED_HOST) {
+      const params = new URL(request.url).searchParams;
+      const challenge = params.get("challenge");
+      if (request.method !== "GET" || params.size !== 1 || !validPathChallenge(challenge))
+        return new Response(null, { status: 400 });
+      const started = performance.now();
+      const edge = request.headers.get("CF-Ray")?.split("-").at(-1) ?? "";
+      let attempts = 0;
+      const lifetime = AbortSignal.any([request.signal, AbortSignal.timeout(6_000)]);
+      const response = await fromHost(
+        new Request(request, { signal: lifetime }),
+        sharedHost,
+        undefined,
+        async (origin, parent) => {
+          attempts++;
+          const runID = known.get(origin)?.runID;
+          const signal = AbortSignal.any([parent, AbortSignal.timeout(2_000)]);
+          return get(origin, `${PATH_CHECK}?challenge=${challenge}`, signal, async (upstream) => {
+            const parsed = parsePathObservation(await readJSON(upstream, PATH_BYTES, signal));
+            if (
+              !parsed ||
+              parsed.challenge !== challenge ||
+              parsed.releaseID !== release.id ||
+              parsed.runID !== runID
+            )
+              return undefined;
+            return Response.json(
+              {
+                path: parsed,
+                host: new URL(origin).hostname,
+                edge: /^[A-Z]{3}$/.test(edge) ? edge : null,
+                attempts,
+                elapsedMs: Math.round(performance.now() - started),
+              },
+              { headers: siteHeaders("application/json") },
+            );
+          });
+        },
+      );
+      return response;
+    },
     audience(request: Request, retain: Retain) {
       if (request.method !== "GET" || new URL(request.url).search !== "")
         return new Response(null, { status: 404 });

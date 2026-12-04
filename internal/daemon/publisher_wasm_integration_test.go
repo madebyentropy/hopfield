@@ -287,7 +287,7 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 	var stopOnce sync.Once
 	api := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Access-Control-Allow-Origin", "*")
-		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Tnl-Fixture-Token, X-Tnl-Fixture-URL, X-Keepalive-Ready, X-Keepalive-Release")
+		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Tnl-Fixture-Token, X-Tnl-Fixture-URL, X-Keepalive-Ready, X-Keepalive-Release, Tnl-Publisher-Transport, Tnl-Service-Run-Id")
 		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
 		w.Header().Set("Cache-Control", "no-store")
 		if r.Method == http.MethodOptions {
@@ -320,7 +320,7 @@ func newPublisherWASMAPI(t *testing.T, f *privateSeparatedFixture, token string,
 				http.Error(w, "build peer fixture visitor", http.StatusBadRequest)
 				return
 			}
-			for _, name := range []string{"Content-Type", "Origin", "X-Keepalive-Ready", "X-Keepalive-Release"} {
+			for _, name := range []string{"Content-Type", "Origin", "X-Keepalive-Ready", "X-Keepalive-Release", "Tnl-Publisher-Transport", "Tnl-Service-Run-Id"} {
 				if values, present := r.Header[http.CanonicalHeaderKey(name)]; present {
 					request.Header[http.CanonicalHeaderKey(name)] = append([]string(nil), values...)
 				}

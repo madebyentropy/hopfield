@@ -11,6 +11,7 @@ import { HEARTBEAT_MS } from "../src/peers/presence.ts";
 import { UPLOAD_BYTES } from "../src/policy.ts";
 import { ARTIFACT_PREFIX, digest, WASM_PATH, WORKER_PATH, type Release } from "../src/release.ts";
 import { pageBundle } from "./page-bundle.ts";
+import { PATH_CHECK, observePath } from "../src/path.ts";
 
 let site:
   | {
@@ -79,6 +80,8 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
       corrupt: "",
       holdTurn: false,
       turnRequested: false,
+      pathReads: 0,
+      failPath: false,
     };
     const copied = new Set<string>();
     const scripts = new Set<string>();
@@ -111,7 +114,32 @@ async function fixture(options: { bootstrap?: boolean; javaScriptEnabled?: boole
         });
       } else if (url.pathname === "/__keepalive/release") await json(built.release);
       else if (url.pathname === "/__keepalive/audience") await route.fulfill({ status: 204 });
-      else if (url.pathname === "/__keepalive/peers") {
+      else if (url.pathname === PATH_CHECK) {
+        state.pathReads++;
+        if (state.failPath) await route.fulfill({ status: 503 });
+        else
+          await json({
+            path: observePath(
+              new Headers({
+                "Tnl-Visitor-Connection-Id": "vc-fixture",
+                "Tnl-Service-Run-Id": host.runID,
+                "Tnl-Ingress-Region": "aws:us-east-1",
+                "Tnl-Relay-Region": "aws:us-west-1",
+                "Tnl-Ingress-Relay-Transport": "quic",
+                "Tnl-Publisher-Transport": "wss",
+                "Tnl-Publisher-Rtt-Ms": "12",
+                "Tnl-Publisher-Connection-Slot": "1",
+              }),
+              built.release.id,
+              host.runID,
+              url.searchParams.get("challenge") ?? "",
+            ),
+            host: new URL(host.origin).hostname,
+            edge: "SJC",
+            attempts: 2,
+            elapsedMs: 102,
+          });
+      } else if (url.pathname === "/__keepalive/peers") {
         state.peers++;
         if (state.unavailable)
           await route.fulfill({ status: 503, headers: { "X-Keepalive-No-Reachable-Host": "1" } });
@@ -278,6 +306,33 @@ test("the production page checks in, expands hosts, volunteers and stops under C
   }
 });
 
+test("the path panel makes fresh checks and clears an old path on failure on mobile", async () => {
+  const f = await fixture();
+  try {
+    await f.page.setViewportSize({ width: 320, height: 900 });
+    await f.open();
+    await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
+    expect(f.state.pathReads).toBe(0);
+    await f.page.getByText("network path", { exact: true }).click();
+    await f.page.getByRole("button", { name: "check path", exact: true }).click();
+    const diagram = f.page.getByLabel("latest network path");
+    await expect.poll(() => diagram.textContent()).toContain("aws:us-west-1");
+    expect(await diagram.textContent()).toContain("Cloudflare SJC");
+    expect(await diagram.textContent()).toContain("wss · RTT 12.0 ms · slot 1");
+    expect(await f.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    f.state.failPath = true;
+    await f.page.getByRole("button", { name: "check path", exact: true }).click();
+    await f.page.getByText("Path check failed. No current path is shown.").waitFor();
+    expect(await diagram.textContent()).not.toContain("aws:us-west-1");
+    expect(f.state.pathReads).toBe(2);
+    expect(f.errors).toEqual([]);
+  } finally {
+    await f.close();
+  }
+});
+
 test("stopping while the volunteer chunk loads never starts a late turn", async () => {
   const f = await fixture();
   try {
@@ -345,7 +400,7 @@ test("a failed tree chunk stays isolated from reading and volunteering", async (
     f.state.failTree = true;
     await f.open();
     await f.page.getByText("hosts", { exact: true }).click();
-    await f.page.getByText("Couldn't load the host report.", { exact: false }).waitFor();
+    await f.page.getByText("Couldn't load. Reopen to retry.", { exact: true }).waitFor();
     await f.page.getByRole("button", { name: "i'll keep it alive" }).waitFor();
     expect(f.state.checkins).toBe(1);
     expect(f.state.uploads).toBe(0);

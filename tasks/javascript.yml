@@ -161,6 +161,17 @@ tasks:
     desc: Check the reader load task against a loopback compressed fixture
     cmds:
       - node demos/keepalive/tests/reader-load-check.ts
+      - node demos/keepalive/tests/campaign-check.ts
+
+  keepalive:load:campaign:
+    desc: Run an explicitly approved aggregate regional reader campaign against an existing ramp fleet
+    requires:
+      vars: [CONFIG, MANIFEST, REPORT, INFRASTRUCTURE_REPORT, APPROVE_PRODUCTION_CAMPAIGN]
+    preconditions:
+      - sh: 'test "{{.APPROVE_PRODUCTION_CAMPAIGN}}" = 1'
+        msg: Set APPROVE_PRODUCTION_CAMPAIGN=1 only for the reviewed production campaign
+    cmds:
+      - node demos/keepalive/scripts/check-campaign.ts --config "{{.CONFIG}}" --manifest "{{.MANIFEST}}" --report "{{.REPORT}}" --infrastructure-report "{{.INFRASTRUCTURE_REPORT}}" --approve-production-campaign
 
   wasm:build:
     desc: Build the SDK's Go/WASM module and matching Go runtime

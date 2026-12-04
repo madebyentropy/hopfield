@@ -43,12 +43,21 @@ Once a new volunteer enrolls and serves, revoke the old Worker identity with
 
 ## Load tests
 
+The page's **network path** panel runs a fresh diagnostic request. It shows the
+observed ingress and relay regions and each transport; missing observations stay
+unknown. This can be a different host than the HTML or scripts. Transport RTTs
+are not request times and cannot be added together.
+
 Use the separate `ramp` deployment for load tests. It has its own Worker
 (`wrangler.ramp.jsonc`), credential, and certificate under
 `*.ramp.hosts.keepthisalive.com`. Production deploys do not use it.
 These application boundaries do not isolate server capacity: ramp still uses
 production control, ingress, and relays. Use a separate backend for saturation or
 server-process fault tests. See [load checks](tests/readme.md#reader-and-connection-load).
+The separate [regional reader campaign](tests/readme.md#regional-production-reader-campaign)
+requires a reviewed aggregate workload, running infrastructure observation,
+and an explicit production opt-in. It does not authorize saturation or server
+fault injection.
 
 For a failed asset fetch, look for `keepalive_proxy_file` in the ramp Worker's
 logs. Filter by the browser's `CF-Ray` value. The entry shows how many hosts the
