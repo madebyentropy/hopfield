@@ -35,7 +35,7 @@ func TestDemoHeaderAndFont(t *testing.T) {
 		`aria-hidden="true"`,
 		`M11 5H5v2h6V5ZM5 7H3v12h2V7Zm12 12H5v2h12v-2Zm2-6h-2v6h2v-6Zm-8 0H9v2h2v-2Zm2-2h-2v2h2v-2Zm2-2h-2v2h2V9Zm2-2h-2v2h2V7Zm2-2h-2v2h2V5Zm2-2h-2v8h2V3Z`,
 		`M21 3h-8v2h8V3Z`,
-		"align-items: baseline",
+		"header {\n        display: flex;\n        align-items: center",
 		"min-height: 44px",
 		`<button id="ping" type="button" disabled aria-busy="true">connecting...</button>`,
 		"14px/1.75 ui-monospace",
@@ -59,7 +59,8 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 	html := strings.Join(strings.Fields(string(page)), " ")
 	for _, want := range []string{
 		"<dt>response</dt>",
-		"click ping to send a request through this demo's public URL and see the response.",
+		"click ping to see how your browser reaches this app and how fast it responds.",
+		"try it on your computer with <code>tnl publish --demo</code>.",
 		"border: 1px solid #525252",
 		"border-radius: 0",
 		"background: #242424",
@@ -77,7 +78,7 @@ func TestDemoUsesDocsButtonStylesAndASCIIDiagram(t *testing.T) {
 			t.Errorf("demo page still contains %q", unwanted)
 		}
 	}
-	for _, connector := range []string{"\n  | ping over HTTPS\n  v", "\n  |\n  v", `id="ingress-relay"`, `id="relay-publisher"`} {
+	for _, connector := range []string{"\n your browser\n  | ping over HTTPS\n  v", "\n  |\n  v", `id="ingress-relay"`, `id="relay-publisher"`} {
 		if !strings.Contains(string(page), connector) {
 			t.Errorf("demo diagram missing aligned connector %q", connector)
 		}
