@@ -76,7 +76,7 @@ func TestIntegrationConnectorPeerPairPublicDevice(t *testing.T) {
 	for _, id := range []string{"native-a", "native-b"} {
 		runID, _ := opaqueid.New(opaqueid.RelayRunPrefix)
 		seed := sha256.Sum256([]byte(runID))
-		lease, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: id, RelayID: id, RelayRunID: runID, ProtocolVersion: tunnelv1.Version, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test", ConnectorAddress: id + ".example.test:443", ConnectorTLSServerName: id + ".example.test", InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 20, StreamCapacity: 20, PeerSigningPublicKey: ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)}, now, time.Hour)
+		lease, err := d.RegisterRelay(ctx, controlstate.RelayRegistration{RelayServiceID: id, RelayID: id, RelayRunID: runID, ProtocolVersion: tunnelv1.Version, RelayAddress: id + ".example.test:443", TLSServerName: id + ".example.test", ConnectorAddress: "process." + id + ".example.test:443", ConnectorTLSServerName: "process." + id + ".example.test", InternalRelayAddress: "127.0.0.1:8443", ConnectionCapacity: 20, StreamCapacity: 20, PeerSigningPublicKey: ed25519.NewKeyFromSeed(seed[:]).Public().(ed25519.PublicKey)}, now, time.Hour)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -166,6 +166,11 @@ func TestIntegrationConnectorPeerPairPublicDevice(t *testing.T) {
 	for _, slot := range selected.PairReady.Relays {
 		if slot.PublisherConnectionId == "" || slot.RelayLease.RelayLeaseRevision < 1 || slot.RelayLease.RelayServiceId == "" {
 			t.Fatal("missing exact relay lease")
+		}
+		lease := leases[slot.RelayLease.RelayServiceId]
+		if slot.RelayAddress != lease.ConnectorAddress || slot.TlsServerName != lease.ConnectorTLSServerName ||
+			slot.RelayAddress == lease.RelayAddress {
+			t.Fatal("connector selection did not retain the owning process endpoint")
 		}
 	}
 	if selected.PairReady.Relays[0].RelayLease.RelayServiceId == selected.PairReady.Relays[1].RelayLease.RelayServiceId {

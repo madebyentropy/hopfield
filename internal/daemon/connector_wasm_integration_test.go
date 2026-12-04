@@ -299,7 +299,7 @@ func wasmFixtureRelays(t *testing.T) (*privateSeparatedFixture, *githubtest.Issu
 	var pins []string
 	f, issuer := newWorkloadTransportFixtureWithPlan(t, func(owner *runtimeTopology, config daemonconfig.Config, ca *testCertificateAuthority) []relayProcessSettings {
 		var planned []relayProcessSettings
-		for index, host := range []string{"localhost", "relay-b.127.0.0.1.nip.io"} {
+		for index, host := range []string{"relay-a.127.0.0.1.nip.io", "relay-b.127.0.0.1.nip.io"} {
 			listener, packets := fixtureRelaySockets(t, owner)
 			proxy := newWASMCarrierProxy(t, owner, listener.Addr().String())
 			_, port, err := net.SplitHostPort(proxy.listener.Addr().String())
@@ -307,17 +307,22 @@ func wasmFixtureRelays(t *testing.T) (*privateSeparatedFixture, *githubtest.Issu
 				t.Fatal(err)
 			}
 			address := net.JoinHostPort(host, port)
+			processHost := "process." + host
+			processAddress := net.JoinHostPort(processHost, port)
 			id := fmt.Sprintf("portable-relay-%d", index)
 			internal, forwarding := fixtureRelaySockets(t, owner)
 			settings := relayProcessSettings{
 				controlEndpoint: config.PrivateControlEndpoint(), controlAddress: config.PrivateControlListen,
-				relayServiceID: id, relayID: id, relayAddress: address, connectorAddress: address, tlsServerName: host, transportTLS: serviceRuntimeTLS(t, ca, host),
+				relayServiceID: id, relayID: id, relayAddress: address, connectorAddress: processAddress, tlsServerName: host, transportTLS: serviceRuntimeTLS(t, ca, host, processHost),
 				internalListener: internal, internalPacket: forwarding, internalAddress: internal.Addr().String(), tcpListener: listener, udpPacket: packets, udpListen: packets.LocalAddr().String(),
 				quic: config.RelayQUICConfig(), runtime: relaySettingsFrom(config),
 			}
 			planned = append(planned, settings)
 			proxies[address] = proxy
-			relays = append(relays, wasmFixtureRelay{Address: address, DialAddress: proxy.listener.Addr().String(), TLSServerName: host})
+			proxies[processAddress] = proxy
+			relays = append(relays,
+				wasmFixtureRelay{Address: address, DialAddress: proxy.listener.Addr().String(), TLSServerName: host},
+				wasmFixtureRelay{Address: processAddress, DialAddress: proxy.listener.Addr().String(), TLSServerName: processHost})
 			leaf, err := x509.ParseCertificate(settings.transportTLS.Certificates[0].Certificate[0])
 			if err != nil {
 				t.Fatal(err)

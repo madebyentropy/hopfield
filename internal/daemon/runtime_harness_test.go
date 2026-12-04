@@ -383,7 +383,7 @@ func splitTestRelayConfig(t *testing.T, controlHostname, relayServiceID, relayID
 	cfg.RelayServiceID = relayServiceID
 	cfg.RelayID = relayID
 	cfg.RelayAddress = relayServiceID + ".127.0.0.1.nip.io:443"
-	cfg.RelayConnectorAddress = cfg.RelayAddress
+	cfg.RelayConnectorAddress = relayID + "." + cfg.RelayAddress
 	cfg.RelayTLSCertificateFile = certificateFile
 	cfg.RelayTLSPrivateKeyFile = privateKeyFile
 	cfg.RelayTCPListen = listeners.relayTCP.Addr().String()

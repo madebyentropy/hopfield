@@ -156,7 +156,13 @@ func TestSeparatedRuntimeSetup(t *testing.T) {
 		if role == "pebble" {
 			hostname = "pebble"
 		}
-		material := ca.issue(t, hostname)
+		var aliases []string
+		for _, relay := range plan["relays"] {
+			if plan["relay-service."+relay][0] == role {
+				aliases = append(aliases, plan["relay-id."+relay][0]+"."+hostname)
+			}
+		}
+		material := ca.issue(t, hostname, aliases...)
 		if err := errors.Join(os.WriteFile(filepath.Join(separatedDirectory, role+".pem"), material.certificatePEM, 0o600),
 			os.WriteFile(filepath.Join(separatedDirectory, role+".key"), material.privateKeyPEM, 0o600)); err != nil {
 			t.Fatal(err)
@@ -255,7 +261,7 @@ func separatedConfig(t *testing.T, component string) daemonconfig.Config {
 		cfg.RelayServiceID, cfg.RelayID = serviceID, separatedPlan(t)["relay-id."+component][0]
 		cfg.EnrollmentCredential, cfg.ForwardingCredential = relayservices.Credential(serviceID), relayservices.Forwarding
 		cfg.RelayAddress = serviceID + "." + separatedDomain + ":443"
-		cfg.RelayConnectorAddress = cfg.RelayAddress
+		cfg.RelayConnectorAddress = cfg.RelayID + "." + cfg.RelayAddress
 		cfg.RelayTLSCertificateFile, cfg.RelayTLSPrivateKeyFile = "/load/"+serviceID+".pem", "/load/"+serviceID+".key"
 		cfg.RelayTCPListen, cfg.RelayUDPListen = "0.0.0.0:443", "0.0.0.0:443"
 		cfg.InternalRelayListen, cfg.InternalRelayAddress = "0.0.0.0:8443", component+":8443"

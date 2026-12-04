@@ -71,8 +71,8 @@ func newSplitPublishFixtureWithOptions(t *testing.T, hostnameLabel string, optio
 	controlCertificate := certificateAuthority.issueServer(t, controlHostname, owner)
 	var relayACertificate, relayBCertificate integrationCertificate
 	if options.dns == nil {
-		relayACertificate = certificateAuthority.issueServer(t, "relay-a."+serverDomain, owner)
-		relayBCertificate = certificateAuthority.issueServer(t, "relay-b."+serverDomain, owner)
+		relayACertificate = certificateAuthority.issueServer(t, "relay-a."+serverDomain, owner, "relay-a-1.relay-a."+serverDomain)
+		relayBCertificate = certificateAuthority.issueServer(t, "relay-b."+serverDomain, owner, "relay-b-1.relay-b."+serverDomain)
 	}
 	controlProxyListener, privateControlListener, ingressListener := serviceRuntimeListener(t, owner), serviceRuntimeListener(t, owner), serviceRuntimeListener(t, owner)
 	controlAddress, privateControlAddress, ingressAddress := controlProxyListener.Addr().String(), privateControlListener.Addr().String(), ingressListener.Addr().String()
@@ -321,7 +321,7 @@ func splitPublishRelayConfig(t *testing.T, controlHostname, serverDomain, relayS
 	cfg.RelayServiceID = relayServiceID
 	cfg.RelayID = relayID
 	cfg.RelayAddress = relayServiceID + "." + serverDomain + ":443"
-	cfg.RelayConnectorAddress = cfg.RelayAddress
+	cfg.RelayConnectorAddress = relayID + "." + cfg.RelayAddress
 	cfg.RelayTLSCertificateFile = certificate.certificateFile
 	cfg.RelayTLSPrivateKeyFile = certificate.privateKeyFile
 	internal, forwarding := fixtureRelaySockets(t, owner)
@@ -358,6 +358,10 @@ func (f *splitPublishFixture) contextFor(role string) context.Context {
 func (f *splitPublishFixture) connectors() (muxsession.Connector, muxsession.Connector) {
 	quicAddresses := map[string]string{f.relayA.config.RelayAddress: f.relayA.config.RelayUDPListen, f.relayB.config.RelayAddress: f.relayB.config.RelayUDPListen}
 	tcpAddresses := map[string]string{f.relayA.config.RelayAddress: f.relayA.config.RelayTCPListen, f.relayB.config.RelayAddress: f.relayB.config.RelayTCPListen}
+	for _, cfg := range []daemonconfig.Config{f.relayA.config, f.relayB.config} {
+		quicAddresses[cfg.RelayConnectorAddress] = cfg.RelayUDPListen
+		tcpAddresses[cfg.RelayConnectorAddress] = cfg.RelayTCPListen
+	}
 	return publicURLIntegrationConnector(quicAddresses, muxsession.QUICConnector{TLSConfig: f.roots, Config: muxsession.QUICConfig{Config: &quic.Config{EnableDatagrams: true}}, Dialer: f.relayTransport}), publicURLIntegrationConnector(tcpAddresses, muxsession.WebSocketConnector{TLSConfig: f.roots})
 }
 

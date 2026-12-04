@@ -148,8 +148,8 @@ func TestIntegrationSplitLifecycle(t *testing.T) {
 	controlHostname := "control." + serverDomain
 	certificateAuthority := newIntegrationTestCA(t)
 	controlCertificate := certificateAuthority.issueServer(t, controlHostname, owner)
-	relayACertificate := certificateAuthority.issueServer(t, "relay-a."+serverDomain, owner)
-	relayBCertificate := certificateAuthority.issueServer(t, "relay-b."+serverDomain, owner)
+	relayACertificate := certificateAuthority.issueServer(t, "relay-a."+serverDomain, owner, "relay-a-1.relay-a."+serverDomain)
+	relayBCertificate := certificateAuthority.issueServer(t, "relay-b."+serverDomain, owner, "relay-b-1.relay-b."+serverDomain)
 	acmeServer := standaloneTestACMEServer(t, owner)
 	controlSockets := runtimeListeners{control: serviceRuntimeListener(t, owner), privateControl: serviceRuntimeListener(t, owner), metrics: serviceRuntimeListener(t, owner)}
 	controlAddress, privateControlAddress := controlSockets.control.Addr().String(), controlSockets.privateControl.Addr().String()

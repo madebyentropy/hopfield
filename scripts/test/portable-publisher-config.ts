@@ -4,7 +4,7 @@ export function publisherChromeArguments(fixture: PublisherFixture): string[] {
   const control = new URL(fixture.control_url);
   return [
     `--ignore-certificate-errors-spki-list=${fixture.spki_pins.join(",")}`,
-    `--host-resolver-rules=MAP ${control.hostname}:${control.port || "443"} ${fixture.control_dial_address}, MAP localhost 127.0.0.1`,
+    `--host-resolver-rules=MAP ${control.hostname}:${control.port || "443"} ${fixture.control_dial_address}, ${fixture.relays.map((relay) => `MAP ${relay.address} ${relay.dial_address}`).join(", ")}, MAP localhost 127.0.0.1`,
   ];
 }
 
@@ -43,8 +43,7 @@ const config :Workerd.Config = (
         (name = "PUBLISHERS", durableObjectNamespace = "Publisher"),
         (name = "PRIVATE_PUBLISHERS", durableObjectNamespace = "PrivatePublisher"),
         (name = "CONTROL", service = "control"),
-        (name = "RELAY0", service = "relay0"),
-        (name = "RELAY1", service = "relay1")
+        ${fixture.relays.map((_, index) => `(name = "RELAY${index}", service = "relay${index}")`).join(",\n        ")}
       ],
       globalOutbound = "local"
     )),

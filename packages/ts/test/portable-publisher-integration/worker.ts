@@ -23,8 +23,7 @@ interface ControlObservation {
 interface Environment {
   FIXTURE: string;
   CONTROL: Fetcher;
-  RELAY0: Fetcher;
-  RELAY1: Fetcher;
+  [name: `RELAY${number}`]: Fetcher;
   PUBLISHERS: {
     idFromName(name: string): unknown;
     get(id: unknown): Fetcher;
@@ -160,7 +159,11 @@ function prepareFixtureHost(
       return response;
     }
     const index = fixture.relays.findIndex((relay) => relay.address === url.host);
-    if (index !== -1) return (index === 0 ? environment.RELAY0 : environment.RELAY1).fetch(request);
+    if (index !== -1) {
+      const relay = environment[`RELAY${index}`];
+      if (relay === undefined) throw new Error("fixture relay binding is missing");
+      return relay.fetch(request);
+    }
     return nativeFetch(request);
   });
 }

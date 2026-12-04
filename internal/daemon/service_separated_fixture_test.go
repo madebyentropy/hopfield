@@ -292,8 +292,10 @@ func planFixtureRelay(t *testing.T, owner *runtimeTopology, config daemonconfig.
 		t.Fatal(err)
 	}
 	address := net.JoinHostPort(name, port)
+	processName := "process." + name
+	transportTLS := serviceRuntimeTLS(t, ca, name, processName)
 	return relayProcessSettings{controlEndpoint: config.PrivateControlEndpoint(), controlAddress: config.PrivateControlListen,
-		relayServiceID: id, relayID: id, relayAddress: address, connectorAddress: address, tlsServerName: name, transportTLS: serviceRuntimeTLS(t, ca, name), internalListener: internal, internalPacket: forwarding, internalAddress: internal.Addr().String(),
+		relayServiceID: id, relayID: id, relayAddress: address, connectorAddress: net.JoinHostPort(processName, port), tlsServerName: name, transportTLS: transportTLS, internalListener: internal, internalPacket: forwarding, internalAddress: internal.Addr().String(),
 		tcpListener: publisher, udpPacket: packet, udpListen: packet.LocalAddr().String(), quic: config.RelayQUICConfig(), runtime: relaySettingsFrom(config)}
 }
 
@@ -337,9 +339,11 @@ func (f *privateSeparatedFixture) runFixtureRelay(t *testing.T, settings relayPr
 	f.relayProcesses[settings.relayID] = fixture
 	// address maps are immutable once publisher workers begin. process restarts
 	// retain their listeners' addresses and do not race those workers with writes.
-	if _, exists := f.tcpAddresses[settings.relayAddress]; !exists {
-		f.tcpAddresses[settings.relayAddress] = relay.relays[0].tcpListener.Addr().String()
-		f.quicAddresses[settings.relayAddress] = relay.relays[0].udpListener.Addr().String()
+	for _, address := range []string{settings.relayAddress, settings.connectorAddress} {
+		if _, exists := f.tcpAddresses[address]; !exists {
+			f.tcpAddresses[address] = relay.relays[0].tcpListener.Addr().String()
+			f.quicAddresses[address] = relay.relays[0].udpListener.Addr().String()
+		}
 	}
 	return fixture
 }
@@ -377,9 +381,9 @@ func TestPrivateDisabledConnectorRetainsConfigurationAndStop(t *testing.T) {
 	}
 }
 
-func serviceRuntimeTLS(t *testing.T, ca *testCertificateAuthority, hostname string) *tls.Config {
+func serviceRuntimeTLS(t *testing.T, ca *testCertificateAuthority, hostname string, aliases ...string) *tls.Config {
 	t.Helper()
-	material := ca.issue(t, hostname)
+	material := ca.issue(t, hostname, aliases...)
 	certificate, err := tls.X509KeyPair(material.certificatePEM, material.privateKeyPEM)
 	if err != nil {
 		t.Fatal(err)
