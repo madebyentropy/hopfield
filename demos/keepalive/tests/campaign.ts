@@ -1,11 +1,11 @@
 import * as z from "zod/mini";
-import { fleets } from "../src/fleets.ts";
+import { fleet } from "../src/fleet.ts";
 import type { Release } from "../src/release.ts";
 
 const positive = (max: number) => z.int().check(z.minimum(1), z.maximum(max));
 export const campaignSchema = z.strictObject({
   schema: z.literal(1),
-  site: z.literal(`https://${fleets.ramp.site}`),
+  site: z.literal(`https://${fleet.site}`),
   release: z.string().check(z.regex(/^[a-f0-9]{64}$/)),
   serverDigest: z.string().check(z.regex(/^sha256:[a-f0-9]{64}$/)),
   maxArrivals: positive(100_000),

@@ -12,7 +12,7 @@ const release = {
 };
 const settings = () => ({
   schema: 1,
-  site: "https://ramp.keepthisalive.com",
+  site: "https://keepthisalive.com",
   release: release.id,
   serverDigest: `sha256:${"d".repeat(64)}`,
   maxArrivals: 100,
@@ -78,7 +78,7 @@ test("campaign bounds are aggregate, pin the release, and leave defaults untouch
     { maxArrivals: 20 },
     { maxDecodedBytes: 20_000 },
     { release: "d".repeat(64) },
-    { site: "https://keepthisalive.com" },
+    { site: "https://start.keepthisalive.com" },
     { stages: [{ rate: 101, seconds: 1 }] },
     { stages: Array.from({ length: 3 }, () => ({ rate: 0.01, seconds: 3_600 })) },
     { readers: [settings().readers[0], settings().readers[0]] },

@@ -111,15 +111,12 @@ async function chromeSmoke(configuration: PublisherFixture, keepalive = false) {
           if (!keepalive) return;
           // only the peer trust suffix changes to the disposable deployment.
           // the production peer server, publication and handoff code are real.
-          builder.onLoad({ filter: /\/demos\/keepalive\/src\/fleets\.ts$/ }, () => ({
-            contents: `export const fleetName = "prod";
-              const fixture = ${JSON.stringify({
-                site: "fixture.invalid",
-                start: "start.fixture.invalid",
-                parent: configuration.publisher_alias_parent,
-              })};
-              export const fleets = {prod: fixture, ramp: fixture};
-              export const fleet = fixture;`,
+          builder.onLoad({ filter: /\/demos\/keepalive\/src\/fleet\.ts$/ }, () => ({
+            contents: `export const fleet = ${JSON.stringify({
+              site: "fixture.invalid",
+              start: "start.fixture.invalid",
+              parent: configuration.publisher_alias_parent,
+            })};`,
             loader: "ts",
           }));
         },

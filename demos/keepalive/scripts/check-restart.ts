@@ -4,26 +4,28 @@ import { resolve, join } from "node:path";
 import { tmpdir } from "node:os";
 import { parseArgs } from "node:util";
 import { chromium } from "playwright";
-import { fleets } from "../src/fleets.ts";
+import { fleet } from "../src/fleet.ts";
 import { verifyRestart } from "../tests/restart.ts";
 
 const { values } = parseArgs({
   options: {
     release: { type: "string" },
     "profile-dir": { type: "string" },
+    "approve-production-lifecycle": { type: "boolean", default: false },
   },
 });
 assert(values.release && /^[a-f0-9]{64}$/.test(values.release), "pass the expected --release ID");
-assert(values["profile-dir"], "pass a private --profile-dir for the ramp seed");
-const profile = resolve(values["profile-dir"], "keepalive-ramp");
+assert(values["profile-dir"], "pass a private --profile-dir for the production seed");
+assert(values["approve-production-lifecycle"], "explicitly approve the production lifecycle check");
+const profile = resolve(values["profile-dir"], "keepalive-prod");
 await mkdir(profile, { recursive: true, mode: 0o700 });
 const fresh = await mkdtemp(join(tmpdir(), "keepalive-volunteer-"));
 const open = (path: string) => chromium.launchPersistentContext(path, { channel: "chrome" });
 try {
   await verifyRestart({
-    site: `https://${fleets.ramp.site}`,
-    start: `https://${fleets.ramp.start}`,
-    parent: fleets.ramp.parent,
+    site: `https://${fleet.site}`,
+    start: `https://${fleet.start}`,
+    parent: fleet.parent,
     control: "https://control.tnl.dev",
     releaseID: values.release,
     openSeed: () => open(profile),
