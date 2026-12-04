@@ -22,6 +22,7 @@ import {
   publisherChromeArguments,
   publisherWorkerdConfiguration,
 } from "./portable-publisher-config.ts";
+import { verifyPublisherSuspension } from "../../demos/keepalive/tests/suspension-browser.ts";
 
 const { values } = parseArgs({
   options: {
@@ -201,14 +202,23 @@ async function chromeSmoke(configuration: PublisherFixture, keepalive = false) {
       const observation = new AbortController();
       try {
         return await Promise.race([
-          page.evaluate(async (input) => {
-            const host = globalThis as typeof globalThis & {
-              publisherFixture?: { smoke(input: unknown): Promise<unknown> };
-            };
-            if (host.publisherFixture === undefined)
-              throw new Error("publisher fixture module is missing");
-            return host.publisherFixture.smoke(input);
-          }, configuration),
+          page
+            .evaluate(async (input) => {
+              const host = globalThis as typeof globalThis & {
+                publisherFixture?: { smoke(input: unknown): Promise<unknown> };
+              };
+              if (host.publisherFixture === undefined)
+                throw new Error("publisher fixture module is missing");
+              return host.publisherFixture.smoke(input);
+            }, configuration)
+            .then(async (proof) =>
+              keepalive
+                ? {
+                    handoff: proof,
+                    suspension: await verifyPublisherSuspension(browser, page.url(), configuration),
+                  }
+                : proof,
+            ),
           // playwright does not apply its default timeout to page.evaluate.
           // capture diagnostics before the outer fixture closes the browser.
           pause(120_000, undefined, { signal: observation.signal }).then(() => {

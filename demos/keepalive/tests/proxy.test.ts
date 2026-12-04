@@ -402,6 +402,175 @@ it("distinguishes a body failure from a header timeout before a successful fallb
   );
 });
 
+it("uses an awake host when another stops partway through a file", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  try {
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2)));
+    const canceled = vi.fn();
+    fetchHost.mockResolvedValueOnce(
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(script.slice(0, 5)));
+          },
+          cancel: canceled,
+        }),
+      ),
+    );
+    fetchHost.mockResolvedValueOnce(new Response(script));
+    const result = proxy.file(request("/app.js"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchHost).toHaveBeenCalledTimes(3);
+    expect(await (await result).text()).toBe(script);
+    expect(canceled).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps a slow complete copy if the alternate host fails", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  try {
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2)));
+    let original: AbortSignal | null | undefined;
+    fetchHost.mockImplementationOnce(async (_input, init) => {
+      original = init?.signal;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            controller.enqueue(new TextEncoder().encode(script.slice(0, 5)));
+            setTimeout(() => {
+              controller.enqueue(new TextEncoder().encode(script.slice(5)));
+              controller.close();
+            }, 3_000);
+          },
+        }),
+      );
+    });
+    fetchHost.mockRejectedValueOnce(new Error("alternate suspended"));
+    const result = proxy.file(request("/app.js"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchHost).toHaveBeenCalledTimes(3);
+    expect(original?.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await (await result).text()).toBe(script);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("joins a suspended host's canceled body before returning the alternate copy", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  const cleanup = Promise.withResolvers<void>();
+  const canceling = Promise.withResolvers<void>();
+  try {
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2)));
+    const canceled = vi.fn(() => {
+      canceling.resolve();
+      return cleanup.promise;
+    });
+    fetchHost.mockResolvedValueOnce(new Response(new ReadableStream({ cancel: canceled })));
+    fetchHost.mockResolvedValueOnce(new Response(script));
+    let finished = false;
+    const result = proxy.file(request("/app.js")).then((response) => {
+      finished = true;
+      return response;
+    });
+    await vi.advanceTimersByTimeAsync(2_000);
+    await canceling.promise;
+    expect(canceled).toHaveBeenCalledOnce();
+    expect(finished).toBe(false);
+    cleanup.resolve();
+    expect(await (await result).text()).toBe(script);
+  } finally {
+    cleanup.resolve();
+    vi.useRealTimers();
+  }
+});
+
+it("cancels both reads when the visitor leaves without starting another host", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  try {
+    fetchHost.mockResolvedValueOnce(report());
+    const canceled = vi.fn();
+    fetchHost.mockImplementation(
+      async () => new Response(new ReadableStream({ cancel: canceled })),
+    );
+    const lifetime = new AbortController();
+    const result = proxy.file(request("/app.js", { signal: lifetime.signal }));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(fetchHost).toHaveBeenCalledTimes(3);
+    lifetime.abort();
+    expect((await result).status).toBe(503);
+    expect(canceled).toHaveBeenCalledTimes(2);
+    expect(fetchHost).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("briefly avoids a suspended host and lets it serve again after resuming", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  try {
+    fetchHost.mockResolvedValueOnce(report(aliases.slice(0, 2)));
+    fetchHost.mockResolvedValueOnce(new Response(new ReadableStream()));
+    fetchHost.mockImplementation(async () => new Response(script));
+    const result = proxy.file(request("/app.js"));
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(await (await result).text()).toBe(script);
+    const suspended = String(fetchHost.mock.calls[1]?.[0]);
+    expect(await (await proxy.file(request("/app.js"))).text()).toBe(script);
+    expect(String(fetchHost.mock.calls.at(-1)?.[0])).not.toBe(suspended);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await (await proxy.file(request("/app.js"))).text()).toBe(script);
+    expect(String(fetchHost.mock.calls.at(-1)?.[0])).toBe(suspended);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it("keeps at most two file reads active and the original attempt and search limits", async () => {
+  const { proxy, fetchHost, report } = await setup();
+  vi.useFakeTimers();
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+    const lifetime = new AbortController();
+    setTimeout(() => lifetime.abort(new DOMException("deadline", "TimeoutError")), ms);
+    return lifetime.signal;
+  });
+  let active = 0;
+  let peak = 0;
+  try {
+    fetchHost.mockImplementation(async (input) => {
+      if (new URL(String(input)).pathname === PEERS_PATH) return report();
+      active++;
+      peak = Math.max(peak, active);
+      return new Response(
+        new ReadableStream({
+          cancel: () => {
+            active--;
+          },
+        }),
+      );
+    });
+    const result = proxy.file(request("/app.js"));
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect((await result).status).toBe(503);
+    expect(peak).toBe(2);
+    expect(active).toBe(0);
+    expect(
+      fetchHost.mock.calls.filter(([url]) => new URL(String(url)).pathname === "/app.js"),
+    ).toHaveLength(3);
+  } finally {
+    timeout.mockRestore();
+    vi.useRealTimers();
+  }
+});
+
 it("bounds failed-request summaries and includes dropped samples on the next line", async () => {
   vi.useFakeTimers({ toFake: ["performance"] });
   try {

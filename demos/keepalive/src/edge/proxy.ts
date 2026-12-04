@@ -31,7 +31,7 @@ function unavailable(discoveredNoHost = false) {
 }
 
 const ATTEMPTS = 3;
-const ALTERNATE_HEADERS_MS = 2_000;
+const ALTERNATE_AFTER_MS = 2_000;
 const REFRESH_MS = 10_000;
 const STALE_MS = 60_000;
 const COOLDOWN_MS = 5_000;
@@ -312,6 +312,90 @@ export function createProxy(
       selection.eligibleHosts = initial.length;
     }
     refresh(initial, retain);
+    const attempt = async (origin: string, signal: AbortSignal, alternate: boolean) => {
+      const response = await read(origin, signal, alternate);
+      if (response === undefined && !signal.aborted) coolDown(origin);
+      return response;
+    };
+    const readAvailable = async (origin: string, alternate: boolean) => {
+      if (discover !== undefined || !alternate) return attempt(origin, deadline, alternate);
+      const pending = new Map<
+        string,
+        {
+          lifetime: AbortController;
+          work: Promise<{ origin: string; response: Response | undefined }>;
+        }
+      >();
+      const launch = (origin: string, alternate: boolean) => {
+        const lifetime = new AbortController();
+        const signal = AbortSignal.any([deadline, lifetime.signal]);
+        const work = attempt(origin, signal, alternate).then((response) => ({ origin, response }));
+        const active = { origin, lifetime, work };
+        pending.set(origin, active);
+        return active;
+      };
+      const first = launch(origin, alternate);
+      const all = [first];
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let winner: Response | undefined;
+      let winnerOrigin: string | undefined;
+      const failures: unknown[] = [];
+      try {
+        const next = Symbol();
+        const result = await Promise.race([
+          first.work,
+          new Promise<typeof next>((resolve) => {
+            timer = setTimeout(() => resolve(next), ALTERNATE_AFTER_MS);
+          }),
+        ]);
+        if (result !== next) {
+          winner = result.response;
+          if (winner !== undefined) winnerOrigin = result.origin;
+        } else {
+          const origins = candidates(Date.now()).filter((value) => !attempted.has(value));
+          const backup = origins[cursor % origins.length];
+          if (backup !== undefined && attempted.size < ATTEMPTS && !deadline.aborted) {
+            attempted.add(backup);
+            // only verified, complete files race. keep the first host's original
+            // read budget in case the other host is unavailable too.
+            all.push(launch(backup, false));
+          }
+          while (pending.size > 0) {
+            const result = await Promise.race([...pending.values()].map(({ work }) => work));
+            pending.delete(result.origin);
+            if (result.response !== undefined) {
+              winner = result.response;
+              winnerOrigin = result.origin;
+              break;
+            }
+          }
+        }
+      } catch (error) {
+        failures.push(error);
+      } finally {
+        clearTimeout(timer);
+        for (const { origin, lifetime } of all) if (origin !== winnerOrigin) lifetime.abort();
+        // the request owns both reads, including the discarded response.
+        for (const result of await Promise.allSettled(all.map(({ work }) => work))) {
+          if (result.status === "rejected") failures.push(result.reason);
+          else if (result.value.response !== undefined && result.value.response !== winner) {
+            try {
+              await result.value.response.body?.cancel();
+            } catch (error) {
+              failures.push(error);
+            }
+          } else if (
+            result.value.response === undefined &&
+            winner !== undefined &&
+            !deadline.aborted
+          )
+            coolDown(result.value.origin);
+        }
+      }
+      if (failures.length > 0)
+        throw new AggregateError([...new Set(failures)], "Could not finish alternate host reads.");
+      return winner;
+    };
     while (attempted.size < ATTEMPTS && !deadline.aborted) {
       let origins = candidates(Date.now()).filter((origin) => !attempted.has(origin));
       let origin = origins[cursor % origins.length];
@@ -331,16 +415,11 @@ export function createProxy(
       // pick the starting position synchronously so concurrent requests rotate too.
       if (attempted.size === 0) cursor++;
       attempted.add(origin);
-      const response = await read(
-        origin,
-        deadline,
-        attempted.size < ATTEMPTS && origins.length > 1,
-      );
+      const response = await readAvailable(origin, attempted.size < ATTEMPTS && origins.length > 1);
       if (response !== undefined) {
         if (selection) selection.result = "served";
         return response;
       }
-      if (!deadline.aborted) coolDown(origin);
     }
     // a newer successful probe wins over an overlapping failed search.
     const noHost =
@@ -428,7 +507,7 @@ export function createProxy(
               selected.seenAt = Date.now();
             return new Response(bytes, { headers: siteHeaders(contentType(asset.path)) });
           },
-          alternate ? ALTERNATE_HEADERS_MS : undefined,
+          alternate ? ALTERNATE_AFTER_MS : undefined,
           selection,
         );
       };
