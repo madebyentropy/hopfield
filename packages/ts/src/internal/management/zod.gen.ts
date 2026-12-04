@@ -17,28 +17,6 @@ export const createDeploymentPublisherEnrollmentRequestSchema = z.strictObject({
 });
 
 /**
- * An explicit address and optional publisher-to-target TLS. Declared Kubernetes services require tls; an empty tls object uses verified system roots and the address hostname.
- */
-export const deploymentTargetSchema = z.strictObject({
-  address: z.string().min(1).max(8192),
-  tls: deploymentTargetTlsSchema.optional(),
-});
-
-export const deploymentTargetsSchema = z.record(z.string(), deploymentTargetSchema);
-
-export const createDeploymentRequestSchema = z.strictObject({
-  name: z.string().regex(/^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/),
-  targets: deploymentTargetsSchema,
-});
-
-/**
- * Update addresses and TLS for selected existing bindings. Omitted services, visitor policy, hostname ownership, service names/protocols, and publisher authority remain unchanged. Does not add or remove bindings.
- */
-export const updateDeploymentRequestSchema = z.strictObject({
-  targets: deploymentTargetsSchema,
-});
-
-/**
  * Exact provider selector resolved by the assigned publisher with its own AWS credentials. Control does not discover targets or credentials. EKS requires kubernetes; RDS requires postgres or mysql, verified against provider metadata.
  */
 export const projectTargetDiscoverySchema = z.strictObject({
@@ -47,16 +25,6 @@ export const projectTargetDiscoverySchema = z.strictObject({
   cluster: z.string().max(100).optional(),
   instance: z.string().max(100).optional(),
   endpoint: z.enum(["writer", "reader"]).optional(),
-});
-
-/**
- * One saved explicit address/TLS binding or a publisher-side discovery declaration saved by manager apply. Runtime mutations accept explicit addresses only and never evaluate these discovery declarations on control.
- */
-export const deploymentTargetStatusSchema = z.strictObject({
-  app: z.literal(true).optional(),
-  address: z.string().min(1).max(8192).optional(),
-  tls: deploymentTargetTlsSchema.optional(),
-  discovery: projectTargetDiscoverySchema.optional(),
 });
 
 /**
@@ -162,6 +130,48 @@ export const deploymentPublisherSchema = z.strictObject({
 export const deploymentPublisherPageSchema = z.strictObject({
   publishers: z.array(deploymentPublisherSchema).max(100),
   next_cursor: z.string().optional(),
+});
+
+/**
+ * Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+ */
+export const targetSecuritySchema = z.strictObject({
+  allow_plaintext: z.boolean().optional().default(false),
+  allow_classical_tls: z.boolean().optional().default(false),
+});
+
+/**
+ * An explicit address and optional publisher-to-target TLS. Declared Kubernetes services require tls; an empty tls object uses verified system roots and the address hostname.
+ */
+export const deploymentTargetSchema = z.strictObject({
+  address: z.string().min(1).max(8192),
+  tls: deploymentTargetTlsSchema.optional(),
+  target_security: targetSecuritySchema.optional(),
+});
+
+export const deploymentTargetsSchema = z.record(z.string(), deploymentTargetSchema);
+
+/**
+ * One saved explicit address/TLS binding or a publisher-side discovery declaration saved by manager apply. Runtime mutations accept explicit addresses only and never evaluate these discovery declarations on control.
+ */
+export const deploymentTargetStatusSchema = z.strictObject({
+  app: z.literal(true).optional(),
+  address: z.string().min(1).max(8192).optional(),
+  tls: deploymentTargetTlsSchema.optional(),
+  target_security: targetSecuritySchema.optional(),
+  discovery: projectTargetDiscoverySchema.optional(),
+});
+
+export const createDeploymentRequestSchema = z.strictObject({
+  name: z.string().regex(/^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/),
+  targets: deploymentTargetsSchema,
+});
+
+/**
+ * Update addresses and TLS for selected existing bindings. Omitted services, visitor policy, hostname ownership, service names/protocols, and publisher authority remain unchanged. Does not add or remove bindings.
+ */
+export const updateDeploymentRequestSchema = z.strictObject({
+  targets: deploymentTargetsSchema,
 });
 
 /**

@@ -174,6 +174,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type?: "address";
@@ -311,6 +321,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type: "compose";
@@ -448,6 +468,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type: "docker";
@@ -585,6 +615,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type: "eks";
@@ -710,6 +750,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type: "rds";
@@ -835,6 +885,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | {
                   type: "rds";
@@ -960,6 +1020,16 @@ export interface TnlConfig {
                    * Require hybrid post-quantum key agreement for visitor TLS. Defaults to true; false explicitly permits classical visitor TLS. Independent of target TLS.
                    */
                   requirePostQuantum?: boolean;
+                  targetSecurity?: {
+                    /**
+                     * Explicitly allow classical target TLS while keeping certificate and hostname verification. This does not permit plaintext or change visitor TLS.
+                     */
+                    allowClassicalTLS?: boolean;
+                    /**
+                     * Explicitly allow plaintext to a non-loopback target. This does not permit classical TLS or change visitor TLS.
+                     */
+                    allowPlaintext?: boolean;
+                  };
                 }
               | undefined;
           };

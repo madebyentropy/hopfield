@@ -35,6 +35,7 @@ schemas:
         }
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       publisher_pool: { type: boolean }
       expected_publisher_pool:
         type: boolean
@@ -111,6 +112,7 @@ schemas:
         description: Create or recover one exact standalone service at the explicit domain and hostname, without reading team inventory. Requires a service-owned declaration and no worktree placement. Current members may reserve HTTP in their own namespace; shared names require current team administration. Recovery returns current intent without replacing it. This request flag does not select durable ownership, visitor permission, or publisher capability.
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       publisher_pool: { type: boolean, default: false }
       placement: { $ref: "../openapi.yaml#/components/schemas/ServicePlacement" }
       configuration:
@@ -132,6 +134,21 @@ schemas:
     type: string
     enum: [http, tcp, mysql, postgres, kubernetes]
     x-enum-varnames: [ServiceProtocolHTTP, Tcp, Mysql, Postgres, Kubernetes]
+  TargetSecurity:
+    type: object
+    additionalProperties: false
+    description: Explicit publisher-to-target encryption exceptions. Omission requires verified hybrid TLS outside loopback; neither exception disables certificate or hostname verification.
+    properties:
+      allow_plaintext:
+        type: boolean
+        default: false
+        x-go-type-skip-optional-pointer: true
+        description: Allow plaintext to a non-loopback target. Does not permit classical TLS or weaken visitor TLS.
+      allow_classical_tls:
+        type: boolean
+        default: false
+        x-go-type-skip-optional-pointer: true
+        description: Allow classical target TLS with certificate and hostname verification. Does not permit plaintext or weaken visitor TLS.
   ServiceTargetTLS:
     type: object
     additionalProperties: false
@@ -149,6 +166,7 @@ schemas:
     properties:
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       publisher_pool: { type: boolean }
       trust_revision:
         {
@@ -169,6 +187,7 @@ schemas:
         $ref: "../openapi.yaml#/components/schemas/TrafficSelection"
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       trust_revision:
         {
           type: string,
@@ -247,6 +266,7 @@ schemas:
       protocol: { $ref: "../openapi.yaml#/components/schemas/ServiceProtocol" }
       kubernetes_auth: { $ref: "../openapi.yaml#/components/schemas/KubernetesAuth" }
       target_tls: { $ref: "../openapi.yaml#/components/schemas/ServiceTargetTLS" }
+      target_security: { $ref: "../openapi.yaml#/components/schemas/TargetSecurity" }
       publisher_pool: { type: boolean }
       trust_revision:
         {
