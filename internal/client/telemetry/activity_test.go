@@ -43,6 +43,14 @@ func TestReportingMinimalContextsSendOnlyImmediateActivity(t *testing.T) {
 					delivered <- struct{}{}
 					return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
 				})}})
+			// first-use SQLite writes are not the activity wake-up being tested.
+			if _, err := c.state.InstallationID(t.Context()); err != nil {
+				t.Fatal(err)
+			}
+			if !c.ensureNotice(t.Context()) {
+				t.Fatal("activity notice setup failed")
+			}
+			flushForTest(t, c)
 			s := c.BeginScope("publisher")
 			s.Bind(test.server)
 			s.Record(api.RelayConnect, api.Quic, api.Succeeded, time.Second)
