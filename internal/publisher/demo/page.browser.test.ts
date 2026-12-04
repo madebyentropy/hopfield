@@ -120,3 +120,64 @@ test.each(["failure", "not ready"])("can retry after startup is %s", async (kind
     await page.close();
   }
 });
+
+test("updates compact hop labels and clears unavailable observations", async () => {
+  const html = await readFile(new URL("./page.html", import.meta.url), "utf8");
+  const page = await browser.newPage({ viewport: { width: 320, height: 1000 } });
+  let count = 0;
+  try {
+    await page.route("http://demo.test/**", async (route) => {
+      const pathname = new URL(route.request().url()).pathname;
+      if (pathname === "/") {
+        await route.fulfill({ contentType: "text/html", body: html });
+        return;
+      }
+      if (pathname === "/ping") count++;
+      await route.fulfill({
+        json: {
+          public_url: "https://demo.example.test",
+          request_count: count,
+          generated_at: "2026-12-01T12:00:00Z",
+          publisher_label: "aws:us-east-1",
+          ...(count === 2
+            ? {}
+            : {
+                network_path: {
+                  ingress_region: "aws:us-east-1",
+                  ingress_id: "<img src=x onerror=alert(1)>",
+                  ingress_run_id: "ir-east",
+                  relay_region: count === 0 ? "aws:us-west-1" : "aws:us-east-1",
+                  relay_id: "relay-" + count,
+                  relay_run_id: "rr-" + count,
+                  service_run_id: "srun-demo",
+                  connection_slot: count,
+                  publisher_connection_id: "pc-" + count,
+                  visitor_connection_id: "vc-" + count,
+                  publisher_transport: "wss",
+                  ingress_relay_transport: "quic",
+                  publisher_rtt_ms: 12.3,
+                },
+              }),
+        },
+      });
+    });
+    await page.goto("http://demo.test/");
+    const path = page.locator("#network-diagram");
+    await expect.poll(() => path.textContent()).toContain("aws:us-west-1");
+    expect(await path.textContent()).not.toContain("vc-0");
+    expect(await page.locator("#publisher-label").textContent()).toBe("aws:us-east-1");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    await page.getByRole("button", { name: "ping", exact: true }).click();
+    await expect.poll(() => page.locator("#relay-region").textContent()).toBe("aws:us-east-1");
+    expect(await path.textContent()).toContain("wss · RTT 12.3 ms · slot 1");
+    expect(await path.textContent()).toContain("quic · RTT -- ms");
+    await page.getByRole("button", { name: "ping", exact: true }).click();
+    await expect
+      .poll(() => page.locator("#relay-publisher").textContent())
+      .toBe("-- · RTT -- ms · slot --");
+  } finally {
+    await page.close();
+  }
+});

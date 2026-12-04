@@ -213,7 +213,7 @@ func TestServiceOpeningRestorationWarmStalledAssignmentKeepsSibling(t *testing.T
 	ownIngressConn(t, warm)
 	ingressAwait(t, warmed)
 	target := restorationTarget(relay)
-	session, _, err := forwarder.session(ingressContext(t), target)
+	session, _, _, err := forwarder.session(ingressContext(t), target)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -328,7 +328,7 @@ func TestServiceOpeningRestorationCommittedWriteFailureKeepsRealSession(t *testi
 	forwarder := newTestForwarder(t, material)
 	relay, header := restorationPoolTuple(t, server.address(), material.serverName)
 	target := restorationTarget(relay)
-	session, _, err := forwarder.session(ingressContext(t), target)
+	session, _, _, err := forwarder.session(ingressContext(t), target)
 	if err != nil {
 		t.Fatal(err)
 	}

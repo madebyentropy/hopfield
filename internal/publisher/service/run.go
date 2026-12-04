@@ -591,6 +591,7 @@ func (c *Claimed) Serve(ctx context.Context) (result error) {
 				defer func() { recordHTTPCleanup(visitor.http.retire()) }()
 				diagnostic.step = "serve"
 				ctx := context.WithValue(visitor.http.ctx, publicVisitorDiagnosticKey{}, &diagnostic)
+				ctx = context.WithValue(ctx, publisherTransportKey{}, publisherPathSource{c.transport, c.session.RTT})
 				err := c.bound.serveBody(ctx, c.ref, visitor, incoming.Header, incoming.CloseWrite, incoming.RequestCapacity, visitor)
 				diagnostic.finish(ctx, err)
 			})
@@ -608,7 +609,8 @@ func (c *Claimed) Serve(ctx context.Context) (result error) {
 		workers.Go(func() {
 			defer release()
 			defer incoming.Stream().Close()
-			_ = c.bound.serveBody(incoming.Context(), c.ref, incoming.Stream(), incoming.Header, incoming.CloseWrite, incoming.RequestCapacity, nil)
+			ctx := context.WithValue(incoming.Context(), publisherTransportKey{}, publisherPathSource{c.transport, c.session.RTT})
+			_ = c.bound.serveBody(ctx, c.ref, incoming.Stream(), incoming.Header, incoming.CloseWrite, incoming.RequestCapacity, nil)
 		})
 	}
 }
@@ -809,6 +811,7 @@ func (b *Bound) serveBody(ctx context.Context, ref tunnelv1.ServicePublisherConn
 	if d, _ := ctx.Value(publicVisitorDiagnosticKey{}).(*publicVisitorDiagnostic); d != nil {
 		ctx = observability.WithPublisherHTTPCompletion(ctx, d.observeHTTP)
 	}
+	ctx = withNetworkPath(ctx, header)
 	return b.forwardManaged(ctx, connection, b.prepared.managedVisitor(header, metadata.Source, reserveCapacity), authority, nil)
 }
 
@@ -941,6 +944,14 @@ func (b *Bound) forwardManaged(ctx context.Context, stream net.Conn, visitor ser
 		HTTPCache: b.prepared.httpCache,
 		Authority: authority,
 		TLS:       b.prepared.visitorTLS, TargetTLS: targetTLS, Visitor: visitor}
+	if path, ok := observability.NetworkPathFromContext(ctx); ok && managed.ObserveSummary != nil {
+		observe := managed.ObserveSummary
+		managed.ObserveSummary = func(summary inspection.Summary) {
+			snapshot := path
+			summary.NetworkPath = &snapshot
+			observe(summary)
+		}
+	}
 	if d, _ := ctx.Value(publicVisitorDiagnosticKey{}).(*publicVisitorDiagnostic); d != nil {
 		d.step = "visitor_tls"
 		managed.ObserveHTTPSetup = func(tlsDone bool) {

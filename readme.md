@@ -13,6 +13,8 @@
 
 Give your local app an HTTPS URL you can share, or connect to a service on a private network. It's like if Tailscale and Cloudflare Tunnel had a baby. And that baby came with a great devex.
 
+[Try the live demo](https://tnl.dev/demo): send a ping through tnl and try on-page feedback.
+
 | in dev                                                                                                            | in prod                                                                                                 |
 | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `tnl` gives every Git worktree its own unique HTTPS URL. Traffic stays encrypted from the browser to your laptop. | Connect to private databases, Kubernetes APIs, and other services from your laptop, CI, or application. |

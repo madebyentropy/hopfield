@@ -118,7 +118,7 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 				workers.Wait()
 			}()
 			target := relayTarget{address: tcp.Addr().String(), serverName: material.serverName, relayServiceID: "relay", relayID: "process", relayRunID: "run", relayLeaseRevision: 1}
-			session, reused, err := forwarder.session(ctx, target)
+			session, transport, reused, err := forwarder.session(ctx, target)
 			close(selected)
 			if variant == "denied" {
 				var rejection *tunnel.ProtocolError
@@ -142,9 +142,12 @@ func TestForwarderQUICAndWebSocketAuthenticateBeforePooling(t *testing.T) {
 			case <-ctx.Done():
 				t.Fatal(ctx.Err())
 			}
-			same, reused, err := forwarder.session(ctx, target)
+			same, actual, reused, err := forwarder.session(ctx, target)
 			if err != nil || !reused || same != session {
 				t.Fatal("visitor did not reuse selected session", err)
+			}
+			if string(actual) != want || actual != transport {
+				t.Fatal("reused session lost actual transport", actual, transport, want)
 			}
 		})
 	}
