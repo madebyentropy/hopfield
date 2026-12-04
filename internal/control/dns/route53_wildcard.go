@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -137,11 +138,21 @@ func wildcardAddressesMatch(set *types.ResourceRecordSet, wanted []string) bool 
 	if len(wanted) == 0 {
 		return set == nil
 	}
-	if set == nil || aws.ToInt64(set.TTL) != 60 || len(set.ResourceRecords) != 1 || len(wanted) != 1 {
+	if set == nil || aws.ToInt64(set.TTL) != 60 || len(set.ResourceRecords) != len(wanted) {
 		return false
 	}
-	actual, err := netip.ParseAddr(aws.ToString(set.ResourceRecords[0].Value))
-	return err == nil && actual.String() == wanted[0]
+	actual := make([]string, len(set.ResourceRecords))
+	for index, record := range set.ResourceRecords {
+		address, err := netip.ParseAddr(aws.ToString(record.Value))
+		if err != nil {
+			return false
+		}
+		actual[index] = address.String()
+	}
+	want := slices.Clone(wanted)
+	slices.Sort(actual)
+	slices.Sort(want)
+	return slices.Equal(actual, want)
 }
 
 // any RRset at or below a prospective alias makes that name exist. in

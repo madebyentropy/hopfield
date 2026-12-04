@@ -41,10 +41,12 @@ func TestRoute53WildcardNeverAdoptsForeignRecordsOrCrossesDelegation(t *testing.
 func TestRoute53WildcardInventoryCoversExactDescendantAndDelegatedShadows(t *testing.T) {
 	const zone, parent = "example.test", "aliases.example.test"
 	record := AddressRecord{ZoneID: "Z123", ZoneDomain: zone, CanonicalHostname: parent,
-		Owner: AddressOwner{kind: "alias-wildcard", id: "fixture"}, IngressIPv4Addresses: []string{"192.0.2.10"}}
+		Owner:                AddressOwner{kind: "alias-wildcard", id: "fixture"},
+		IngressIPv4Addresses: []string{"192.0.2.10", "192.0.2.11"},
+		IngressIPv6Addresses: []string{"2001:db8::10", "2001:db8::11"}}
 	client, provider := route53TestProvider(t, zone)
 	first, err := provider.ReconcilePublisherAliasWildcard(t.Context(), record, false)
-	if err != nil || first.Settled || len(client.changes) != 2 {
+	if err != nil || first.Settled || len(client.changes) != 3 {
 		t.Fatal("publication was not an unsettled wildcard and marker", first, err, client.changes)
 	}
 	for _, change := range client.changes {
@@ -52,7 +54,14 @@ func TestRoute53WildcardInventoryCoversExactDescendantAndDelegatedShadows(t *tes
 			t.Fatal("creation overwrote a customer record")
 		}
 		key := aws.ToString(change.ResourceRecordSet.Name)
-		client.recordSets[key] = []types.ResourceRecordSet{*change.ResourceRecordSet}
+		client.recordSets[key] = append(client.recordSets[key], *change.ResourceRecordSet)
+	}
+	// Route 53 may return addresses in any order and expand IPv6 spelling.
+	for _, set := range client.recordSets[dnsName("*."+parent)] {
+		slices.Reverse(set.ResourceRecords)
+		if set.Type == types.RRTypeAaaa {
+			set.ResourceRecords[0].Value = aws.String("2001:0db8:0000:0000:0000:0000:0000:0011")
+		}
 	}
 	client.changes = nil
 	exact := simpleRecordSet("p-exact."+parent, types.RRTypeA, []string{"192.0.2.90"})
@@ -105,5 +114,39 @@ func TestRoute53WildcardInventoryCoversExactDescendantAndDelegatedShadows(t *tes
 	drift, err := provider.ReconcilePublisherAliasWildcard(t.Context(), record, false)
 	if !errors.Is(err, transport) || drift.Settled || !drift.Invalid {
 		t.Fatal("transport failure erased known invalid wildcard", drift, err)
+	}
+}
+
+func TestRoute53WildcardWithdrawsProofForAddressSetDrift(t *testing.T) {
+	const zone, parent = "example.test", "aliases.example.test"
+	record := AddressRecord{ZoneID: "Z123", ZoneDomain: zone, CanonicalHostname: parent,
+		Owner:                AddressOwner{kind: "alias-wildcard", id: "fixture"},
+		IngressIPv4Addresses: []string{"192.0.2.10", "192.0.2.11"},
+		IngressIPv6Addresses: []string{"2001:db8::10", "2001:db8::11"}}
+	for _, test := range []struct {
+		name   string
+		values []string
+	}{
+		{"missing", []string{"192.0.2.10"}},
+		{"extra", []string{"192.0.2.10", "192.0.2.11", "192.0.2.12"}},
+		{"replaced", []string{"192.0.2.10", "192.0.2.12"}},
+		{"duplicate", []string{"192.0.2.10", "192.0.2.10"}},
+		{"malformed", []string{"192.0.2.10", "not-an-address"}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client, provider := route53TestProvider(t, zone)
+			wildcard, owner := "*."+parent, wildcardOwnerName(parent)
+			client.recordSets[dnsName(wildcard)] = []types.ResourceRecordSet{
+				*simpleRecordSet(wildcard, types.RRTypeA, test.values),
+				*simpleRecordSet(wildcard, types.RRTypeAaaa, record.IngressIPv6Addresses),
+			}
+			client.recordSets[dnsName(owner)] = []types.ResourceRecordSet{
+				*simpleRecordSet(owner, types.RRTypeTxt, []string{record.Owner.marker()}),
+			}
+			proof, err := provider.ReconcilePublisherAliasWildcard(t.Context(), record, false)
+			if err != nil || proof.Settled || !proof.Invalid || len(client.changes) != 6 {
+				t.Fatal("address drift retained wildcard proof or skipped repair", proof, err, client.changes)
+			}
+		})
 	}
 }
