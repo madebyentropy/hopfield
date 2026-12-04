@@ -19,6 +19,9 @@ reports, asset verification, volunteering, stopping and failed lazy loads.
 against disposable control, ingress, relays, and PostgreSQL. It holds a peer copy
 and an exact-run readiness reply, copies the donor's certificate, and stops the
 donor with a visitor response still open. Independent visitors check both hosts.
+It also pauses JavaScript/WASM execution in one of two separate Chrome publisher
+contexts before headers and during a partial response. The real proxy must serve the complete verified
+file from the awake publisher, then serve again after both contexts resume.
 Only the fleet suffix and browser-to-fixture network hop are adapted; visitor
 TLS and the publication owners are real. This does not test the hosted enrollment
 endpoint or a complete unattended 15-minute browser turn.
@@ -27,6 +30,12 @@ not Keepalive's enrolled wildcard scope. Each real publisher therefore obtains
 its own certificate; this check does not qualify cross-publisher installation of
 the copied certificate. Certificate selection and authorization have separate
 unit and state integration coverage.
+
+The debugger pause is a suspension regression, not iPhone or Android
+device qualification. On real devices, keep another host awake, then switch
+apps and lock the hosting phone. Check fresh visitor loads while it is asleep
+and after reopening it. No browser event or final departure report is required
+for another active host to serve.
 
 `task js:keepalive:handoff` uses Chrome and an empty test deployment to check
 browser handoffs, certificate reuse, final-host outage, and restart.

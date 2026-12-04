@@ -20,6 +20,16 @@ import { chooseCertificate } from "../src/hosting/certificate.ts";
 import { digest, readAssetResponse } from "../src/release.ts";
 import { startupDeadline } from "../src/policy.ts";
 import { HTTPFailure, TransportFailure } from "../src/network.ts";
+import { installPeerFixture } from "./peer-fixture.ts";
+export {
+  startSuspensionHost,
+  holdSuspensionBody,
+  suspensionBodyState,
+  stopSuspensionHost,
+  startSuspensionProxy,
+  suspensionSample,
+  suspensionAttempts,
+} from "./suspension-fixture.ts";
 
 function classifyFailure(cause: unknown, phase: string): unknown[] {
   if (cause instanceof AggregateError)
@@ -34,31 +44,8 @@ export async function smoke(input: unknown) {
   const fixture = fixtureSchema.parse(input);
   check(globalThis.isSecureContext, "Keepalive must run in a secure browser context");
   installPublisherFixtureHost(fixture);
-  const nativeFetch = globalThis.fetch.bind(globalThis);
-  const peerStatuses: { method: string; status: number }[] = [];
-  // only the browser-to-fixture hop is adapted. Go verifies visitor TLS and
-  // sends every peer request through real ingress, WSS relays and publishers.
-  globalThis.fetch = async (input, init) => {
-    const request = new Request(input, init);
-    if (!new URL(request.url).hostname.endsWith("." + fixture.publisher_alias_parent))
-      return nativeFetch(request);
-    const headers = new Headers(request.headers);
-    headers.set("X-Tnl-Fixture-Token", fixture.api_token);
-    headers.set("X-Tnl-Fixture-URL", request.url);
-    const body = request.method === "POST" ? await request.arrayBuffer() : undefined;
-    request.signal.throwIfAborted();
-    const response = await nativeFetch(fixture.api_url + "/peer", {
-      method: request.method,
-      headers,
-      ...(body === undefined ? {} : { body }),
-      signal: request.signal,
-      credentials: "omit",
-      redirect: "error",
-    });
-    if (peerStatuses.length === 32) peerStatuses.shift();
-    peerStatuses.push({ method: request.method, status: response.status });
-    return response;
-  };
+  const peers = installPeerFixture(fixture);
+  const peerStatuses = peers.statuses;
   const donorLife = new AbortController();
   const successorLife = new AbortController();
   const copied = Promise.withResolvers<void>();
@@ -317,7 +304,7 @@ export async function smoke(input: unknown) {
     donorOwner.close(),
     successorOwner.close(),
   ]);
-  globalThis.fetch = nativeFetch;
+  peers.restore();
   const failures = [
     ...(result?.status === "rejected" ? [result.reason as unknown] : []),
     ...cleanup.flatMap((result) =>
