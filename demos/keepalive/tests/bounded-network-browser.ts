@@ -2,30 +2,37 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import { chromium } from "playwright";
-import { BoundedNetwork } from "./bounded-network.ts";
+import { BoundedNetwork, SmokeError } from "./bounded-network.ts";
 import { stopTurn } from "./browser-samples.ts";
 
 // prove the guard sees dedicated-worker fetches before it protects a live
 // publisher. this fixture never contacts control, a CA, or a public origin.
+const launchingAt = performance.now();
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+console.log(
+  JSON.stringify({ event: "fixture_browser_ready", startupMs: performance.now() - launchingAt }),
+);
 let issuanceRequests = 0;
 const server = createServer((request, response) => {
   if (request.url?.includes("/certificate-issuances")) issuanceRequests++;
   response.writeHead(200, { "Content-Type": "text/html" });
   response.end("<!doctype html><title>guard fixture</title>");
 });
-server.listen(0, "127.0.0.1");
-await once(server, "listening");
-const address = server.address();
-assert(address && typeof address !== "string");
-const origin = `http://127.0.0.1:${address.port}`;
-const network = new BoundedNetwork({
-  bytes: 1 << 20,
-  milliseconds: 10_000,
-  allow: (url) => url.origin === origin,
-  responseLimit: () => 1024,
-});
-const browser = await chromium.launch({ channel: "chrome", headless: true });
+let network: BoundedNetwork | undefined;
 try {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const address = server.address();
+  assert(address && typeof address !== "string");
+  const origin = `http://127.0.0.1:${address.port}`;
+  // start the request deadline after the cold browser launch, not before it.
+  // production still counts browser startup inside its full session deadline.
+  network = new BoundedNetwork({
+    bytes: 1 << 20,
+    milliseconds: 10_000,
+    allow: (url) => url.origin === origin,
+    responseLimit: () => 1024,
+  });
   const context = await browser.newContext({ serviceWorkers: "block" });
   await network.attach(context);
   const page = await context.newPage();
@@ -63,10 +70,20 @@ try {
     else await assert.rejects(stopTurn(page), { message: /browser did not stop its turn cleanly/ });
   }
   console.log(JSON.stringify({ event: "volunteer_stop_observation_passed" }));
+} catch (cause) {
+  const reason: unknown = network?.lifetime.signal.reason;
+  console.error(
+    JSON.stringify({
+      event: "guard_fixture_failed",
+      code: reason instanceof SmokeError ? reason.code : null,
+      budget: network?.snapshot(),
+    }),
+  );
+  throw cause;
 } finally {
-  network.close();
+  network?.close();
   await browser.close();
-  await network.join();
+  await network?.join();
   server.closeAllConnections();
   await new Promise<void>((resolve) => server.close(() => resolve()));
 }
