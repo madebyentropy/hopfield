@@ -90,7 +90,7 @@ const code = result.outputFiles[0]?.text;
 assert(code);
 const config = {
   schema: 1,
-  site: "https://ramp.keepthisalive.com",
+  site: "https://keepthisalive.com",
   release: release.id,
   serverDigest: `sha256:${"a".repeat(64)}`,
   maxArrivals: 100,

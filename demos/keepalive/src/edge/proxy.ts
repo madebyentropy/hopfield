@@ -2,8 +2,7 @@ import { parseMessage, type GossipMessage } from "../peers/gossip.ts";
 import { PEERS_PATH, SHARED_HOST, hostIdentity } from "../peers/host.ts";
 import { MAX_MESSAGE_BYTES } from "../peers/report.ts";
 import { contentType, readAssetResponse, readJSON, type Release } from "../release.ts";
-import { NO_HOST_HEADER, PEER_DISCOVERY_MS, TransportFailure } from "../network.ts";
-import { rayID, upstreamFailure } from "./upstream.ts";
+import { NO_HOST_HEADER, PEER_DISCOVERY_MS } from "../network.ts";
 import {
   PATH_CHECK,
   PATH_BYTES,
@@ -46,7 +45,6 @@ const COOLDOWN_MS = 5_000;
 const MAX_KNOWN_HOSTS = 5_000;
 const ASSET_SEARCH_MS = 20_000;
 const ASSET_READ_MS = 6_000;
-const TRACE_BURST = 8;
 
 type Retain = (work: Promise<void>) => void;
 type Candidate = {
@@ -60,49 +58,7 @@ type Candidate = {
   stopped: boolean;
 };
 
-type ProxyAttempt = {
-  kind: "asset" | "discovery";
-  host: string | null;
-  status: number | null;
-  outcome:
-    | "ok"
-    | "header_timeout"
-    | "deadline_or_canceled"
-    | "transport_error"
-    | "upstream_status"
-    | "invalid_response";
-  headerBudgetMs: number | null;
-  headersMs: number | null;
-  phase: "headers" | "body_or_validation" | "complete";
-  bodyOrValidationMs: number | null;
-  searchBudgetLeftMs: number;
-  elapsedMs: number;
-  upstream?: Awaited<ReturnType<typeof upstreamFailure>>;
-};
-
-type FileSelection = {
-  knownHosts: number;
-  eligibleHosts: number;
-  attempts: ProxyAttempt[];
-  searchEndsAt: number;
-  result: "served" | "visitor_canceled" | "search_deadline" | "no_candidate" | "attempts_exhausted";
-};
-
-type FileTrace = Omit<FileSelection, "searchEndsAt"> & {
-  ray: string | null;
-  asset: string;
-  status: number;
-  elapsedMs: number;
-  canceled: boolean;
-  discoveryMs: number;
-  suppressed: number;
-};
-
-export function createProxy(
-  release: Release,
-  fetchHost = fetch,
-  reportFile?: (trace: FileTrace) => void,
-) {
+export function createProxy(release: Release, fetchHost = fetch) {
   const assets = new Map(release.assets.map((asset) => [asset.path, asset]));
   const known = new Map<string, Candidate>();
   let cursor = Math.floor(Math.random() * MAX_KNOWN_HOSTS);
@@ -112,23 +68,6 @@ export function createProxy(
   let audience: { until: number; message: GossipMessage } | undefined;
   let liveRevision = 0;
   let outageRevision = 0;
-  let traceTokens = TRACE_BURST;
-  let traceUpdated = performance.now();
-  let traceSuppressed = 0;
-
-  function takeFileTrace() {
-    const now = performance.now();
-    traceTokens = Math.min(TRACE_BURST, traceTokens + (now - traceUpdated) / 1000);
-    traceUpdated = now;
-    if (traceTokens < 1) {
-      traceSuppressed++;
-      return undefined;
-    }
-    traceTokens--;
-    const count = traceSuppressed;
-    traceSuppressed = 0;
-    return count;
-  }
 
   function remember(message: GossipMessage, now: number) {
     for (const host of [message.from, ...message.changes]) {
@@ -173,21 +112,14 @@ export function createProxy(
     signal: AbortSignal,
     check: (response: Response) => Promise<T>,
     headerBudget?: number,
-    selection?: FileSelection,
   ) {
     let response: Response | undefined;
-    let target: URL | undefined;
-    const started = selection === undefined ? undefined : performance.now();
-    let headersMs: number | null = null;
-    let outcome: ProxyAttempt["outcome"] = "invalid_response";
-    let upstream: ProxyAttempt["upstream"];
     const headers = new AbortController();
     try {
       const timer =
         headerBudget === undefined ? undefined : setTimeout(() => headers.abort(), headerBudget);
       try {
-        target = new URL(path, origin);
-        response = await fetchHost(target, {
+        response = await fetchHost(new URL(path, origin), {
           cache: "no-store",
           credentials: "omit",
           redirect: "manual",
@@ -196,83 +128,40 @@ export function createProxy(
       } finally {
         clearTimeout(timer);
       }
-      if (started !== undefined) headersMs = Math.round(performance.now() - started);
-      if (selection && response.status >= 500) {
-        outcome = "upstream_status";
-        upstream = await upstreamFailure(response, signal);
-        return undefined;
-      }
       const value = await check(response);
       signal.throwIfAborted();
-      if (value !== undefined) outcome = "ok";
       return value;
-    } catch (error) {
-      if (selection) {
-        if (signal.aborted) outcome = "deadline_or_canceled";
-        else if (headers.signal.aborted) outcome = "header_timeout";
-        else if (response === undefined || error instanceof TransportFailure)
-          outcome = "transport_error";
-        else if (response.status !== 200) outcome = "upstream_status";
-      }
+    } catch {
       return undefined;
     } finally {
-      if (started !== undefined && selection) {
-        const elapsedMs = Math.round(performance.now() - started);
-        selection.attempts.push({
-          kind: path === PEERS_PATH ? "discovery" : "asset",
-          host: target?.hostname ?? null,
-          status: response?.status ?? null,
-          outcome,
-          headerBudgetMs: headerBudget ?? null,
-          headersMs,
-          phase:
-            outcome === "ok" ? "complete" : headersMs === null ? "headers" : "body_or_validation",
-          bodyOrValidationMs: headersMs === null ? null : Math.max(0, elapsedMs - headersMs),
-          searchBudgetLeftMs: Math.max(0, Math.round(selection.searchEndsAt - started)),
-          elapsedMs,
-          ...(upstream === undefined ? {} : { upstream }),
-        });
-      }
       if (response?.bodyUsed === false) await response.body?.cancel().catch(() => {});
     }
   }
 
-  async function probe(
-    origin: string,
-    shared: boolean,
-    parent?: AbortSignal,
-    selection?: FileSelection,
-  ) {
+  async function probe(origin: string, shared: boolean, parent?: AbortSignal) {
     const revision = outageRevision;
     const timeout = AbortSignal.timeout(3_000);
     const signal = parent === undefined ? timeout : AbortSignal.any([parent, timeout]);
-    return get(
-      origin,
-      PEERS_PATH,
-      signal,
-      async (response) => {
-        const body = await readJSON(response, MAX_MESSAGE_BYTES, signal);
-        const now = Date.now();
-        const message = parseMessage(body, release.id, now);
-        if (message === undefined || (!shared && origin !== message.from.origin)) return undefined;
-        if (revision === outageRevision) remember(message, now);
-        if (message.from.left || (message.from.endsAt ?? Infinity) <= now) return undefined;
-        if (revision !== outageRevision) return message;
-        liveRevision++;
-        const current = known.get(message.from.origin);
-        if (
-          current?.run === BigInt(message.from.runNumber) &&
-          current.sequence === message.from.seq
-        ) {
-          current.retryAt = 0;
-          if (message.audience !== undefined)
-            audience = { until: Math.min(now, message.from.reportedAt) + STALE_MS, message };
-        }
-        return message;
-      },
-      undefined,
-      selection,
-    );
+    return get(origin, PEERS_PATH, signal, async (response) => {
+      const body = await readJSON(response, MAX_MESSAGE_BYTES, signal);
+      const now = Date.now();
+      const message = parseMessage(body, release.id, now);
+      if (message === undefined || (!shared && origin !== message.from.origin)) return undefined;
+      if (revision === outageRevision) remember(message, now);
+      if (message.from.left || (message.from.endsAt ?? Infinity) <= now) return undefined;
+      if (revision !== outageRevision) return message;
+      liveRevision++;
+      const current = known.get(message.from.origin);
+      if (
+        current?.run === BigInt(message.from.runNumber) &&
+        current.sequence === message.from.seq
+      ) {
+        current.retryAt = 0;
+        if (message.audience !== undefined)
+          audience = { until: Math.min(now, message.from.reportedAt) + STALE_MS, message };
+      }
+      return message;
+    });
   }
 
   function refresh(origins: string[], retain?: Retain) {
@@ -310,19 +199,13 @@ export function createProxy(
       alternate: boolean,
     ) => Promise<Response | undefined>,
     discover?: (message: GossipMessage) => Response,
-    selection?: FileSelection,
   ): Promise<Response> {
     const searchMs = discover === undefined ? ASSET_SEARCH_MS : PEER_DISCOVERY_MS;
-    if (selection) selection.searchEndsAt = performance.now() + searchMs;
     const deadline = AbortSignal.any([request.signal, AbortSignal.timeout(searchMs)]);
     const revision = liveRevision;
     let discovered = false;
     const attempted = new Set<string>();
     const initial = candidates(Date.now());
-    if (selection) {
-      selection.knownHosts = known.size;
-      selection.eligibleHosts = initial.length;
-    }
     refresh(initial, retain);
     const attempt = async (origin: string, signal: AbortSignal, alternate: boolean) => {
       const response = await read(origin, signal, alternate);
@@ -415,7 +298,7 @@ export function createProxy(
       // answering the shared address. the roster may lag behind a turnover.
       if (!discovered && (origin === undefined || attempted.size === ATTEMPTS - 1)) {
         discovered = true;
-        const message = await probe(sharedHost, true, deadline, selection);
+        const message = await probe(sharedHost, true, deadline);
         if (message !== undefined && discover !== undefined) return discover(message);
         origins = candidates(Date.now()).filter((value) => !attempted.has(value));
         origin =
@@ -428,10 +311,7 @@ export function createProxy(
       if (attempted.size === 0) cursor++;
       attempted.add(origin);
       const response = await readAvailable(origin, attempted.size < ATTEMPTS && origins.length > 1);
-      if (response !== undefined) {
-        if (selection) selection.result = "served";
-        return response;
-      }
+      if (response !== undefined) return response;
     }
     // a newer successful probe wins over an overlapping failed search.
     const noHost =
@@ -439,15 +319,6 @@ export function createProxy(
     if (noHost) {
       audience = undefined;
       outageRevision++;
-    }
-    if (selection) {
-      selection.result = request.signal.aborted
-        ? "visitor_canceled"
-        : deadline.aborted
-          ? "search_deadline"
-          : attempted.size >= ATTEMPTS
-            ? "attempts_exhausted"
-            : "no_candidate";
     }
     return unavailable(noHost);
   }
@@ -535,17 +406,6 @@ export function createProxy(
       ) {
         return new Response(null, { status: 404 });
       }
-      const started = reportFile === undefined ? undefined : performance.now();
-      const selection: FileSelection | undefined =
-        started === undefined
-          ? undefined
-          : {
-              knownHosts: 0,
-              eligibleHosts: 0,
-              attempts: [],
-              searchEndsAt: 0,
-              result: "no_candidate",
-            };
       const read = (origin: string, deadline: AbortSignal, alternate: boolean) => {
         const signal = AbortSignal.any([deadline, AbortSignal.timeout(ASSET_READ_MS)]);
         const selected = known.get(origin);
@@ -580,33 +440,9 @@ export function createProxy(
             return new Response(bytes, { headers });
           },
           alternate ? ALTERNATE_AFTER_MS : undefined,
-          selection,
         );
       };
-      const response = await fromHost(request, sharedHost, retain, read, undefined, selection);
-      if (
-        started !== undefined &&
-        selection &&
-        (response.status !== 200 || selection.attempts.some((attempt) => attempt.outcome !== "ok"))
-      ) {
-        const suppressed = takeFileTrace();
-        if (suppressed === undefined) return response;
-        reportFile?.({
-          knownHosts: selection.knownHosts,
-          eligibleHosts: selection.eligibleHosts,
-          attempts: selection.attempts,
-          result: selection.result,
-          discoveryMs:
-            selection.attempts.find((attempt) => attempt.kind === "discovery")?.elapsedMs ?? 0,
-          suppressed,
-          ray: rayID(request.headers.get("CF-Ray")),
-          asset: asset.path,
-          status: response.status,
-          elapsedMs: Math.round(performance.now() - started),
-          canceled: request.signal.aborted,
-        });
-      }
-      return response;
+      return fromHost(request, sharedHost, retain, read);
     },
     peers(request: Request, sharedHost = SHARED_HOST, retain?: Retain) {
       if (request.method !== "GET" || new URL(request.url).search !== "") {

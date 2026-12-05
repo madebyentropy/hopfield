@@ -16,7 +16,7 @@ import { render } from "solid-js/web";
 import type { HostUpdate } from "../hosting/messages.ts";
 import type { HostState } from "../hosting/tab.ts";
 import { HEARTBEAT_MS } from "../peers/presence.ts";
-import { fleet } from "../fleets.ts";
+import { fleet } from "../fleet.ts";
 import { NoReachableHost } from "../network.ts";
 import { turnSounds, turnWarning, protectHostingTab } from "./attention.ts";
 import { createVisitorCheck, type Observation } from "./visitor.ts";

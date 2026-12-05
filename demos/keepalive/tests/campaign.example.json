@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "site": "https://ramp.keepthisalive.com",
+  "site": "https://keepthisalive.com",
   "release": "0000000000000000000000000000000000000000000000000000000000000000",
   "serverDigest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
   "maxArrivals": 960,

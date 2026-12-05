@@ -12,7 +12,7 @@ const aliases = ["a", "b", "c"].map((letter) => `https://p-${letter.repeat(26)}.
 const request = (path: string, init?: RequestInit) =>
   new Request(`https://keepthisalive.com${path}`, init);
 
-async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
+async function setup() {
   const files = {
     "/index.html": "<h1>keepalive</h1>",
     "/app.js": script,
@@ -47,7 +47,7 @@ async function setup(reportFile?: Parameters<typeof createProxy>[2]) {
     }));
     return Response.json({ releaseID: release.id, startedAt: now, from, changes });
   };
-  return { release, fetchHost, report, proxy: createProxy(release, fetchHost, reportFile) };
+  return { release, fetchHost, report, proxy: createProxy(release, fetchHost) };
 }
 
 it("proxies a fresh, bounded run-bound path check without forwarding private headers", async () => {
@@ -339,8 +339,7 @@ it("does not give an old forwarded alias a fresh lifetime", async () => {
 });
 
 it("gives a publisher more than one second for headers even when there are alternatives", async () => {
-  const reportFile = vi.fn();
-  const { proxy, fetchHost, report } = await setup(reportFile);
+  const { proxy, fetchHost, report } = await setup();
   vi.useFakeTimers();
   try {
     fetchHost.mockResolvedValueOnce(report());
@@ -353,26 +352,25 @@ it("gives a publisher more than one second for headers even when there are alter
     await vi.advanceTimersByTimeAsync(1500);
     expect(await (await result).text()).toBe(script);
     expect(fetchHost).toHaveBeenCalledTimes(2);
-    expect(reportFile).not.toHaveBeenCalled();
   } finally {
     vi.useRealTimers();
   }
 });
 
 it("switches away from a host silent before headers and lets the next body finish", async () => {
-  const reportFile = vi.fn();
-  const { proxy, fetchHost, report } = await setup(reportFile);
+  const { proxy, fetchHost, report } = await setup();
   vi.useFakeTimers();
   try {
     fetchHost.mockResolvedValueOnce(report());
-    fetchHost.mockImplementationOnce(
-      (_input, init) =>
-        new Promise((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(new Error("no headers")), {
-            once: true,
-          });
-        }),
-    );
+    let headerSignal: AbortSignal | null | undefined;
+    fetchHost.mockImplementationOnce((_input, init) => {
+      headerSignal = init?.signal;
+      return new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => reject(new Error("no headers")), {
+          once: true,
+        });
+      });
+    });
     let bodySignal: AbortSignal | null | undefined;
     fetchHost.mockImplementationOnce(async (_input, init) => {
       bodySignal = init?.signal;
@@ -387,56 +385,24 @@ it("switches away from a host silent before headers and lets the next body finis
         }),
       );
     });
-    const ray = "a60235872cf36cfc-PHX";
-    const result = proxy.file(request("/app.js", { headers: { "CF-Ray": ray } }));
+    const result = proxy.file(request("/app.js"));
     await vi.advanceTimersByTimeAsync(1999);
     expect(fetchHost).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(fetchHost).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(1500);
     expect(await (await result).text()).toBe(script);
+    expect(headerSignal?.aborted).toBe(true);
     expect(bodySignal?.aborted).toBe(false);
     const [first, second] = fetchHost.mock.calls.slice(1).map(([url]) => new URL(String(url)));
-    expect(reportFile).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        ray,
-        asset: "/app.js",
-        status: 200,
-        attempts: [
-          expect.objectContaining({
-            kind: "discovery",
-            host: new URL(SHARED_HOST).hostname,
-            outcome: "ok",
-          }),
-          expect.objectContaining({
-            kind: "asset",
-            host: first?.hostname,
-            headerBudgetMs: 2_000,
-            headersMs: null,
-            outcome: "header_timeout",
-            phase: "headers",
-            bodyOrValidationMs: null,
-          }),
-          expect.objectContaining({
-            kind: "asset",
-            host: second?.hostname,
-            status: 200,
-            outcome: "ok",
-            phase: "complete",
-            bodyOrValidationMs: expect.any(Number),
-            searchBudgetLeftMs: expect.any(Number),
-          }),
-        ],
-      }),
-    );
+    expect(first?.origin).not.toBe(second?.origin);
   } finally {
     vi.useRealTimers();
   }
 });
 
-it("records why a public 503 had no eligible host without copying request data", async () => {
-  const reportFile = vi.fn();
-  const { proxy, fetchHost } = await setup(reportFile);
+it("returns an empty 503 without copying request or upstream error data", async () => {
+  const { proxy, fetchHost } = await setup();
   fetchHost.mockResolvedValueOnce(
     new Response("cloudflare private body", {
       status: 503,
@@ -453,49 +419,15 @@ it("records why a public 503 had no eligible host without copying request data",
     request("/", { headers: { "CF-Ray": "untrusted value", Authorization: "Bearer secret" } }),
   );
   expect(response.status).toBe(503);
-  expect(reportFile).toHaveBeenCalledExactlyOnceWith({
-    ray: null,
-    asset: "/index.html",
-    status: 503,
-    knownHosts: 0,
-    eligibleHosts: 0,
-    elapsedMs: expect.any(Number),
-    canceled: false,
-    result: "no_candidate",
-    discoveryMs: expect.any(Number),
-    suppressed: 0,
-    attempts: [
-      {
-        kind: "discovery",
-        host: new URL(SHARED_HOST).hostname,
-        status: 503,
-        outcome: "upstream_status",
-        headerBudgetMs: null,
-        headersMs: expect.any(Number),
-        phase: "body_or_validation",
-        bodyOrValidationMs: expect.any(Number),
-        searchBudgetLeftMs: expect.any(Number),
-        elapsedMs: expect.any(Number),
-        upstream: {
-          ray: "a60235872cf36cfe-IAD",
-          tnlErrorCode: null,
-          publisher: false,
-          runID: null,
-          server: "cloudflare",
-          cfErrorType: "522",
-          cfErrorOrigin: "edge",
-          visitorConnectionID: null,
-          capacityFailure: null,
-          body: "cloudflare",
-        },
-      },
-    ],
-  });
+  expect(await response.text()).toBe("");
+  expect(response.headers.has("CF-Error-Type")).toBe(false);
+  expect(response.headers.has("CF-Ray")).toBe(false);
+  for (const [, init] of fetchHost.mock.calls)
+    expect(new Headers(init?.headers).has("Authorization")).toBe(false);
 });
 
-it("distinguishes a body failure from a header timeout before a successful fallback", async () => {
-  const reportFile = vi.fn();
-  const { proxy, fetchHost, report } = await setup(reportFile);
+it("recovers from a body transport failure with a complete alternate copy", async () => {
+  const { proxy, fetchHost, report } = await setup();
   fetchHost.mockResolvedValueOnce(report());
   fetchHost.mockResolvedValueOnce(
     new Response(
@@ -508,23 +440,9 @@ it("distinguishes a body failure from a header timeout before a successful fallb
   );
   fetchHost.mockResolvedValueOnce(new Response(script));
   expect(await (await proxy.file(request("/app.js"))).text()).toBe(script);
-  expect(reportFile).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({
-      result: "served",
-      discoveryMs: expect.any(Number),
-      attempts: [
-        expect.objectContaining({ kind: "discovery" }),
-        expect.objectContaining({
-          phase: "body_or_validation",
-          outcome: "transport_error",
-          status: 200,
-          headersMs: expect.any(Number),
-          bodyOrValidationMs: expect.any(Number),
-        }),
-        expect.objectContaining({ phase: "complete", searchBudgetLeftMs: expect.any(Number) }),
-      ],
-    }),
-  );
+  expect(fetchHost).toHaveBeenCalledTimes(3);
+  const [first, second] = fetchHost.mock.calls.slice(1).map(([url]) => new URL(String(url)));
+  expect(first?.origin).not.toBe(second?.origin);
 });
 
 it("uses an awake host when another stops partway through a file", async () => {
@@ -692,23 +610,6 @@ it("keeps at most two file reads active and the original attempt and search limi
     ).toHaveLength(3);
   } finally {
     timeout.mockRestore();
-    vi.useRealTimers();
-  }
-});
-
-it("bounds failed-request summaries and includes dropped samples on the next line", async () => {
-  vi.useFakeTimers({ toFake: ["performance"] });
-  try {
-    const reportFile = vi.fn();
-    const { proxy, fetchHost } = await setup(reportFile);
-    fetchHost.mockImplementation(async () => new Response(null, { status: 503 }));
-    for (let i = 0; i < 11; i++) expect((await proxy.file(request("/"))).status).toBe(503);
-    expect(reportFile).toHaveBeenCalledTimes(8);
-    vi.advanceTimersByTime(1_000);
-    expect((await proxy.file(request("/"))).status).toBe(503);
-    expect(reportFile).toHaveBeenCalledTimes(9);
-    expect(reportFile).toHaveBeenLastCalledWith(expect.objectContaining({ suppressed: 3 }));
-  } finally {
     vi.useRealTimers();
   }
 });

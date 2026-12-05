@@ -65,7 +65,7 @@ transfer, and donor drain through real browser publishers and a disposable serve
 It includes the regional reader program's aggregate scheduling and cancellation;
 no AWS resources or production requests are needed.
 See [Keepalive checks](demos/keepalive/tests/readme.md) for workload settings and
-the separate live-ramp safety requirements.
+the separate production-load approval requirements.
 
 For example, to check PostgreSQL migrations:
 
