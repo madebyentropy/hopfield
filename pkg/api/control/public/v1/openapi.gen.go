@@ -810,6 +810,24 @@ func (e ProjectServiceAccessTeam) Valid() bool {
 	}
 }
 
+// Defines values for ProjectServiceHTTPRouting.
+const (
+	Regional   ProjectServiceHTTPRouting = "regional"
+	RoundRobin ProjectServiceHTTPRouting = "round-robin"
+)
+
+// Valid indicates whether the value is a known member of the ProjectServiceHTTPRouting enum.
+func (e ProjectServiceHTTPRouting) Valid() bool {
+	switch e {
+	case Regional:
+		return true
+	case RoundRobin:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ProjectTargetDiscoveryEndpoint.
 const (
 	Reader ProjectTargetDiscoveryEndpoint = "reader"
@@ -3351,7 +3369,13 @@ type ProjectServiceHTTP struct {
 
 	// RequestBodyIdleTimeout Positive Go duration while awaiting incoming request body bytes. Defaults to 30s; explicit zero, negative, and overflowing durations are invalid. Body progress resets the timer. Target backpressure does not spend it; completion removes it without limiting responses or WebSockets.
 	RequestBodyIdleTimeout *string `json:"request_body_idle_timeout,omitempty"`
+
+	// Routing Public HTTP publisher selection for new visitor connections. Defaults to regional: prefer ready connections in the accepting ingress region and distribute connections among them, with remote fallback when local runs are unavailable or full. round-robin spreads connections across all eligible runs. Missing or unknown region information makes no locality claim. Exact publisher hostnames still select one run. Existing connections stay with their publisher.
+	Routing *ProjectServiceHTTPRouting `json:"routing,omitempty"`
 }
+
+// ProjectServiceHTTPRouting Public HTTP publisher selection for new visitor connections. Defaults to regional: prefer ready connections in the accepting ingress region and distribute connections among them, with remote fallback when local runs are unavailable or full. round-robin spreads connections across all eligible runs. Missing or unknown region information makes no locality claim. Exact publisher hostnames still select one run. Existing connections stay with their publisher.
+type ProjectServiceHTTPRouting string
 
 // ProjectSourceIdentity Server-derived source identity. Use project_key to read or apply configuration; callers do not need to compute the fingerprint.
 type ProjectSourceIdentity struct {

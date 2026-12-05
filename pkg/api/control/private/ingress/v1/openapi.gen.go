@@ -164,6 +164,9 @@ type IngressServiceRun struct {
 	Protocol          externalRef0.ServiceProtocol  `json:"protocol"`
 	RecoveryEpisodeId *int64                        `json:"recovery_episode_id,omitempty"`
 
+	// RegionalRouting Prefer ready connected relays in the accepting ingress region for new HTTP visitor connections. Omitted means true. False selects round-robin across eligible runs.
+	RegionalRouting *bool `json:"regional_routing,omitempty"`
+
 	// RunHostname An approved HTTP hostname selecting only this exact service run. Unavailable runs never fall back to the canonical pool.
 	RunHostname     *string      `json:"run_hostname,omitempty"`
 	RunNumber       int64        `json:"run_number"`
@@ -292,10 +295,13 @@ type ServiceRelay struct {
 	InternalRelayAddress         string     `json:"internal_relay_address"`
 	LeaseExpiresAt               time.Time  `json:"lease_expires_at"`
 	PublisherConnectionId        Identifier `json:"publisher_connection_id"`
-	RelayId                      Identifier `json:"relay_id"`
-	RelayLeaseRevision           int64      `json:"relay_lease_revision"`
-	RelayRunId                   Identifier `json:"relay_run_id"`
-	RelayServiceId               Identifier `json:"relay_service_id"`
+
+	// Region Authoritative region of the connected relay process. Omitted on older control processes. local and unknown regions make no locality claim.
+	Region             string     `json:"region,omitempty"`
+	RelayId            Identifier `json:"relay_id"`
+	RelayLeaseRevision int64      `json:"relay_lease_revision"`
+	RelayRunId         Identifier `json:"relay_run_id"`
+	RelayServiceId     Identifier `json:"relay_service_id"`
 
 	// ServingUntil The connected relay's serving authorization, independent of its availability deadline.
 	ServingUntil  time.Time `json:"serving_until"`

@@ -48,6 +48,10 @@ schemas:
       endpoint_revision: { type: integer, format: int64, minimum: 1 }
       valid_until: { type: string, format: date-time }
       anonymous: { type: boolean }
+      regional_routing:
+        type: boolean
+        default: true
+        description: Prefer ready connected relays in the accepting ingress region for new HTTP visitor connections. Omitted means true. False selects round-robin across eligible runs.
       recovery_episode_id: { type: integer, format: int64, minimum: 1 }
       ip:
         $ref: "../../../../public/v1/schemas/visitor-policy.yaml#/schemas/VisitorPolicyIP"

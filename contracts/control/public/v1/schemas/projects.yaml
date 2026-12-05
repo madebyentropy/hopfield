@@ -325,6 +325,11 @@ schemas:
     additionalProperties: false
     description: HTTP access, request limits, and response caching for this service. Access is restricted by default. Allowing anonymous visitors does not make the service public or grant connector access. Local readiness checks, path mounts, and browser opening stay with the publisher and are not saved in control.
     properties:
+      routing:
+        type: string
+        enum: [round-robin, regional]
+        default: regional
+        description: "Public HTTP publisher selection for new visitor connections. Defaults to regional: prefer ready connections in the accepting ingress region and distribute connections among them, with remote fallback when local runs are unavailable or full. round-robin spreads connections across all eligible runs. Missing or unknown region information makes no locality claim. Exact publisher hostnames still select one run. Existing connections stay with their publisher."
       expose_path:
         type: boolean
         default: false
