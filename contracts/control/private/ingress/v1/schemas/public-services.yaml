@@ -143,6 +143,10 @@ schemas:
         serving_until,
       ]
     properties:
+      region:
+        type: string
+        x-go-type-skip-optional-pointer: true
+        description: Authoritative region of the connected relay process. Omitted on older control processes. local and unknown regions make no locality claim.
       publisher_connection_id: { $ref: "../openapi.yaml#/components/schemas/Identifier" }
       connection_slot: { type: integer, minimum: 0, maximum: 1 }
       connection_assignment_revision: { type: integer, format: int64, minimum: 1 }

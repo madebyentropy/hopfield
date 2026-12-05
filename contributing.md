@@ -53,6 +53,9 @@ and clean up their own services; they need Docker. Some CLI suites require Linux
 Browser tests need Chrome. Hosted Worker tests also need a Wrangler login:
 `mise exec -- wrangler login --device --browser=false`.
 
+`task go:test:integration:transport-rtt` checks the first RTT read after more
+than a minute idle on real QUIC and WSS sessions.
+
 Check first-run setup against real Vite and Next.js development servers with
 `mise exec -- task go:test:integration:cli:init`.
 `task js:keepalive:test:browser` checks Keepalive's built page in Chrome with
