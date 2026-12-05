@@ -110,4 +110,10 @@ try {
 }
 const reason: unknown = network.lifetime.signal.reason;
 if (reason instanceof SmokeError && !failures.includes(reason)) failures.push(reason);
-if (failures.length) throw new AggregateError(failures, "Production restart check failed.");
+if (failures.length) {
+  const failure = new SmokeError("smoke.operation_failed", new AggregateError(failures));
+  console.error(
+    JSON.stringify({ event: "restart_failed", code: failure.code, message: failure.message }),
+  );
+  process.exitCode = 1;
+}

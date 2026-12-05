@@ -8,7 +8,8 @@ export class SmokeError extends Error {
     | "smoke.response_limit"
     | "smoke.issuance_blocked"
     | "smoke.origin_blocked"
-    | "smoke.redirect_blocked";
+    | "smoke.redirect_blocked"
+    | "smoke.operation_failed";
 
   constructor(code: SmokeError["code"], cause?: unknown) {
     super(
@@ -20,6 +21,7 @@ export class SmokeError extends Error {
         "smoke.issuance_blocked": "Managed certificate issuance is blocked for this check.",
         "smoke.origin_blocked": "A request left the approved smoke origins.",
         "smoke.redirect_blocked": "A smoke response tried to redirect.",
+        "smoke.operation_failed": "The production restart check failed.",
       }[code],
       { cause },
     );
